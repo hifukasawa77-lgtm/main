@@ -3225,6 +3225,11 @@ document.addEventListener('click', event => {
           : `${snapshot.asOf} / 出典: gogo.gs`;
       }
 
+      // ダッシュボードの電車遅延情報・ガソリン相場の取得口（cloudflare-worker/live-info.js）。
+      // 公開CORSプロキシ（corsproxy.io / allorigins / codetabs / thingproxy）は無料提供の終了・停止で全滅したため、
+      // 取得先URLを固定した自前の Worker を先に使い、公開プロキシは予備に回す。
+      const LIVE_INFO_URL = 'https://ai-proxy.hi-fukasawa77.workers.dev';
+
       async function fetchGasHtml(muniCd) {
         const code = muniCd || '11237';
         const target = `https://gogo.gs/${code}?device=sp`;
@@ -3237,6 +3242,9 @@ document.addEventListener('click', event => {
           fetchWithTimeout(url, timeout)
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(d => { const b = String(d.contents || ''); if (b.length < 300) throw new Error('short'); return b; });
+        // 自前の Worker（取得先を gogo.gs に固定した /live/gas）を最優先。公開プロキシは全滅気味なので予備
+        try { return await tryRaw(`${LIVE_INFO_URL}/live/gas?muni=${encodeURIComponent(code)}`, 15000); }
+        catch (e) { /* 予備の公開プロキシへ */ }
         return Promise.any([
           tryRaw(`https://corsproxy.io/?${enc}`, 12000),
           tryJson(`https://api.allorigins.win/get?url=${enc}`, 12000),
@@ -4505,7 +4513,12 @@ document.addEventListener('click', event => {
         list.innerHTML = '<li class="dashboard-mini-item"><span style="color:var(--muted)">取得中…</span></li>';
 
         let html = null;
-        for (const makeProxy of TRAIN_PROXIES) {
+        // 自前の Worker（取得先を Yahoo!路線情報に固定した /live/train）を最優先
+        try {
+          const res = await fetchWithTimeout(`${LIVE_INFO_URL}/live/train?area=${encodeURIComponent(area.code)}`, 15000);
+          if (res.ok) { const t = await res.text(); if (t.length > 200) html = t; }
+        } catch { /* 予備の公開プロキシへ */ }
+        if (!html) for (const makeProxy of TRAIN_PROXIES) {
           try {
             const res = await fetchWithTimeout(makeProxy(TRAIN_TARGET), 9000);
             if (!res.ok) continue;
