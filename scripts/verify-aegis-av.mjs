@@ -43,7 +43,9 @@ const INJECTIONS = [
   ['PDF の ObjStm を開かない', "/\\/ObjStm\\b/.test(dict) && /\\/FlateDecode\\b/.test(dict)", 'false'],
   ['PDF の16進エスケープを戻さない', 'const st = raw.replace(/#([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));', 'const st = raw;'],
   ['HTMLスマグリングの規則を外す', "add(5, '埋め込んだデータを復元して自動で保存させる（HTMLスマグリング）')", '0'],
-  ['許可リスト照合を外す', 'if (allowed.has(key)) allowedHits++;', 'if (false) allowedHits++;'],
+  ['許可リスト照合を外す', 'if (isAllowed(allowed, hit.hash, item.path, f)) allowedHits++;', 'if (false) allowedHits++;'],
+  ['許可リストをハッシュだけで照合する', "function isAllowed(set, hash, path, file) { return (!!hash && set.has(hash)) || set.has(metaKey(path, file)); }", 'function isAllowed(set, hash, path, file) { return set.has(threatKey(hash, path, file)); }'],
+  ['1件の打ち切りを「一部だけ検査」に数えない', 'if (got.truncated) partial = true;', ''],
   ['未処理の持ち越しを外す', "carry: Math.max(0, Math.floor(store.num('av.open', 0))),", 'carry: 0,'],
   ['起動時に av.open を 0 で書き戻す', 'renderThreats(); renderHistory(); renderAllow(); refreshStatus(); renderFolders();', 'saveOpen(); renderThreats(); renderHistory(); renderAllow(); refreshStatus(); renderFolders();'],
   ['壊れた保存データを配列として信用する', 'arr(k) { const v = this.get(k, []); return Array.isArray(v) ? v : []; },', 'arr(k) { return this.get(k, []); },'],
@@ -206,6 +208,7 @@ async function run(overrideHtml, quiet) {
   check('（対照）無害なZIPは報告しない', R('zClean') === null, J('zClean'));
   check('壊れたZIPでも例外にならない', !eng.zCorrupt.err, J('zCorrupt'));
   check('20MB の展開は1件 8MB の上限で打ち切る', eng.limit === 8 * 1024 * 1024 && eng.zBig.st.inflated === eng.limit && !eng.zBig.err, 'inflated=' + eng.zBig.st.inflated);
+  check('1件だけ上限で打ち切ったZIPも「一部だけ検査」に数える', (eng.zBig.st.partial || 0) >= 1, 'partial=' + eng.zBig.st.partial);
   check('listZip が中央ディレクトリから一覧を返す', (eng.list || []).join() === 'docs/readme.txt,tools/test.com', String(eng.list));
   check('PDF: 圧縮ストリーム内の偶然の /JS /AA で誤検出しない', R('pdfFalse') === null, J('pdfFalse'));
   check('PDF: /J#53 を /JS に戻して「自動実行」まで検出（high）', R('pdfHex') && R('pdfHex').sev === 'high' && R('pdfHex').reasons.some((x) => x.includes('自動実行')), J('pdfHex'));
@@ -223,6 +226,26 @@ async function run(overrideHtml, quiet) {
   const after = await page.evaluate(() => ({ n: AEGIS_AV.state.threats.length, names: AEGIS_AV.state.threats.map((t) => t.name), allowed: AEGIS_AV.state.summary.allowed }));
   check('再スキャンで許可済みの EICAR は報告しない（残り1件）', after.n === 1 && !after.names.some((x) => /EICAR/.test(x)) && after.allowed === 1, JSON.stringify(after));
   check('完了行に「許可済み 1」', (await page.textContent('#now')).includes('許可済み 1'));
+  // スキャンの種類でハッシュを取ったり取らなかったりしても、許可が外れない（クイックは16MB超のハッシュを省く）
+  const cross = await page.evaluate(async () => {
+    const A = AEGIS_AV;
+    // 中身はファイルごとに変える（同じ中身だと、先に許可した方のハッシュで一致してしまい検査にならない）
+    const mk = (n) => new File(['Set sh = CreateObject("WScript.' + 'Shell")\r\n\' ' + n + '\r\n'], n, { lastModified: 1700000000000 });
+    const hashed = A.PROFILES.files, nohash = Object.assign({}, A.PROFILES.files, { maxHash: 1 });
+    const scan = async (n, prof) => { await A.runScan(A.fromFileList([mk(n)], prof), 'X', 1, prof); return A.state.threats.filter((t) => t.status === 'open').length; };
+    const out = {};
+    out.a1 = await scan('a.pdf.vbs', hashed);                 // ハッシュありで検出 → 許可
+    await A.act(A.state.threats[0], 'allow');
+    out.a2 = await scan('a.pdf.vbs', nohash);                 // ハッシュなしで再スキャン → 報告しない
+    out.b1 = await scan('b.pdf.vbs', nohash);                 // ハッシュなしで検出 → 許可
+    await A.act(A.state.threats[0], 'allow');
+    out.b2 = await scan('b.pdf.vbs', hashed);                 // ハッシュありで再スキャン → 報告しない
+    return out;
+  });
+  check('ハッシュありで許可したものを、ハッシュなしのスキャンでも報告しない', cross.a1 === 1 && cross.a2 === 0, JSON.stringify(cross));
+  check('ハッシュなしで許可したものを、ハッシュありのスキャンでも報告しない', cross.b1 === 1 && cross.b2 === 0, JSON.stringify(cross));
+  // 後続（再読み込みでの持ち越し）の前提「未処理1件」に戻す
+  check('（準備）動作テストを再スキャンして未処理1件に戻す', await eicarButton() && (await page.evaluate(() => AEGIS_AV.state.threats.filter((t) => t.status === 'open').length)) === 1);
 
   // 5. 再読み込みで未処理を持ち越す（「問題なし」に見せない）
   await page.reload({ waitUntil: 'load' });

@@ -645,10 +645,10 @@ async function analyze(bytes, fname, blob, opts, ctx, depth) {
       if (bad.length && list.some(e => e.encrypted)) add(1, 'パスワード付きアーカイブのため中身は検査できていません');
       if (list.some(e => e.usize > 64 * 1024 * 1024 && e.usize > e.csize * 200)) add(3, '展開すると極端に膨らむファイルを含む（ZIP爆弾の疑い）', 'Heur.Archive.Bomb');
       const zblob = blob || new Blob([bytes]);
-      let best = null;
+      let best = null, partial = false;
       for (const e of (HAS_INFLATE ? list : [])) {
         if (e.dir || e.encrypted || !e.usize) continue;
-        if (ctx.entries <= 0 || ctx.budget <= 0) { ctx.stats.partial = (ctx.stats.partial || 0) + 1; break; } // 上限。残りは名前の検査だけ
+        if (ctx.entries <= 0 || ctx.budget <= 0) { partial = true; break; } // 上限。残りは名前の検査だけ
         ctx.entries--;
         let got = null;
         try { got = await readZipEntry(zblob, e, Math.min(LIMITS.zipEntryBytes, ctx.budget)); } catch (err) { got = null; }
@@ -656,6 +656,8 @@ async function analyze(bytes, fname, blob, opts, ctx, depth) {
         zipOpened = true;
         ctx.budget -= got.bytes.length;
         ctx.stats.inflated = (ctx.stats.inflated || 0) + got.bytes.length;
+        // 1件だけ上限で打ち切った場合も「一部だけ検査」に数える（検査し終えた「問題なし」と区別するため）
+        if (got.truncated) partial = true;
         if (!got.truncated) {
           const hit = sigName(await sha256(got.bytes), opts);
           if (hit) return { sig: hit, reasons: ['アーカイブ内「' + e.name + '」がシグネチャ一致'] };
@@ -665,6 +667,7 @@ async function analyze(bytes, fname, blob, opts, ctx, depth) {
         if (r && (!best || r.score > best.r.score)) best = { e, r };
         if (/_rels\/settings\.xml\.rels$/i.test(e.name) && /attachedTemplate[^>]{0,300}Target\s*=\s*["']https?:/i.test(latin1(got.bytes))) add(4, '外部テンプレートの遠隔読み込み（テンプレートインジェクション）');
       }
+      if (partial) ctx.stats.partial = (ctx.stats.partial || 0) + 1;
       // 中身でいちばん怪しかった1ファイルの点を、このアーカイブの点に足す
       if (best) { score += best.r.score; best.r.reasons.slice(0, 4).forEach(x => reasons.push('📦 ' + best.e.name + ' › ' + x)); if (!forced) forced = best.r.forced; }
     }
@@ -788,17 +791,20 @@ function allowList() {
   const out = [];
   for (const x of store.arr('av.allow')) {
     if (!x || typeof x !== 'object' || typeof x.key !== 'string' || !x.key) continue;
-    out.push({ key: x.key, name: String(x.name == null ? '' : x.name), path: String(x.path == null ? '' : x.path), at: Number(x.at) || 0 });
+    out.push({ key: x.key, meta: typeof x.meta === 'string' && x.meta ? x.meta : (x.key.startsWith('meta:') ? x.key : ''),
+      name: String(x.name == null ? '' : x.name), path: String(x.path == null ? '' : x.path), at: Number(x.at) || 0 });
     if (out.length >= ALLOW_MAX) break;
   }
   return out;
 }
-function threatKey(hash, path, file) {
-  return hash || ('meta:' + path + '|' + file.size + '|' + file.lastModified);
-}
+// ファイルの身元。ハッシュはスキャンの種類によって取らないことがある（クイックは16MB超を省く）ので、
+// 位置・大きさ・更新時刻の meta キーも必ず持ち、照合はどちらか一致で行う（種類を変えても許可が外れない）
+function metaKey(path, file) { return 'meta:' + path + '|' + file.size + '|' + file.lastModified; }
+function threatKey(hash, path, file) { return hash || metaKey(path, file); }
+function isAllowed(set, hash, path, file) { return (!!hash && set.has(hash)) || set.has(metaKey(path, file)); }
 function addAllow(t) {
   const list = allowList().filter(x => x.key !== t.key);
-  list.unshift({ key: t.key, name: t.file ? t.file.name : t.path, path: t.path, at: Date.now() });
+  list.unshift({ key: t.key, meta: t.file ? metaKey(t.path, t.file) : '', name: t.file ? t.file.name : t.path, path: t.path, at: Date.now() });
   store.set('av.allow', list.slice(0, ALLOW_MAX));
   renderAllow();
 }
@@ -906,7 +912,7 @@ async function runScan(source, label, totalHint, prof = PROFILES.files) {
   const stats = {};
   const opts = { heur: $('opt-heur').checked, low: $('opt-low').checked, archive: $('opt-archive').checked, custom: customHashes(), maxHash: prof.maxHash,
     zipBudget: prof.zipBudget, zipEntries: prof.zipEntries, stats };
-  const allowed = new Set(allowList().map(x => x.key));
+  const allowed = new Set(allowList().flatMap(x => x.meta ? [x.key, x.meta] : [x.key]));
   const t0 = performance.now();
   let files = 0, bytes = 0, errors = 0, skipped = 0, allowedHits = 0;
   setStatus('run');
@@ -934,7 +940,7 @@ async function runScan(source, label, totalHint, prof = PROFILES.files) {
         const hit = await scanFile(f, item.path, opts);
         if (hit) {
           const key = threatKey(hit.hash, item.path, f);
-          if (allowed.has(key)) allowedHits++; // 許可リストにあるものは報告しない
+          if (isAllowed(allowed, hit.hash, item.path, f)) allowedHits++; // 許可リストにあるものは報告しない
           else {
             state.threats.push({ id: ++seq, ...hit, key, path: item.path, file: f, dir: item.dir, entry: item.entry, handle: item.handle || null, status: 'open' });
             renderThreats();
