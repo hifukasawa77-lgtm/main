@@ -699,6 +699,19 @@ node scripts/verify-oshi-research.mjs --inject   # 防御を壊して ❌ が出
 - 検査用ブリッジ `window.OSHI_DEBUG` は `window.__OSHI_TEST` のときだけ開く。関数を足したらここにも足す
 - 検査の**スクロール位置に注意**: 画面外のCanvasは `page.mouse.click` の座標が合わない（`scrollIntoViewIfNeeded` してから）
 
+## AEGIS AntiVirus の必須チェック（security-toolkit.html を触ったら必ず実行）
+
+```bash
+node scripts/verify-aegis-av.mjs            # 動作テスト2件・UTF-16・ZIP内EICAR/上限・PDF誤検出/ObjStm/#53・スマグリング・許可リスト・未処理の持ち越し・壊れた保存データ・XSS・390px・通信なし（49項目）
+node scripts/verify-aegis-av.mjs --inject   # 故障注入14種（すべて ❌ で検出されることを確認済み）
+```
+
+- **UTF-16 のスクリプト（Windows の .ps1 に多い）は1バイトおきに 00 が挟まり、規則が1つも当たらず「脅威なし」になる**（例外は出ない）。BOMあり・BOM無しの両方を ASCII 版と同じ強さで検出するか見る
+- **PDF の圧縮ストリームは乱数に近く、`/JS` `/AA` が偶然現れて誤検出する**。構造だけを見て、`/ObjStm` は展開・`/J#53` は戻す。検体に `/S /JavaScript` を併記すると `#53` を戻さなくても当たり**検査がすり抜ける**（故障注入で実際にすり抜けた）
+- **ZIP は中身を開かないと EICAR すら素通りし、開くなら上限が要る**（1件8MB・合計48MB。無いと数KBのZIP爆弾でタブが落ちる）
+- **再読み込みで検出結果は消える。未処理件数（`av.open`）を持ち越さないと「問題なし」に見える**。起動時の描画で `av.open` を書き戻すと2回目の再読み込みで消える
+- 検査用の窓口は `window.AEGIS_AV`。関数を足したらここにも足す。Playwright 同梱ブラウザが無い環境では `CHROMIUM_PATH` にシステムの Chrome を渡す
+
 ## スマホ幅の崩れと、操作したときの壊れ方の機械検査（ui-reviewer / playtester）
 
 ```bash
