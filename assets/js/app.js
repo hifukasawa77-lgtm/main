@@ -1565,8 +1565,34 @@ document.addEventListener('click', event => {
         }
       }
 
+      // Yahoo Finance は直接叩くとCORSで落ち、公開プロキシも全滅したため、自前Worker（/live/stock・/live/search）を先に使う
+      function liveInfoUrlForYahoo(target) {
+        try {
+          const u = new URL(target);
+          if (!/^query[12]\.finance\.yahoo\.com$/.test(u.hostname)) return null;
+          let m = u.pathname.match(/^\/v8\/finance\/chart\/(.+)$/);
+          if (m) {
+            const q = new URLSearchParams({ symbol: decodeURIComponent(m[1]), range: u.searchParams.get('range') || '2d', interval: u.searchParams.get('interval') || '1d' });
+            return `${LIVE_INFO_URL}/live/stock?${q}`;
+          }
+          if (u.pathname === '/v1/finance/search') {
+            return `${LIVE_INFO_URL}/live/search?q=${encodeURIComponent(u.searchParams.get('q') || '')}`;
+          }
+        } catch (e) { /* 予備の経路へ */ }
+        return null;
+      }
+
       async function fetchJsonWithProxies(target) {
         const enc = encodeURIComponent(target);
+        const own = liveInfoUrlForYahoo(target);
+        if (own) {
+          try {
+            const res = await fetchWithTimeout(own, 15000);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const parsed = parseJsonText(await res.text());
+            if (parsed) return parsed;
+          } catch (e) { /* 予備の公開プロキシへ */ }
+        }
         const tryProxy = async ({ type, url }) => {
           const res = await fetchWithTimeout(url, 10000);
           if (!res.ok) throw new Error('HTTP ' + res.status);

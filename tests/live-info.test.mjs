@@ -61,3 +61,13 @@ test('Worker の入口: サイトからの GET は通し、他のオリジンは
     assert.equal((await call('https://evil.example')).status, 403);
   } finally { globalThis.fetch = orig; }
 });
+
+test('株価・銘柄検索の取得先はYahoo Financeの2形に固定（銘柄・期間は許可リスト）', () => {
+  assert.equal(upstreamFor(u('/live/stock?symbol=%5EGSPC')), 'https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=2d');
+  assert.equal(upstreamFor(u('/live/stock?symbol=7203.T&range=1y&interval=1wk')), 'https://query1.finance.yahoo.com/v8/finance/chart/7203.T?interval=1wk&range=1y');
+  for (const bad of ['/live/stock', '/live/stock?symbol=../x', '/live/stock?symbol=A/B', '/live/stock?symbol=AAPL&range=99y', '/live/stock?symbol=AAPL&interval=1d%26x=1']) {
+    assert.equal(upstreamFor(u(bad)), null, bad);
+  }
+  assert.ok(upstreamFor(u('/live/search?q=%E3%83%88%E3%83%A8%E3%82%BF')).startsWith('https://query1.finance.yahoo.com/v1/finance/search?q='));
+  assert.equal(upstreamFor(u('/live/search?q=')), null);
+});
