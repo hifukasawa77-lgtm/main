@@ -3,6 +3,8 @@
  *
  *   GET /live/train?area=4      → https://transit.yahoo.co.jp/traininfo/area/4/
  *   GET /live/gas?muni=11237    → https://gogo.gs/11237?device=sp
+ *   GET /live/stock?symbol=^GSPC&range=2d&interval=1d → Yahoo Finance の chart API（株価指数・個別株）
+ *   GET /live/search?q=トヨタ   → Yahoo Finance の銘柄検索
  *
  * これまでページは公開CORSプロキシ（corsproxy.io / allorigins / codetabs / thingproxy）経由で
  * 取っていたが、どれも無料提供の終了・停止・上流からの遮断で全滅し、
@@ -19,7 +21,17 @@ const TTL_SECONDS = 600;
 const MAX_BYTES = 1_500_000;
 const UPSTREAM_TIMEOUT_MS = 10_000;
 
-export const LIVE_PATHS = ['/live/train', '/live/gas'];
+export const LIVE_PATHS = ['/live/train', '/live/gas', '/live/stock', '/live/search'];
+
+const STOCK_RANGES = new Set(['1d', '2d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', '10y', 'max']);
+const STOCK_INTERVALS = new Set(['1d', '5d', '1wk', '1mo', '3mo']);
+/** 銘柄コード（^GSPC・7203.T・AAPL・USDJPY=X など）。形だけ許可し、パス区切り等は通さない */
+const SYMBOL_RE = /^[\^A-Za-z0-9][A-Za-z0-9.=\-]{0,19}$/;
+
+/** 株価系は短く、電車・ガソリンは従来どおり */
+export function ttlFor(url) {
+  return url.pathname === '/live/stock' ? 60 : url.pathname === '/live/search' ? 3600 : TTL_SECONDS;
+}
 
 /** パスとクエリから上流URLを決める。形が合わなければ null（＝400）。 */
 export function upstreamFor(url) {
@@ -32,6 +44,18 @@ export function upstreamFor(url) {
     const muni = url.searchParams.get('muni') || '';
     if (!/^\d{5}$/.test(muni)) return null;
     return `https://gogo.gs/${muni}?device=sp`;
+  }
+  if (url.pathname === '/live/stock') {
+    const symbol = url.searchParams.get('symbol') || '';
+    const range = url.searchParams.get('range') || '2d';
+    const interval = url.searchParams.get('interval') || '1d';
+    if (!SYMBOL_RE.test(symbol) || !STOCK_RANGES.has(range) || !STOCK_INTERVALS.has(interval)) return null;
+    return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`;
+  }
+  if (url.pathname === '/live/search') {
+    const q = (url.searchParams.get('q') || '').trim();
+    if (!q || q.length > 40) return null;
+    return `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&lang=ja-JP&region=JP&quotesCount=10&newsCount=0`;
   }
   return null;
 }
@@ -50,12 +74,14 @@ export async function handleLiveInfo(request, ctx, cors, deps = {}) {
 
   const fetchImpl = deps.fetchImpl || fetch;
   const cache = deps.cache !== undefined ? deps.cache : (globalThis.caches?.default || null);
+  const ttl = ttlFor(url);
+  const isJson = url.pathname === '/live/stock' || url.pathname === '/live/search';
   const cacheKey = new Request('https://live-info.cache/' + encodeURIComponent(target));
 
   if (cache) {
     try {
       const hit = await cache.match(cacheKey);
-      if (hit) return new Response(hit.body, { status: 200, headers: { ...headers, 'Cache-Control': `public, max-age=${TTL_SECONDS}`, 'X-Live-Cache': 'HIT' } });
+      if (hit) return new Response(hit.body, { status: 200, headers: { ...headers, 'Cache-Control': `public, max-age=${ttl}`, 'X-Live-Cache': 'HIT' } });
     } catch { /* キャッシュが使えなくても取得は続ける */ }
   }
 
@@ -64,7 +90,7 @@ export async function handleLiveInfo(request, ctx, cors, deps = {}) {
     const res = await fetchImpl(target, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml',
+        'Accept': isJson ? 'application/json,text/plain,*/*' : 'text/html,application/xhtml+xml',
         'Accept-Language': 'ja,en;q=0.5',
       },
       redirect: 'follow',
@@ -75,12 +101,12 @@ export async function handleLiveInfo(request, ctx, cors, deps = {}) {
   } catch (e) {
     return new Response(e?.name === 'TimeoutError' ? 'upstream timeout' : 'upstream unreachable', { status: 502, headers });
   }
-  if (!text || text.length < 300) return new Response('upstream empty', { status: 502, headers });
+  if (!text || text.length < (isJson ? 20 : 300)) return new Response('upstream empty', { status: 502, headers });
   if (text.length > MAX_BYTES) text = text.slice(0, MAX_BYTES);
 
   if (cache) {
-    const stored = new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': `public, max-age=${TTL_SECONDS}` } });
+    const stored = new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': `public, max-age=${ttl}` } });
     try { ctx?.waitUntil?.(cache.put(cacheKey, stored)); } catch { /* ignore */ }
   }
-  return new Response(text, { status: 200, headers: { ...headers, 'Cache-Control': `public, max-age=${TTL_SECONDS}`, 'X-Live-Cache': 'MISS' } });
+  return new Response(text, { status: 200, headers: { ...headers, 'Cache-Control': `public, max-age=${ttl}`, 'X-Live-Cache': 'MISS' } });
 }
