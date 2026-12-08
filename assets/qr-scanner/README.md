@@ -7,3 +7,9 @@ No external image requests, new libraries or camera uploads are added. The exist
 ## QR generation (2026-12)
 
 The "Create" tab encodes URLs/text with `assets/js/qrcode-generator.js` (qrcode-generator 2.0.4 by Kazuhiko Arase, MIT, vendored unmodified from npm — no CDN). Input is UTF-8, drawn with the standard 4-module quiet zone, and every generated code is decoded again with the local jsQR to confirm it reads back as typed. Nothing typed is sent or stored. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED (noted in the page footer).
+
+## Read from image / Wi-Fi (2026-12)
+
+- **From image**: "画像から" button, paste (Ctrl+V, scan mode only) or drag & drop. Decoded on-device with jsQR (`attemptBoth`), trying several sizes (1600/1000/600/2400px); transparent pixels are painted white first. Files with an empty MIME type are still tried.
+- **Wi-Fi QR**: `WIFI:T:<WPA|WEP|nopass>;S:<ssid>;P:<password>;[H:true;];` with `\ ; , : "` escaped. Scanned Wi-Fi codes are shown as network / security / password with a copy button; history shows the network name. Passwords are never sent or stored.
+- Test hooks: `window.QR_SCANNER` (`buildWifi`, `parseWifi`, `readImageFile`).
