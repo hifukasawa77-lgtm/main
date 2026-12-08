@@ -449,9 +449,11 @@
     var HISTORY_KEY = 'qrscanner_history_v1', HISTORY_MAX = 30, keepHistory = false;
     var keepEl = document.getElementById('keep-history'), historyNote = document.getElementById('history-note');
     function stripSecret(t) { var w = parseWifi(t); return w ? buildWifi(w.ssid, 'nopass', '', w.hidden).replace('T:nopass', 'T:' + w.sec) : t; }
+    // 有限でも Date の範囲（±8.64e15ms）外だと toISOString が例外を投げ、初期化ごと止まる
+    function validTime(ms) { return typeof ms === 'number' && isFinite(ms) && !isNaN(new Date(ms).getTime()); }
     function sanitizeHistory(items) {
       if (!Array.isArray(items)) return [];
-      return items.filter(function (it) { return it && typeof it.t === 'string' && it.t.length > 0 && it.t.length <= 4096 && typeof it.at === 'number' && isFinite(it.at); })
+      return items.filter(function (it) { return it && typeof it.t === 'string' && it.t.length > 0 && it.t.length <= 4096 && validTime(it.at); })
         .slice(0, HISTORY_MAX).map(function (it) { return { t: stripSecret(it.t), at: it.at }; });
     }
     function saveHistory() {
@@ -460,8 +462,14 @@
         localStorage.setItem(HISTORY_KEY, JSON.stringify({ v: 1, keep: true, items: history.map(function (it) { return { t: stripSecret(it.t), at: it.at }; }) }));
         return true;
       } catch (e) {
+        // 書けなくなったら保存をやめる。前に保存した分が端末に残ると、再読み込みで保存がONに戻り、
+        // 消したはずの項目まで復活するので、古い保存データも消す（この画面の履歴は残す）
         keepHistory = false; keepEl.checked = false; syncHistoryNote();
-        toast('この端末には保存できませんでした（シークレットモード・容量不足など）/ Could not save on this device');
+        var removed = true;
+        try { localStorage.removeItem(HISTORY_KEY); } catch (e2) { removed = false; }
+        toast(removed
+          ? '端末に保存できないため保存をOFFにし、保存済みの履歴は端末から消しました（容量不足・シークレットモードなど）/ Could not save — saving turned off and saved history removed'
+          : '端末に保存できず、保存済みの履歴も消せませんでした。ブラウザの設定でこのサイトのデータを削除してください。/ Could not save or remove saved history');
         return false;
       }
     }
@@ -528,7 +536,10 @@
       });
     }
     clearBtn.addEventListener('click', function () { history = []; saveHistory(); renderHistory(); });
-    loadHistory(); syncHistoryNote(); renderHistory();
+    // 履歴の読み込み・描画で何が起きても、ページの他の機能（カメラ・作成）を道連れにしない
+    try { loadHistory(); } catch (e) { history = []; }
+    syncHistoryNote();
+    try { renderHistory(); } catch (e) { history = []; renderHistory(); }
 
     function copy(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
