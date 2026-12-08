@@ -441,9 +441,11 @@
     function setGenState(state, label) { genState.dataset.state = state; genStateLabel.textContent = label; }
     function setGenButtons(on) { genPng.disabled = genSvg.disabled = genCopy.disabled = genShare.disabled = !on; }
 
-    // 出力サイズぴったりに描く。マスの境目は丸めて、にじみ（アンチエイリアス）を出さない
+    // 1マスは必ず整数ピクセルで描く。マス幅が小数（例: 512px÷41マス＝12.49px）だと丸めでマスの太さが
+    // 不揃いになり、細かいQRは保存したPNGだけ読めなくなる。割り切れない余りは外側の白い余白に回す
     function drawQr(cv, q, px) {
-      var n = q.getModuleCount(), total = n + QUIET * 2, cell = px / total;
+      var n = q.getModuleCount(), total = n + QUIET * 2, cell = Math.max(1, Math.floor(px / total));
+      var off = Math.floor((px - cell * total) / 2) + QUIET * cell;
       cv.width = px; cv.height = px;
       var c = cv.getContext('2d');
       c.imageSmoothingEnabled = false;
@@ -451,12 +453,17 @@
       c.fillStyle = '#000000';
       for (var r = 0; r < n; r++) {
         for (var col = 0; col < n; col++) {
-          if (!q.isDark(r, col)) continue;
-          var x0 = Math.round((col + QUIET) * cell), y0 = Math.round((r + QUIET) * cell);
-          var x1 = Math.round((col + QUIET + 1) * cell), y1 = Math.round((r + QUIET + 1) * cell);
-          c.fillRect(x0, y0, x1 - x0, y1 - y0);
+          if (q.isDark(r, col)) c.fillRect(off + col * cell, off + r * cell, cell, cell);
         }
       }
+    }
+    function decodes(cv, text) {
+      try {
+        if (!window.jsQR) return null;
+        var img = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+        var got = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        return !!got && got.data === text;
+      } catch (e) { return false; }
     }
     function svgOf(q, px) {
       var n = q.getModuleCount(), total = n + QUIET * 2, d = '';
@@ -547,20 +554,21 @@
       drawQr(genCanvas, q, 400);
       genCanvas.classList.add('show'); genEmpty.hidden = true;
       setGenButtons(true);
-      // 作ったものを自分で読み直して、入力どおりに読めることを確かめる
-      var ok = false;
-      try {
-        if (window.jsQR) {
-          var img = genCanvas.getContext('2d').getImageData(0, 0, genCanvas.width, genCanvas.height);
-          var got = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
-          ok = !!got && got.data === text;
-        }
-      } catch (e2) { ok = false; }
+      // 作ったものを自分で読み直して、入力どおりに読めることを確かめる。
+      // 見るのはプレビューではなく「保存するサイズ」で描いたもの（保存・コピー・共有されるのはそちら）。
+      // 1024pxより大きいサイズはマスがそれ以上に太くなるだけなので、1024pxでの確認で代える（重さ対策）
+      var size = parseInt(genSize.value, 10) || 512, checkPx = Math.min(size, 1024);
+      var exp = document.createElement('canvas'); drawQr(exp, q, checkPx);
+      var okExport = decodes(exp, text), okPreview = decodes(genCanvas, text);
       var n = q.getModuleCount(), ver = (n - 17) / 4;
-      if (ok) {
+      if (okExport) {
         setGenState('detected', '作成済み / Ready');
-        genVerify.textContent = '✓ 読み取り確認済み（バージョン' + ver + '・' + n + '×' + n + 'マス）/ Verified by decoding';
+        genVerify.textContent = '✓ 読み取り確認済み（' + size + 'px・バージョン' + ver + '・' + n + '×' + n + 'マス）/ Verified by decoding';
         genVerify.className = 'gen-verify ok';
+      } else if (okPreview || okExport === false && size < 1024) {
+        setGenState('error', 'サイズ不足 / Too small');
+        genVerify.textContent = '⚠ ' + size + 'px ではマスが細かすぎて読み取れませんでした。保存サイズを大きくしてください。/ Too dense at this size — choose a larger export size.';
+        genVerify.className = 'gen-verify bad';
       } else {
         setGenState('live', '作成済み / Ready');
         genVerify.textContent = '作成しました（バージョン' + ver + '）。この画面での読み取り確認はできませんでした。/ Created (self-check unavailable).';
@@ -571,6 +579,7 @@
     genInput.addEventListener('input', scheduleGen);
     syncWifiSec();
     genEcc.addEventListener('change', renderGen);
+    genSize.addEventListener('change', renderGen);
 
     function fileBase() { return 'qrcode-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, ''); }
     function download(blob, name) {
