@@ -25,6 +25,7 @@ hide の個人ポートフォリオサイト。GitHub Pages でホスティン�
 
 - フレームワーク不使用。素の HTML / CSS / JavaScript（Canvas API）を優先
 - ライブラリを追加する場合は CDN 経由、ビルドツール不使用
+  - 例外: 「外部通信なし」をうたうページ（例: `qr-scanner.html` の jsQR・qrcode-generator）は、npm の配布物を**改変せず** `assets/js/` に同梱してよい。ファイル先頭に出典・版・ライセンスを書く（CDN にすると「通信なし」の約束が崩れるため。2026-12-09 深澤決定）
 - ゲーム系は Canvas API のみで完結させる方針
 
 ## Git
