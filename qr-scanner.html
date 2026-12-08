@@ -81,7 +81,7 @@
       </section>
       <aside class="side-column">
         <section class="card welcome-card" aria-labelledby="welcome-heading"><img src="assets/qr-scanner/scanner-illustration.webp" width="512" height="512" alt="" aria-hidden="true"><div class="welcome-copy"><h2 id="welcome-heading">毎日の「読み取る」を、<br>もっと手軽に。</h2><p>URLもテキストも、さっと確認。<br>Read links and text with ease.</p></div><ol class="steps"><li><span class="step-number">01</span>カメラを起動<small>Start camera</small></li><li><span class="step-number">02</span>枠にかざす<small>Aim at the code</small></li><li><span class="step-number">03</span>結果を確認<small>Read or copy</small></li></ol></section>
-        <section class="card history-card" aria-labelledby="history-heading"><div class="hist-head"><h2 id="history-heading">読み取り履歴<span class="history-count" id="history-count">0</span><small>SCAN HISTORY</small></h2><button class="btn ghost" id="clear-btn" type="button" disabled>クリア / Clear</button></div><ul class="hist" id="hist"><li class="empty"><span aria-hidden="true">◷</span>読み取ったコードがここに表示されます<br>Scanned codes will appear here.</li></ul><p class="history-note">履歴はこのページを開いている間だけ保持されます。<br>History stays only while this page is open.</p></section>
+        <section class="card history-card" aria-labelledby="history-heading"><div class="hist-head"><h2 id="history-heading">読み取り履歴<span class="history-count" id="history-count">0</span><small>SCAN HISTORY</small></h2><button class="btn ghost" id="clear-btn" type="button" disabled>クリア / Clear</button></div><ul class="hist" id="hist"><li class="empty"><span aria-hidden="true">◷</span>読み取ったコードがここに表示されます<br>Scanned codes will appear here.</li></ul><label class="keep-toggle"><input type="checkbox" id="keep-history"> <span>この端末に履歴を保存する<small>Keep history on this device</small></span></label><p class="history-note" id="history-note">履歴はこのページを開いている間だけ保持されます。<br>History stays only while this page is open.</p></section>
       </aside>
     </div>
     <footer class="footer"><span>リンク先は自動では開きません / Links open only when tapped.<br><small class="tm-note">「QRコード」は株式会社デンソーウェーブの登録商標です。QR Code is a registered trademark of DENSO WAVE INCORPORATED.</small></span><nav class="tool-links" aria-label="他のツール / More tools"><a href="color-scanner.html">🎨 カラースポイト</a><a href="thermography.html">🌡 サーモグラフィー</a></nav></footer>
@@ -108,7 +108,7 @@
     var toastEl = document.getElementById('toast');
 
     var stream = null, track = null, rafId = 0, running = false, paused = false;
-    var lastText = '', history = [];
+    var lastText = '', history = []; // history: [{ t: 読み取った文字, at: 時刻(ms) }]
     var torchOn = false, requestId = 0;
     var stage = document.getElementById('scanner-stage');
     var cameraState = document.getElementById('camera-state');
@@ -274,6 +274,85 @@
       resultVal.appendChild(note);
     }
 
+    // ===== 危ないリンクの注意（端末内の簡易判定。安全を保証するものではない） =====
+    // QRは「中身を見ずに開く」ので、偽サイトへ誘導する詐欺（クイッシング）に使われる。開く前に本当の行き先を見せる
+    var SHORTENERS = ['bit.ly', 't.co', 'tinyurl.com', 'goo.gl', 'ow.ly', 'is.gd', 'v.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 't.ly', 'shorturl.at', 'shorturl.asia', 'rb.gy', 'x.gd', 's.id', 'lnkd.in', 'amzn.to', 'amzn.asia', 'forms.gle', 'tiny.cc', 'bl.ink', 'qr.ae', 'urx.nu', 'bit.do', 'dlvr.it', 'ift.tt', 'cli.re', 'qrco.de', 'tinyurl.jp'];
+    // 名前を含むのに公式ドメインでないとき注意する（名前の部分一致で誤爆しにくいものだけ）
+    var BRANDS = {
+      amazon: ['amazon.co.jp', 'amazon.com', 'amazon.jp'], apple: ['apple.com', 'icloud.com', 'apple.co'],
+      google: ['google.com', 'google.co.jp', 'googleapis.com', 'googleusercontent.com'], microsoft: ['microsoft.com', 'microsoftonline.com', 'live.com', 'office.com'],
+      paypal: ['paypal.com', 'paypal.me'], rakuten: ['rakuten.co.jp', 'rakuten.com', 'rakuten.ne.jp', 'rakuten-card.co.jp', 'rakuten-bank.co.jp', 'rakuten-sec.co.jp'],
+      mercari: ['mercari.com', 'mercari.jp'], yahoo: ['yahoo.co.jp', 'yahoo.com'], paypay: ['paypay.ne.jp', 'paypay-card.co.jp', 'paypay-bank.co.jp'],
+      docomo: ['docomo.ne.jp', 'nttdocomo.co.jp'], softbank: ['softbank.jp', 'softbank.co.jp'], netflix: ['netflix.com'],
+      instagram: ['instagram.com'], facebook: ['facebook.com'], japanpost: ['japanpost.jp'], kuronekoyamato: ['kuronekoyamato.co.jp'],
+      sagawa: ['sagawa-exp.co.jp'], mufg: ['mufg.jp'], smbc: ['smbc.co.jp', 'smbc-card.com'], mizuho: ['mizuhobank.co.jp', 'mizuho-fg.co.jp']
+    };
+    var SECOND_LEVEL = ['co.jp', 'ne.jp', 'or.jp', 'ac.jp', 'go.jp', 'ed.jp', 'lg.jp', 'gr.jp', 'ad.jp', 'co.uk', 'org.uk', 'ac.uk', 'com.au', 'net.au', 'co.kr', 'com.cn', 'com.tw', 'com.hk', 'co.nz', 'com.br', 'co.in'];
+    function registrable(host) {
+      var l = host.split('.');
+      if (l.length <= 2) return host;
+      var two = l.slice(-2).join('.');
+      return SECOND_LEVEL.indexOf(two) >= 0 ? l.slice(-3).join('.') : two;
+    }
+    function onDomain(host, d) { return host === d || host.slice(-(d.length + 1)) === '.' + d; }
+    function analyzeUrl(text) {
+      var u; try { u = new URL(text); } catch (e) { return null; }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+      var host = u.hostname.toLowerCase().replace(/\.$/, ''), reg = registrable(host), warn = [];
+      var isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.charAt(0) === '[';
+      if (u.username || u.password) warn.push('「@」の前は飛び先ではありません。本当の行き先は ' + host + ' です。/ The part before “@” is not the destination.');
+      if (SHORTENERS.some(function (d) { return onDomain(host, d); })) warn.push('短縮URLです。開くまで本当の行き先が分かりません。/ Shortened link — the real destination is hidden.');
+      if (isIp) warn.push('ドメイン名ではなくIPアドレスで指定されています。/ Uses a raw IP address instead of a domain name.');
+      if (host.indexOf('xn--') >= 0) warn.push('国際化ドメインです。見た目の似た文字で本物になりすますのに使われることがあります。/ Internationalized domain — may imitate another name.');
+      if (!isIp) {
+        // 0→o・1→l などで似せた名前も拾う
+        var norm = host.replace(/0/g, 'o').replace(/1/g, 'l').replace(/3/g, 'e').replace(/5/g, 's').replace(/rn/g, 'm').replace(/vv/g, 'w');
+        Object.keys(BRANDS).forEach(function (b) {
+          if (host.indexOf(b) < 0 && norm.indexOf(b) < 0) return;
+          if (BRANDS[b].some(function (d) { return onDomain(host, d); })) return;
+          warn.push(host.indexOf(b) >= 0
+            ? '「' + b + '」を含みますが、公式のドメインではない可能性があります（実際は ' + reg + '）。/ Contains “' + b + '” but may not be the official domain.'
+            : '「' + b + '」に似せた名前の可能性があります（実際は ' + reg + '）。/ May imitate “' + b + '”.');
+        });
+      }
+      if (u.protocol === 'http:') warn.push('暗号化されていない http:// のリンクです。入力した内容が盗み見られるおそれがあります。/ Not encrypted (http).');
+      return { host: host, reg: reg, warn: warn };
+    }
+    function renderUrlResult(text) {
+      resultVal.textContent = '';
+      var info = analyzeUrl(text);
+      if (info) {
+        var dest = document.createElement('div'); dest.className = 'dest';
+        var lab = document.createElement('span'); lab.className = 'dest-label'; lab.textContent = '行き先 / Destination';
+        var h = document.createElement('span'); h.className = 'dest-host';
+        var sub = info.host.slice(0, info.host.length - info.reg.length);
+        if (sub) { var sp = document.createElement('span'); sp.className = 'dest-sub'; sp.textContent = sub; h.appendChild(sp); }
+        var b = document.createElement('b'); b.textContent = info.reg; h.appendChild(b);
+        dest.appendChild(lab); dest.appendChild(h); resultVal.appendChild(dest);
+      }
+      var risky = info && info.warn.length;
+      if (risky) {
+        var box = document.createElement('div'); box.className = 'url-warn'; box.setAttribute('role', 'alert');
+        var head = document.createElement('b'); head.textContent = '⚠ 開く前に確認してください / Check before opening'; box.appendChild(head);
+        var ul = document.createElement('ul');
+        info.warn.forEach(function (w) { var li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
+        box.appendChild(ul);
+        var small = document.createElement('small'); small.textContent = '端末内の簡易チェックです。表示が無くても安全とは限りません。/ A simple on-device check — no warning does not mean safe.'; box.appendChild(small);
+        resultVal.appendChild(box);
+      }
+      var p = document.createElement('div'); p.className = 'url-text';
+      if (risky) {
+        // 危ないかもしれないリンクは、ひと手間（ボタン）を挟んでから開く
+        var t = document.createElement('span'); t.textContent = text; p.appendChild(t);
+        var go = document.createElement('button'); go.type = 'button'; go.className = 'mini open-anyway'; go.textContent = '内容を確認して開く / Open anyway';
+        go.addEventListener('click', function () { window.open(text, '_blank', 'noopener,noreferrer'); });
+        p.appendChild(go);
+      } else {
+        var a = document.createElement('a'); a.href = text; a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; a.textContent = text; p.appendChild(a);
+      }
+      resultVal.appendChild(p);
+    }
+
     function onDetected(text) {
       paused = true;
       setState('detected', '読み取り完了 / Found');
@@ -286,7 +365,7 @@
       if (lastWifi) {
         renderWifiResult(lastWifi);
       } else if (url) {
-        resultVal.innerHTML = '<a href="' + esc(text) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(text) + '</a>';
+        renderUrlResult(text);
       } else {
         resultVal.textContent = text;
       }
@@ -367,29 +446,100 @@
       if (running) { paused = false; setState('live', '読み取り中 / Scanning'); loop(); } else { startCamera(); }
     });
 
+    var HISTORY_KEY = 'qrscanner_history_v1', HISTORY_MAX = 30, keepHistory = false;
+    var keepEl = document.getElementById('keep-history'), historyNote = document.getElementById('history-note');
+    function stripSecret(t) { var w = parseWifi(t); return w ? buildWifi(w.ssid, 'nopass', '', w.hidden).replace('T:nopass', 'T:' + w.sec) : t; }
+    // 有限でも Date の範囲（±8.64e15ms）外だと toISOString が例外を投げ、初期化ごと止まる
+    function validTime(ms) { return typeof ms === 'number' && isFinite(ms) && !isNaN(new Date(ms).getTime()); }
+    function sanitizeHistory(items) {
+      if (!Array.isArray(items)) return [];
+      return items.filter(function (it) { return it && typeof it.t === 'string' && it.t.length > 0 && it.t.length <= 4096 && validTime(it.at); })
+        .slice(0, HISTORY_MAX).map(function (it) { return { t: stripSecret(it.t), at: it.at }; });
+    }
+    function saveHistory() {
+      if (!keepHistory) return true;
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify({ v: 1, keep: true, items: history.map(function (it) { return { t: stripSecret(it.t), at: it.at }; }) }));
+        return true;
+      } catch (e) {
+        // 書けなくなったら保存をやめる。前に保存した分が端末に残ると、再読み込みで保存がONに戻り、
+        // 消したはずの項目まで復活するので、古い保存データも消す（この画面の履歴は残す）
+        keepHistory = false; keepEl.checked = false; syncHistoryNote();
+        var removed = true;
+        try { localStorage.removeItem(HISTORY_KEY); } catch (e2) { removed = false; }
+        toast(removed
+          ? '端末に保存できないため保存をOFFにし、保存済みの履歴は端末から消しました（容量不足・シークレットモードなど）/ Could not save — saving turned off and saved history removed'
+          : '端末に保存できず、保存済みの履歴も消せませんでした。ブラウザの設定でこのサイトのデータを削除してください。/ Could not save or remove saved history');
+        return false;
+      }
+    }
+    function syncHistoryNote() {
+      historyNote.textContent = '';
+      historyNote.appendChild(document.createTextNode(keepHistory ? 'この端末（ブラウザ）にだけ保存しています。外部には送信しません。Wi‑Fiのパスワードは保存しません。' : '履歴はこのページを開いている間だけ保持されます。'));
+      historyNote.appendChild(document.createElement('br'));
+      historyNote.appendChild(document.createTextNode(keepHistory ? 'Saved only in this browser. Never sent. Wi‑Fi passwords are not saved.' : 'History stays only while this page is open.'));
+    }
+    function loadHistory() {
+      var raw = null;
+      try { raw = localStorage.getItem(HISTORY_KEY); } catch (e) { return; }
+      if (!raw) return;
+      var data; try { data = JSON.parse(raw); } catch (e) { return; } // 壊れた保存データは読まない（上書きもしない）
+      if (!data || data.keep !== true) return;
+      keepHistory = true; keepEl.checked = true;
+      history = sanitizeHistory(data.items);
+    }
+    keepEl.addEventListener('change', function () {
+      if (keepEl.checked) {
+        keepHistory = true;
+        if (saveHistory()) toast('この端末に履歴を保存します / History will be kept on this device');
+      } else {
+        keepHistory = false;
+        try { localStorage.removeItem(HISTORY_KEY); } catch (e) {}
+        toast('保存した履歴を端末から消しました / Saved history removed');
+      }
+      syncHistoryNote();
+    });
+    function fmtTime(ms) {
+      var d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return (d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
     function addHistory(text) {
-      if (history[0] === text) return;
-      history.unshift(text); if (history.length > 20) history.pop();
+      if (history[0] && history[0].t === text) return;
+      history.unshift({ t: text, at: Date.now() }); if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
+      saveHistory();
       renderHistory();
     }
     function renderHistory() {
       histEl.innerHTML = '';
       historyCount.textContent = String(history.length); clearBtn.disabled = history.length === 0;
       if (!history.length) { histEl.innerHTML = '<li class="empty"><span aria-hidden="true">◷</span>読み取ったコードがここに表示されます<br>Scanned codes will appear here.</li>'; return; }
-      history.forEach(function (t) {
+      history.forEach(function (item, idx) {
+        var t = item.t;
         var li = document.createElement('li');
         var icon = document.createElement('span'); icon.className = 'history-symbol'; icon.setAttribute('aria-hidden', 'true'); var wf = isSafeUrl(t) ? null : parseWifi(t); icon.textContent = isSafeUrl(t) ? '↗' : wf ? '⌁' : '≡'; li.appendChild(icon);
         var span = document.createElement('span'); span.className = 'txt';
         if (isSafeUrl(t)) { var a = document.createElement('a'); a.href = t; a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; a.textContent = t; span.appendChild(a); }
         else if (wf) { span.textContent = 'Wi‑Fi「' + wf.ssid + '」'; }
         else { span.textContent = t; }
+        var warned = isSafeUrl(t) && (analyzeUrl(t) || { warn: [] }).warn.length > 0;
+        if (warned) { icon.textContent = '⚠'; icon.classList.add('warn'); span.insertBefore(document.createTextNode('要確認 / Check · '), span.firstChild); span.firstChild.parentNode.classList.add('is-warn'); }
+        if (warned) { var lnk = span.querySelector('a'); if (lnk) { var plain = document.createElement('span'); plain.textContent = t; span.replaceChild(plain, lnk); } }
+        var tm = document.createElement('time'); tm.className = 'hist-time'; tm.dateTime = new Date(item.at).toISOString(); tm.textContent = fmtTime(item.at);
+        span.title = t; var body = document.createElement('div'); body.className = 'hist-body'; body.appendChild(span); body.appendChild(tm);
         var btn = document.createElement('button'); btn.className = 'mini'; btn.type = 'button'; btn.textContent = 'コピー'; btn.setAttribute('aria-label', '履歴の内容をコピー / Copy this result');
         if (wf) btn.setAttribute('aria-label', wf.pass ? 'Wi‑Fiのパスワードをコピー / Copy Wi‑Fi password' : 'ネットワーク名をコピー / Copy network name');
         btn.addEventListener('click', function () { copy(wf ? (wf.pass || wf.ssid) : t); });
-        li.appendChild(span); li.appendChild(btn); histEl.appendChild(li);
+        var del = document.createElement('button'); del.className = 'mini del'; del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', 'この履歴を削除 / Delete this entry');
+        del.addEventListener('click', function () { history.splice(idx, 1); saveHistory(); renderHistory(); });
+        var acts = document.createElement('div'); acts.className = 'hist-acts'; acts.appendChild(btn); acts.appendChild(del);
+        li.appendChild(body); li.appendChild(acts); histEl.appendChild(li);
       });
     }
-    clearBtn.addEventListener('click', function () { history = []; renderHistory(); });
+    clearBtn.addEventListener('click', function () { history = []; saveHistory(); renderHistory(); });
+    // 履歴の読み込み・描画で何が起きても、ページの他の機能（カメラ・作成）を道連れにしない
+    try { loadHistory(); } catch (e) { history = []; }
+    syncHistoryNote();
+    try { renderHistory(); } catch (e) { history = []; renderHistory(); }
 
     function copy(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -631,7 +781,7 @@
     applyHash();
     window.addEventListener('hashchange', applyHash);
 
-    window.QR_SCANNER = { buildWifi: buildWifi, parseWifi: parseWifi, readImageFile: readImageFile };
+    window.QR_SCANNER = { buildWifi: buildWifi, parseWifi: parseWifi, readImageFile: readImageFile, analyzeUrl: analyzeUrl, onDetected: function (t) { onDetected(t); } };
 
     startBtn.addEventListener('click', startCamera);
     stopBtn.addEventListener('click', stopCamera);
