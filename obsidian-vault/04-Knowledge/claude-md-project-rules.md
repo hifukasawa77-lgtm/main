@@ -16,7 +16,7 @@ related: ["[[MOC]]", "[[second-brain-system]]"]
 - 黒背景 + シアン/パープル系アクセント。Glassmorphism + Canvasパーティクル背景
 - **サイバーパンク的演出（ネオングロウ過多・SF都市風）は禁止**
 - UIは日英バイリンガル表記、既存ビジュアルを壊さない
-- フレームワーク不使用・素のHTML/CSS/JS（Canvas API）優先、ライブラリはCDN経由・ビルドツール不使用
+- フレームワーク不使用・素のHTML/CSS/JS（Canvas API）優先、ライブラリはCDN経由・ビルドツール不使用（「外部通信なし」をうたうページは改変なしの同梱可・2026-12-09）
 
 ## GameKit
 - 新規ゲームは `gamekit/gamekit.js`（自作マイクロエンジン）+ `gamekit/template.html` を土台にする
