@@ -13,3 +13,9 @@ The "Create" tab encodes URLs/text with `assets/js/qrcode-generator.js` (qrcode-
 - **From image**: "画像から" button, paste (Ctrl+V, scan mode only) or drag & drop. Decoded on-device with jsQR (`attemptBoth`), trying several sizes (1600/1000/600/2400px); transparent pixels are painted white first. Files with an empty MIME type are still tried.
 - **Wi-Fi QR**: `WIFI:T:<WPA|WEP|nopass>;S:<ssid>;P:<password>;[H:true;];` with `\ ; , : "` escaped. Scanned Wi-Fi codes are shown as network / security / password with a copy button; history shows the network name. Passwords are never sent or stored.
 - Test hooks: `window.QR_SCANNER` (`buildWifi`, `parseWifi`, `readImageFile`).
+
+## Link warnings / saved history (2026-12)
+
+- **Link check (on-device, heuristic)**: every scanned URL shows its destination with the registrable domain in bold. Warnings for shortened links, `user@host` tricks, raw IPs, punycode (`xn--`), plain `http://`, and well-known brand names (incl. 0→o / 1→l / rn→m look-alikes) on a non-official domain. Warned links are not rendered as links; opening needs the "Open anyway" button (`noopener,noreferrer`). The page says a missing warning does not mean safe.
+- **Saved history (opt-in)**: off by default. When on, up to 30 entries are kept in `localStorage` key `qrscanner_history_v1` (`{v, keep, items:[{t, at}]}`). Wi-Fi passwords are stripped before saving. Turning it off deletes the key. Loading is sanitized; a broken value is ignored and left untouched. Entries can be deleted one by one.
+- Test hooks: `window.QR_SCANNER.analyzeUrl`, `window.QR_SCANNER.onDetected`.
