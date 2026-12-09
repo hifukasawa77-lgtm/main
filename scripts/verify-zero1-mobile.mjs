@@ -1759,8 +1759,8 @@ check('161. 壊れた保存値・原型のキー名は既定へ戻す（hasOwnPr
   guardMod.normalizeMode('constructor') === 'strict' && guardMod.normalizeMode(undefined) === 'strict'
     && guardMod.normalizeMode('__proto__') === 'strict' && guardMod.normalizeMode('creative') === 'creative');
 
-const g_liveYes = ['今日の東京の天気は？', 'ドル円の為替レートを教えて', '最新のニュースを教えて', '今日のプロ野球の試合結果は？', '現在のビットコインの価格は'];
-const g_liveNo = ['日本の首都はどこ？', '天気予報の仕組みを教えて', '「天気」という漢字の由来は', 'おすすめのゲームは？', '最近疲れているときの対処法は', 'こんにちは'];
+const g_liveYes = ['現在のドル円はいくら？昨日との違いも教えて', '今日の東京の天気は？', 'ドル円の為替レートを教えて', '最新のニュースを教えて', '今日のプロ野球の試合結果は？', '現在のビットコインの価格は'];
+const g_liveNo = ['天気をテーマにした詩を書いて', '株価という言葉を使った例文を作って', '日本の首都はどこ？', '天気予報の仕組みを教えて', '「天気」という漢字の由来は', 'おすすめのゲームは？', '最近疲れているときの対処法は', 'こんにちは'];
 const g_liveHit = g_liveYes.filter((q) => !guardMod.needsLiveData(q));
 const g_liveFalse = g_liveNo.filter((q) => guardMod.needsLiveData(q));
 check('162. 最新情報が要る質問だけを拾う（天気の仕組み・漢字の由来・普通の相談は拾わない）',
@@ -1784,6 +1784,8 @@ check('166. 箇条書きの番号・1桁の数字は数字として疑わない�
 check('167. 根拠の無いURLと「検索した・調べた」という主張を拾う（このAIは調べられない）',
   g_audit('https://example.invalid/abc を見てください').reasons.some((r) => r.code === 'url')
     && g_audit('ネットで調べたところ、こうでした').reasons.some((r) => r.code === 'claim')
+    && g_audit('検索しました。正しい情報です。').reasons.some((r) => r.code === 'claim')
+    && g_audit('このAIは検索していません。調べられません。').level === 'ok'
     && g_audit('利用者が貼ったURL https://a.example/x です', 'https://a.example/x を要約して').level === 'ok');
 check('168. 自信の見積もり: 標本が少ないときは判定しない／迷いの多い列だけ low',
   guardMod.confidenceOf(Array(10).fill(-3)).level === 'unknown'

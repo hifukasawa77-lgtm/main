@@ -59,11 +59,24 @@ const LIVE_TIME = /(今日|今朝|今夜|昨日|明日|今週|今月|今年|最�
 // 仕組み・由来・意味を聞く質問は、天気や株価という語を含んでも最新情報ではない
 const EXPLAIN = /(仕組み|とは|歴史|なぜ|理由|由来|原理|種類|読み方|漢字|意味|英語で|違い|の見方|の作り方|について学)/;
 
-export function needsLiveData(question) {
-  const q = toHalf(question);
-  if (EXPLAIN.test(q)) return false;
+// 天気などを「題材」にした創作・文章の依頼は、最新情報を求めていない
+const CREATIVE = /(詩|物語|小説|俳句|川柳|短歌|歌詞|作文|エッセイ|キャッチコピー|テーマ|題材|イラスト|キャラクター|セリフ|例文|比喩|たとえ)/;
+
+/** 1文だけを見て、最新情報を求めているか */
+function liveSentence(q) {
+  if (EXPLAIN.test(q) || CREATIVE.test(q)) return false;
   if (LIVE_ALWAYS.test(q)) return true;
   return LIVE_TOPIC.test(q) && LIVE_TIME.test(q);
+}
+
+/**
+ * ★文ごとに見て、**どれか1文でも**最新情報を求めていれば真。
+ *   質問全体で除外語（違い・仕組み…）を探すと、「現在のドル円は？昨日との違いも教えて」の
+ *   ように説明の依頼が混ざっただけで、肝心の最新情報の質問がモデルへ素通りする。
+ */
+export function needsLiveData(question) {
+  const sentences = toHalf(question).split(/[。？?！!\n]+/).map((x) => x.trim()).filter(Boolean);
+  return sentences.some(liveSentence);
 }
 
 /** 検索の入口。**押したときだけ**別タブで開く（押すまで何も送らない） */
@@ -113,7 +126,10 @@ export function turnGuard(question) {
 const RE_URL = /https?:\/\/[^\s)）」』>]+/g;
 // 数字: 2桁以上（年・金額・人数・割合）。1桁は「3つ」「2回」のような言い回しが大半なので数えない
 const RE_NUM = /\d[\d,]*(?:\.\d+)?/g;
-const RE_CLAIM = /(検索(して|した)(みた|みました|結果)?|ネットで調べ|ウェブで調べ|インターネットで調べ|調べたところ|調べてみました|最新の情報を確認し|確認してきました)/;
+// 肯定の言い切りだけ（「検索しました」「調べたところ」）。「検索していません」「調べられません」は
+// 正直な説明なので拾わない——下の NEGATED を含む文は最初から対象外にする
+const RE_CLAIM = /(検索し(ま?した|てみ|てき)|(ネット|ウェブ|インターネット|web)で調べ|調べ(てみ)?ま?した|調べたところ|調べた結果|最新の情報を確認し|確認してきました)/i;
+const NEGATED = /(ません|ていない|できない|ないです|ないため|ありません|いません|ないので)/;
 
 /** 行頭の番号（「1.」「2)」）は数字ではなく箇条書きの記号。拾うと毎回誤検知する */
 function stripListMarkers(text) {
@@ -149,7 +165,8 @@ export function auditAnswer(answer, known = '') {
     reasons.push({ code:'url', text:'実在を確かめていないURLが含まれます（AIは存在しないURLを作ることがあります）', items:urls.slice(0, 3) });
   }
 
-  if (RE_CLAIM.test(text)) {
+  const claimed = text.split(/[。！？!?\n]+/).some((sentence) => !NEGATED.test(sentence) && RE_CLAIM.test(sentence));
+  if (claimed) {
     reasons.push({ code:'claim', text:'「調べた・検索した」と書いていますが、このAIは調べられません（作り話です）', items:[] });
   }
 
