@@ -1929,6 +1929,11 @@ check('198. ON でもあいさつは断らない（モデルが短く返す）',
 const gOffHit = await withEngine({ ask: 'このサイトは無料ですか' });
 check('199. OFF のときは system に案内の規則を足さない',
   !/案内モード/.test(gOffHit.probe.requests_?.[0]?.messages?.[0]?.content ?? ''));
+const gPick = await withEngine({ ask: 'おすすめは？', guide: true });
+const gPickSys = gPick.probe.requests_?.[0]?.messages?.[0]?.content ?? '';
+check('201. ON: 「おすすめは？」のように事実ではなくゲームに当たる質問は、当たったゲームを材料にして渡す（空の材料に規則だけ渡さない）',
+  gPick.probe.asked === 1 && /該当するゲーム/.test(gPickSys) && /\.html/.test(gPickSys) && /端末内に持っている事実/.test(gPickSys),
+  gPickSys.slice(-120).split('\n').join(' '));
 check('200. 設定に「ゲーム案内モード」がある（日英併記）／保存キーがあり、橋渡しにも出ている',
   /ゲーム案内モード \/ Guide mode/.test(pageSource) && /zero1-mobile-guide/.test(pageSource)
     && await page.evaluate(() => ['guideMiss', 'isChitchat', 'answerWithGuideMiss', 'siteContextFor', 'paintGuide']

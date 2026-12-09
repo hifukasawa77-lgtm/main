@@ -314,7 +314,7 @@ node scripts/legal-corpus.mjs --status | --check-online | --fetch | --amendments
 ## ZERO-1 Mobile とエアタッチの必須チェック（zero-1-mobile.html / assets/js/gesture-pointer.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識→嘘を減らす層・GPU上限・案内モード（213項目）
+node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識→嘘を減らす層・GPU上限・案内モード（214項目）
 node scripts/verify-gesture-pointer.mjs   # エアタッチ: 手ぶれ取り→押下判定→タップ/スワイプ/ドラッグ→カメラ入切→調整・静止クリック・右クリック（84項目）
 node scripts/verify-service-worker.mjs    # 通信を横取りするSWがモデル取得を壊していないか（上記）
 ```
