@@ -561,7 +561,7 @@ node scripts/gen-synth-eq-og.mjs   # UIを変えたら OGP 画像を撮り直す
 ## QR・バーコード（qr-scanner.html）の必須チェック（qr-scanner.html / assets/qr-scanner/ui.css を触ったら必ず実行）
 
 ```bash
-node scripts/verify-qr-scanner.mjs           # 起動→作成7形式→画像から読む→カメラ(偽映像)→履歴・XSS・検索→外部通信なし・スマホ幅（44項目）
+node scripts/verify-qr-scanner.mjs           # 起動→作成7形式→画像から読む→カメラ(偽映像)→履歴・XSS・検索→外部通信なし・スマホ幅（48項目）
 node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が出ることを確認（偽の緑の防止）
 ```
 
@@ -575,6 +575,7 @@ node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が
 - **作ったバーコードは自分で読み直して確かめる**（QRと同じ設計）。保存されるのは描いたcanvasそのもの。JANなどは**チェックデジットを自動で付け、誤りは拒否**（正しい値を案内）。
   **JAN・EAN・UPCは、お店で商品として流通させるにはGS1の事業者コードが要る**ので、作成画面に注意書きを常設している
 - **「この番号で検索」は押したときだけ**検索サイトを新しいタブで開く（押すまで何も送らない・`noopener`）。バーコードは番号しか持たず商品名は入っていないので、その旨を結果に書く
+- **作る側の入力整形は、読み直し検証が素通りしないよう形式ごとに決める**（Codexレビュー指摘・2026-12-09）。①CODE128/CODE39 は前後の空白も中身なので落とさない（落とすと、削った後の値で自己検証して「確認済み」になる）②ITF は読み取り側（ZXing の既定桁数 6〜14 の偶数）で読めない2・4桁を作らない
 - **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
 - カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
 

@@ -120,6 +120,17 @@ async function run(mutate) {
   check('EAN-13: 誤ったチェックデジットは拒否（正しくは4を案内）', /正しくは 4/.test(await verifyText()) && await page.isDisabled('#gen-png'));
   await page.selectOption('#bar-format', 'ITF'); await page.fill('#bar-input', '123'); await page.waitForTimeout(400);
   check('ITF: 奇数桁は拒否', /偶数/.test(await verifyText()) && await page.isDisabled('#gen-png'));
+  for (const short of ['12', '1234']) {
+    await page.fill('#bar-input', short); await page.waitForTimeout(400);
+    check(`ITF: 読み直せない短い桁（${short}）は作らない`, /6〜14/.test(await verifyText()) && await page.isDisabled('#gen-png'));
+  }
+  // 前後の空白は CODE128 / CODE39 では中身。落とさずに作り、読み直しも同じ文字で合う
+  for (const [fmt, val] of [['CODE128', ' ABC '], ['CODE39', ' ABC ']]) {
+    await page.selectOption('#bar-format', fmt); await page.fill('#bar-input', val);
+    await page.waitForFunction(() => /^5 文字/.test(document.getElementById('gen-count').textContent) && /確認済み/.test(document.getElementById('gen-verify').textContent), null, { timeout: 5000 }).catch(() => {});
+    const norm = await page.evaluate(([f, v]) => window.QR_SCANNER.normalizeBar(f, v), [fmt, val]);
+    check(`${fmt}: 前後の空白を落とさず作る`, norm.ok && norm.text === val && /^5 文字/.test(await page.textContent('#gen-count')) && /読み取り確認済み/.test(await verifyText()), `${await page.textContent('#gen-count')} ${JSON.stringify(norm)} ${(await verifyText()).slice(0, 30)}`);
+  }
   await page.selectOption('#bar-format', 'CODE128'); await page.fill('#bar-input', 'こんにちは'); await page.waitForTimeout(400);
   check('CODE128: 日本語は拒否', /半角/.test(await verifyText()) && await page.isDisabled('#gen-png'));
   await page.fill('#bar-input', 'abc'); await page.fill('#bar-input', 'Z9-77'); await page.waitForTimeout(500);

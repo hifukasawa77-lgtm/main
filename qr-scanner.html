@@ -942,7 +942,7 @@
       EAN8: '数字7桁を入れると、8桁目のチェックデジットを自動で付けます（8桁なら検算します）。' + GS1_NOTE,
       UPC: '数字11桁を入れると、12桁目のチェックデジットを自動で付けます（12桁なら検算します）。' + GS1_NOTE,
       CODE39: '半角の英大文字・数字と「- . スペース $ / + %」。小文字は大文字になります。/ A–Z, 0–9 and - . space $ / + %.',
-      ITF: '数字だけ、桁数は偶数（2桁ずつ組にして表すため）。/ Digits only, even length.',
+      ITF: '数字だけ、6〜14桁の偶数（2桁ずつ組にして表すため）。/ Digits only, 6–14 digits, even length.',
       codabar: '数字と「- $ : . + /」。両端に A〜D を付けると開始・終了の文字になります（無ければ自動で A を付けます）。/ Digits and - $ : . + /; wrapped in A–D.'
     };
     function syncBarRule() { barRule.textContent = BAR_RULES[barFormat.value] || ''; }
@@ -963,7 +963,12 @@
         } else { t += chk; note = 'チェックデジット「' + chk + '」を付けて ' + t + ' にしました。/ Added check digit ' + chk + '.'; }
         return { ok: true, text: t, note: note };
       }
-      if (fmt === 'ITF') { if (t.length < 2 || t.length % 2) return bad('桁数は偶数にしてください（いま' + t.length + '桁）。先頭に 0 を足すなど調整してください。/ Use an even number of digits.'); return { ok: true, text: t }; }
+      if (fmt === 'ITF') {
+        if (t.length % 2) return bad('桁数は偶数にしてください（いま' + t.length + '桁）。先頭に 0 を足すなど調整してください。/ Use an even number of digits.');
+        // 読み取り側（ZXing）が受け付ける桁数は 6〜14 の偶数。2・4桁は作れても読めないので作らない
+        if (t.length < 6 || t.length > 14) return bad('このページで読み取れる桁数は 6〜14 の偶数です（いま' + t.length + '桁）。読み直せないバーコードは作りません。/ ITF must be 6–14 digits here so it can be read back.');
+        return { ok: true, text: t };
+      }
       if (fmt === 'CODE39') {
         t = t.toUpperCase();
         if (!/^[0-9A-Z\-. $\/+%]+$/.test(t)) return bad('使えない文字があります（英大文字・数字と - . スペース $ / + % だけ）。/ Unsupported character.');
@@ -1010,11 +1015,13 @@
     // 読み直した文字が入力と同じか（EAN-13 の先頭0は UPC-A として、先頭0を除いた形で返ることがある）
     function barMatches(got, fmt, text) { return got === text || (fmt === 'EAN13' && '0' + got === text); }
     function renderBar() {
-      var fmt = barFormat.value, showText = barText.checked, raw = barInput.value.replace(/^\s+|\s+$/g, '');
+      var fmt = barFormat.value, showText = barText.checked, raw = barInput.value;
+      // 前後の空白は数字だけの形式でだけ落とす（CODE128・CODE39 では空白も中身）
+      if (fmt !== 'CODE128' && fmt !== 'CODE39') raw = raw.replace(/^\s+|\s+$/g, '');
       genHint.hidden = true; genHint.textContent = '';
       genCount.textContent = raw.length + ' 文字 / chars';
       genKind.textContent = 'バーコード / ' + BAR_NAME[fmt];
-      if (!raw) { setGenState('idle', '入力待ち / Waiting'); clearGen(); return; }
+      if (!raw || !/\S/.test(raw)) { setGenState('idle', '入力待ち / Waiting'); clearGen(); return; }
       function fail(label, msg) { clearGen(); setGenState('error', label); genVerify.textContent = msg; genVerify.className = 'gen-verify bad'; }
       if (!window.JsBarcode) { fail('読み込みエラー / Error', 'バーコード生成ライブラリを読み込めませんでした。再読み込みしてください。/ Generator failed to load.'); return; }
       var nm = normalizeBar(fmt, raw);
