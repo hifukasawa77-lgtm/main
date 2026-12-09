@@ -558,6 +558,26 @@ node scripts/gen-synth-eq-og.mjs   # UIを変えたら OGP 画像を撮り直す
   ファイル後方の `let` を参照すると TDZ で**起動時に丸ごと落ちる**（`saveTimer` で実際に踏んだ）。
   状態変数は「最初に使う場所より前」で宣言する
 
+## QR・バーコード（qr-scanner.html）の必須チェック（qr-scanner.html / assets/qr-scanner/ui.css を触ったら必ず実行）
+
+```bash
+node scripts/verify-qr-scanner.mjs           # 起動→作成7形式→画像から読む→カメラ(偽映像)→履歴・XSS・検索→外部通信なし・スマホ幅（44項目）
+node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が出ることを確認（偽の緑の防止）
+```
+
+- **読み取りは2系統**: QRは jsQR（従来どおり）、1次元バーコードは `@zxing/library`（`assets/js/zxing-library.min.js`・約360KB）。
+  **zxing はバーコードを選ぶ／画像でQRが見つからなかったときだけ `loadZx()` で読み込む**（QRだけの人に360KBを払わせない。検査が「最初は未読込」を見る）。
+  作成は `qrcode-generator`（QR）と `JsBarcode`（バーコード）。いずれも npm の配布物を**改変せず**同梱（ファイル先頭に出典・版・ライセンス）
+- **zxing-js の落とし穴（実測）**: ①`RGBLuminanceSource` に渡す配列は**自前でグレー化**（Uint8ClampedArray）②縦向きのバーコードは**ライブラリの回転が効かない**ので `rotateGray()` で自前で回して再試行
+  ③`MultiFormatReader.decode` は**毎回 hints を渡す**（省略すると全形式を探して遅く誤読も増える）④**NW-7（CODABAR）は開始・終了文字（A〜D）が付いたまま返る**（JsBarcode は数字だけ渡すと A…A を自動で付ける）
+  ⑤**EAN-13 の先頭が 0 のとき UPC-A（先頭0なし12桁）として返る**。作成の自己検証・比較はこれを許す
+- **カメラは「同じ結果が2回続いたとき」だけ採用**。1次元は誤読（特にCODE39・ITF）があり、1回で確定すると別の番号を出す。約80msおきに、ふだんは枠の帯だけ・3回に1回は全体（縦向き・ずれ対策）を読む
+- **作ったバーコードは自分で読み直して確かめる**（QRと同じ設計）。保存されるのは描いたcanvasそのもの。JANなどは**チェックデジットを自動で付け、誤りは拒否**（正しい値を案内）。
+  **JAN・EAN・UPCは、お店で商品として流通させるにはGS1の事業者コードが要る**ので、作成画面に注意書きを常設している
+- **「この番号で検索」は押したときだけ**検索サイトを新しいタブで開く（押すまで何も送らない・`noopener`）。バーコードは番号しか持たず商品名は入っていないので、その旨を結果に書く
+- **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
+- カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
+
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
 ```bash
