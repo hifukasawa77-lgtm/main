@@ -85,9 +85,11 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 | `zero-1-mobile.html` / `assets/js/zero1-worker.js` / `assets/js/zero1-tools.js` | `node scripts/verify-zero1-mobile.mjs` / `node scripts/verify-service-worker.mjs` |
 | `assets/js/gesture-pointer.js` | `node scripts/verify-gesture-pointer.mjs` |
 | `synth-eq.html` | `node scripts/verify-synth-eq.mjs` |
+| `qr-scanner.html` / `assets/qr-scanner/ui.css`（QR・バーコードの読み取り／作成） | `node scripts/verify-qr-scanner.mjs`（`--inject` で故障注入7種） |
 | `receipt-ocr.html` | `node scripts/verify-receipt-ocr.mjs`（OCRの精度に手を入れたら `--ocr` も） |
 | `oshikatsu.html` | `node scripts/verify-oshikatsu.mjs`（見た目を変えたら `--shots DIR` で撮って目視。`--inject` で故障注入） |
 | `health-log.html` / `health-log.webmanifest`（ヘルスログ・PWA） | `node scripts/verify-health-log.mjs`（`--inject` で故障注入6種）＋ `node scripts/verify-service-worker.mjs`（SW事前キャッシュ・通知タップに触れたとき） |
+| `security-toolkit.html`（AEGIS AntiVirus） | `node scripts/verify-aegis-av.mjs`（`--inject` で故障注入14種） |
 | `cloudflare-worker/food-photo.js`（写真カロリー推定）/ `gemini-proxy.js` の `/health/photo` | `node --test tests/food-photo.test.mjs` ＋ `node --test tests/security.test.mjs` ＋ `node scripts/verify-health-log.mjs`（画面側の送信・検疫） |
 | `assets/js/oshi-research.js` / `cloudflare-worker/oshi-research.js`（推し活ログのイベントリサーチ） | `node scripts/verify-oshi-research.mjs`（`--inject` で故障注入）＋ `node --test tests/security.test.mjs` ＋ `node scripts/verify-oshikatsu.mjs`（画面側の連携） |
 | 新規ページ・新作ゲーム・CSS/レイアウトを触ったHTML（スマホ幅の崩れ） | `node scripts/verify-responsive.mjs <ページ>`（`--inject` で故障注入。既知のはみ出しは `scripts/responsive-baseline.json`＝悪化させない） |

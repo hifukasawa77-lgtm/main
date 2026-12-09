@@ -21,6 +21,7 @@ import { withSecurityGate } from './security-monitor.js';
 import { researchOshi } from './oshi-research.js';
 import { estimateFoodPhoto, PHOTO_BODY_LIMIT } from './food-photo.js';
 import { handleVocalSong, handleVocalPortrait } from './vocalis-ai.js';
+import { handleLiveInfo, LIVE_PATHS } from './live-info.js';
 
 // 上から順に試行（先頭が利用不可・エラーの場合は次へフォールバック）
 const MODELS = [
@@ -250,6 +251,12 @@ export default withSecurityGate('ai-proxy', {
     }
     if (!isAllowed) return errorResponse(403, 'Forbidden');
     if (request.method === 'GET' && url.pathname === '/visits') return handleSiteVisits(request, env, origin, false);
+    // ダッシュボードの電車遅延情報・ガソリン相場（取得先は2つのURLの形に固定。live-info.js）
+    if (request.method === 'GET' && LIVE_PATHS.includes(url.pathname)) {
+      const limited = await limitRequest(request, env, corsHeaders(origin));
+      if (limited) return limited;
+      return handleLiveInfo(request, ctx, corsHeaders(origin));
+    }
     if (request.method !== 'POST') return errorResponse(405, 'Method Not Allowed', corsHeaders(origin));
     if (!['/', '/feedback', '/visit', '/video/script', '/video/image', '/video/tts', '/oshi/research', '/health/photo', '/vocal/song', '/vocal/portrait', '/vocal/budget'].includes(url.pathname)) {
       return errorResponse(404, 'Not Found', corsHeaders(origin));

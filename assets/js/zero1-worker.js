@@ -19,6 +19,18 @@ self.addEventListener('unhandledrejection', (event) => {
   self.postMessage({ zero1:'failed', message: `${event.reason?.name ?? 'Error'}: ${event.reason?.message ?? event.reason}` });
 });
 
+// ★GPUの上限を端末の最大まで引き上げる（zero1-guard.js）。あくまで追加の最適化なので、
+//   読み込みに失敗しても worker 自体は止めない（失敗の理由だけ送る）。
+//   WebLLM を読み込む**前**に包むこと（requestDevice はエンジンの初期化で呼ばれる）
+try {
+  const guard = await import('./zero1-guard.js');
+  const set = guard.installGpuLimitBoost(self, (result) => self.postMessage({ zero1:'gpu', result }));
+  // 入れられたら「モデルを載せるときに適用する」と知らせる（実際の結果は requestDevice のときに届く）
+  self.postMessage({ zero1:'gpu', result: set.installed ? { boosted:false, pending:true, limits:{} } : { boosted:false, why:set.why, limits:{} } });
+} catch (cause) {
+  self.postMessage({ zero1:'gpu', result:{ boosted:false, why:`guard: ${cause?.message ?? cause}`, limits:{} } });
+}
+
 try {
   const { WebWorkerMLCEngineHandler } = await import(WEBLLM_URL);
   const handler = new WebWorkerMLCEngineHandler();

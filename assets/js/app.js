@@ -1565,8 +1565,34 @@ document.addEventListener('click', event => {
         }
       }
 
+      // Yahoo Finance は直接叩くとCORSで落ち、公開プロキシも全滅したため、自前Worker（/live/stock・/live/search）を先に使う
+      function liveInfoUrlForYahoo(target) {
+        try {
+          const u = new URL(target);
+          if (!/^query[12]\.finance\.yahoo\.com$/.test(u.hostname)) return null;
+          let m = u.pathname.match(/^\/v8\/finance\/chart\/(.+)$/);
+          if (m) {
+            const q = new URLSearchParams({ symbol: decodeURIComponent(m[1]), range: u.searchParams.get('range') || '2d', interval: u.searchParams.get('interval') || '1d' });
+            return `${LIVE_INFO_URL}/live/stock?${q}`;
+          }
+          if (u.pathname === '/v1/finance/search') {
+            return `${LIVE_INFO_URL}/live/search?q=${encodeURIComponent(u.searchParams.get('q') || '')}`;
+          }
+        } catch (e) { /* 予備の経路へ */ }
+        return null;
+      }
+
       async function fetchJsonWithProxies(target) {
         const enc = encodeURIComponent(target);
+        const own = liveInfoUrlForYahoo(target);
+        if (own) {
+          try {
+            const res = await fetchWithTimeout(own, 15000);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const parsed = parseJsonText(await res.text());
+            if (parsed) return parsed;
+          } catch (e) { /* 予備の公開プロキシへ */ }
+        }
         const tryProxy = async ({ type, url }) => {
           const res = await fetchWithTimeout(url, 10000);
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -3225,6 +3251,11 @@ document.addEventListener('click', event => {
           : `${snapshot.asOf} / 出典: gogo.gs`;
       }
 
+      // ダッシュボードの電車遅延情報・ガソリン相場の取得口（cloudflare-worker/live-info.js）。
+      // 公開CORSプロキシ（corsproxy.io / allorigins / codetabs / thingproxy）は無料提供の終了・停止で全滅したため、
+      // 取得先URLを固定した自前の Worker を先に使い、公開プロキシは予備に回す。
+      const LIVE_INFO_URL = 'https://ai-proxy.hi-fukasawa77.workers.dev';
+
       async function fetchGasHtml(muniCd) {
         const code = muniCd || '11237';
         const target = `https://gogo.gs/${code}?device=sp`;
@@ -3237,6 +3268,9 @@ document.addEventListener('click', event => {
           fetchWithTimeout(url, timeout)
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(d => { const b = String(d.contents || ''); if (b.length < 300) throw new Error('short'); return b; });
+        // 自前の Worker（取得先を gogo.gs に固定した /live/gas）を最優先。公開プロキシは全滅気味なので予備
+        try { return await tryRaw(`${LIVE_INFO_URL}/live/gas?muni=${encodeURIComponent(code)}`, 15000); }
+        catch (e) { /* 予備の公開プロキシへ */ }
         return Promise.any([
           tryRaw(`https://corsproxy.io/?${enc}`, 12000),
           tryJson(`https://api.allorigins.win/get?url=${enc}`, 12000),
@@ -4505,7 +4539,12 @@ document.addEventListener('click', event => {
         list.innerHTML = '<li class="dashboard-mini-item"><span style="color:var(--muted)">取得中…</span></li>';
 
         let html = null;
-        for (const makeProxy of TRAIN_PROXIES) {
+        // 自前の Worker（取得先を Yahoo!路線情報に固定した /live/train）を最優先
+        try {
+          const res = await fetchWithTimeout(`${LIVE_INFO_URL}/live/train?area=${encodeURIComponent(area.code)}`, 15000);
+          if (res.ok) { const t = await res.text(); if (t.length > 200) html = t; }
+        } catch { /* 予備の公開プロキシへ */ }
+        if (!html) for (const makeProxy of TRAIN_PROXIES) {
           try {
             const res = await fetchWithTimeout(makeProxy(TRAIN_TARGET), 9000);
             if (!res.ok) continue;
@@ -6838,8 +6877,8 @@ document.addEventListener('click', event => {
           'ttag-photobooth': '画像編集',
           'tool-colorscanner-desc': 'カメラで映したものの色をその場で採取し、HEX/RGB/HSLで表示。静止してタップ採色、パレット保存、CSS変数・JSON書き出しに対応。完全ブラウザ内処理・映像は外部送信なし。',
           'ttag-colorscanner': 'カラー抽出',
-          'tool-qrscanner-desc': 'カメラでQRコードをその場でデコード。URLはワンタップで開け、読み取り履歴も残せる。jsQRをローカル同梱（CDN不使用）・完全ブラウザ内処理・映像は外部送信なし。',
-          'ttag-qrscanner': 'QR読み取り',
+          'tool-qrscanner-desc': 'カメラでQRコードやバーコード（JAN・CODE128など）をその場でデコードし、QRコードやバーコードも作れる（PNG/SVG保存・作ったコードは自動で読み直して確認）。ライブラリはローカル同梱（CDN不使用）・完全ブラウザ内処理・外部送信なし。',
+          'ttag-qrscanner': 'QR・バーコード読み取り・作成',
           'tool-heartrate-desc': 'スマホのカメラとライトに指先をあてて心拍数を推定（rPPG）。脈波グラフをリアルタイム表示し、15秒でBPMを計測。完全ブラウザ内処理・映像は外部送信なし。※医療機器ではありません。',
           'ttag-heartrate': '脈拍推定 rPPG',
           'tool-thermo-desc': '実物の赤外線センサーは使わず、カメラ映像の明るさをヒートマップ色（Iron/Rainbow/White-Hot）に変換して疑似的な熱源探知を演出。最も明るい場所を熱源マーカーで自動表示、感度調整、PNG保存に対応。完全ブラウザ内処理・映像は外部送信なし。実際の温度は計測しません。',
@@ -7183,8 +7222,8 @@ document.addEventListener('click', event => {
           'ttag-photobooth': 'Photo Editor',
           'tool-colorscanner-desc': 'Point your camera at anything and grab its color as HEX/RGB/HSL. Freeze then tap to sample, save a palette, export CSS variables or JSON. 100% client-side — no video ever leaves your device.',
           'ttag-colorscanner': 'Color Picker',
-          'tool-qrscanner-desc': 'Decode QR codes live with your camera. Open URLs in one tap and keep a scan history. jsQR is bundled locally (no CDN), 100% client-side — no video ever leaves your device.',
-          'ttag-qrscanner': 'QR Reader',
+          'tool-qrscanner-desc': 'Decode QR codes and barcodes (JAN/EAN, CODE128…) live with your camera, and create both too (PNG/SVG export, self-verified by decoding). Libraries are bundled locally (no CDN), 100% client-side — nothing leaves your device.',
+          'ttag-qrscanner': 'QR & Barcode Read/Create',
           'tool-heartrate-desc': 'Estimate your pulse by covering the rear camera & flashlight with a fingertip (rPPG). Live waveform plus a 15-second BPM measurement. 100% client-side. Not a medical device.',
           'ttag-heartrate': 'Pulse / rPPG',
           'tool-thermo-desc': 'No real infrared sensor — colorizes camera brightness into a heatmap (Iron / Rainbow / White-Hot) for a playful "heat source" effect. Auto-marks the brightest spot, adjustable sensitivity, PNG export. 100% client-side — no video ever leaves your device. Does not measure real temperature.',
