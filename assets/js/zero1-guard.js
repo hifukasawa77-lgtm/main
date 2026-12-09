@@ -299,3 +299,35 @@ export function installGpuLimitBoost(scope = globalThis, onResult = () => {}) {
   proto.__zero1Boost = true;
   return { installed:true };
 }
+
+// ---------------------------------------------------------------------------
+// 6. ゲーム案内モード（答えをこのサイトの知識だけに絞る）
+// ---------------------------------------------------------------------------
+
+/**
+ * 案内モードでモデルへ足す規則。小さいモデルが一番嘘をつくのは「持っていない事実」を聞かれたとき。
+ * 事実（buildSiteContext）に書かれたことだけで答えさせ、無ければ無いと言わせる。
+ */
+export const GUIDE_RULE = '【案内モード】上の「端末内に持っている事実」に書かれていることだけで答えてください。'
+  + '書かれていないことは足さず、「このサイトの情報にはありません」と答えてください。';
+
+/** 事実が無いのにモデルへ渡すと、モデルは存在しないゲームや機能を作る。あいさつだけは通す */
+const CHITCHAT = /^(こんにちは|こんばんは|おはよう|はじめまして|ありがとう|どうも|やあ|hello|hi|hey)[\s、。！!?？]*$/i;
+
+export function isChitchat(question) {
+  return CHITCHAT.test(toHalf(question).trim());
+}
+
+/**
+ * 案内モードで、サイトの事実もゲームの当たりも無い質問への答え。**モデルを通さない**。
+ * あいさつなら null（モデルが短く返す）。
+ */
+export function guideMiss(question) {
+  if (isChitchat(question)) return null;
+  return {
+    answer:'案内モードでは、このサイトの情報だけで答えます。その質問に合う情報は見つかりませんでした。'
+      + 'ゲーム名・ジャンル（アクション・パズルなど）・「おすすめは？」のように聞くと案内できます。',
+    label:'サイトの情報にありません / Not in site info',
+    links:[{ label:'トップページを見る / Open the top page', href:'index.html' }],
+  };
+}
