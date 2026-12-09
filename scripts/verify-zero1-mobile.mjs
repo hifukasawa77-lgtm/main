@@ -324,9 +324,10 @@ check('33. 一覧の容量もfloat16版の値になる', withF16.sizes[0] === '0
 //     「関数は正しいのに動かない」を見逃す（エアタッチの移植で実際に踏んだ）。
 async function withEngine({ reachable = true, failTimes = 0, failWith = 'network', noWorker = false,
   workerLoads = true, timeouts = null, hang = false, gpuLoss = 0, ask = '', longAnswer = false, stopAt = 0,
-  speak = false, reply = '', chip = -1, noLibrary = false,
+  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false,
   gpuLossKind = 'mapAsync', adapterGoneFor = 0, adapterGoesAt = 'loss' } = {}) {
   const scoped = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  if (lowConf) await scoped.addInitScript(() => { window.__ZERO1_LOWCONF = true; });
   await scoped.addInitScript(([canReach, times, kind, banWorker, clocks, neverFinishes, gpuLossTimes, streamsLong, readsAloud, fixedReply, skipLibrary, lossKind, adapterGone, adapterGoesAt]) => {
     window.__ZERO1_LONG = streamsLong;
     window.__ZERO1_REPLY = fixedReply;
@@ -417,8 +418,10 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         }
         // ★読み込みは数分かかる。載せ終わった時点で既に切れていることがある
         armAdapter('engine');
-        return { chat: { completions: { create: async () => {
+        return { chat: { completions: { create: async (req) => {
           window.__ZERO1_PROBE.asked++;
+          // 渡されたサンプリング・logprobs・会話を残す（嘘を減らす層が実際に効いているかを見る）
+          (window.__ZERO1_PROBE.requests_ = window.__ZERO1_PROBE.requests_ ?? []).push(JSON.parse(JSON.stringify(req ?? {})));
           // ★実機で出たそのままの文言。GPUとの接続が切れた形を再現する
           if (window.__ZERO1_GPU_LOSS > 0) {
             window.__ZERO1_GPU_LOSS--;
@@ -450,7 +453,12 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
             ? window.__ZERO1_REPLY.match(/[\s\S]{1,8}/g)
             : ['こんに', 'ちは', '。'];
           return (async function* () {
-            for (const token of tokens) yield { choices: [{ delta: { content: token } }] };
+            for (const token of tokens) {
+              const chunk = { choices: [{ delta: { content: token } }] };
+              // 自信の低い答えの再現（logprob が低いトークンを返す）
+              if (req?.logprobs && window.__ZERO1_LOWCONF) chunk.choices[0].logprobs = { content: Array.from({ length: token.length }, () => ({ logprob: -2.3 })) };
+              yield chunk;
+            }
           })();
         } } },
         // 止めろと言われたことが、ちゃんとモデル側まで届いているか
@@ -499,6 +507,13 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         && window.ZERO1_MOBILE_STATE?.busy === false;
     }, { timeout: 30_000 }).catch(() => {});
   }
+  if (retry) {
+    // 「作り直す」を押して、もう一度答えが出るまで待つ
+    await scoped.locator('.msg .retry').click();
+    await scoped.waitForFunction(() => window.ZERO1_MOBILE_STATE?.busy === false
+      && (window.ZERO1_MOBILE_STATE?.history?.length ?? 0) >= 2
+      && !/考えています/.test(document.querySelector('#msgs .msg:last-child')?.textContent ?? ''), { timeout: 20_000 }).catch(() => {});
+  }
   const result = await scoped.evaluate(() => ({
     reply: document.querySelector('#msgs .msg:last-child')?.textContent ?? '',
     body: document.querySelector('#msgs .msg:last-child .body')?.textContent ?? '',
@@ -521,6 +536,9 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
     stage: window.ZERO1_MOBILE_STATE?.stage ?? '',
     mainThreadOnly: window.ZERO1_MOBILE_STATE?.mainThreadOnly ?? null,
     workerError: window.ZERO1_MOBILE_STATE?.workerError ?? '',
+    warn: document.querySelector('#msgs .msg:last-child .warn')?.textContent ?? '',
+    nodes: document.querySelectorAll('#msgs .msg').length,
+    gpu: window.ZERO1_MOBILE_STATE?.gpu ?? null,
     probe: window.__ZERO1_PROBE,
     adapterAsks: window.__ZERO1_PROBE_ADAPTER,
   }));
@@ -1721,6 +1739,165 @@ const innerHtmlAssignments = (pageSource.match(/\.innerHTML\s*=/g) ?? []).length
 check('156. クラウド頭脳の新規コードに innerHTML/eval/new Function を使っていない（静的）',
   innerHtmlAssignments === 5 && !/\beval\s*\(/.test(pageSource) && !/new\s+Function\s*\(/.test(pageSource),
   `innerHTML代入 ${innerHtmlAssignments}件（既存5件から増えていないこと）`);
+
+
+// ============================================================================
+// ハルシネーション対策（assets/js/zero1-guard.js）とGPU上限の引き上げ
+// ★0.5〜3B級は知らないことを自信たっぷりに書く（例外もエラーも出ない）。
+//   「嘘が減ったか」は実モデルでしか測れないので、ここでは**仕組みが効いていること**を見る:
+//   低温で渡す／最新情報はモデルへ渡さず断る／根拠の無い数字・URL・「検索した」に印／窓あふれを防ぐ
+// ============================================================================
+const guardMod = await import(new URL('../assets/js/zero1-guard.js', import.meta.url).href);
+
+check('160. 答え方は正確さ優先が既定で、温度が 正確<ふつう<自由 の順',
+  guardMod.DEFAULT_MODE === 'strict'
+    && guardMod.samplingParams('strict').temperature <= 0.3
+    && guardMod.samplingParams('strict').temperature < guardMod.samplingParams('balanced').temperature
+    && guardMod.samplingParams('balanced').temperature < guardMod.samplingParams('creative').temperature,
+  JSON.stringify(guardMod.samplingParams('strict')));
+check('161. 壊れた保存値・原型のキー名は既定へ戻す（hasOwnProperty）',
+  guardMod.normalizeMode('constructor') === 'strict' && guardMod.normalizeMode(undefined) === 'strict'
+    && guardMod.normalizeMode('__proto__') === 'strict' && guardMod.normalizeMode('creative') === 'creative');
+
+const g_liveYes = ['現在のドル円はいくら？昨日との違いも教えて', '今日の東京の天気は？', 'ドル円の為替レートを教えて', '最新のニュースを教えて', '今日のプロ野球の試合結果は？', '現在のビットコインの価格は'];
+const g_liveNo = ['天気をテーマにした詩を書いて', '株価という言葉を使った例文を作って', '日本の首都はどこ？', '天気予報の仕組みを教えて', '「天気」という漢字の由来は', 'おすすめのゲームは？', '最近疲れているときの対処法は', 'こんにちは'];
+const g_liveHit = g_liveYes.filter((q) => !guardMod.needsLiveData(q));
+const g_liveFalse = g_liveNo.filter((q) => guardMod.needsLiveData(q));
+check('162. 最新情報が要る質問だけを拾う（天気の仕組み・漢字の由来・普通の相談は拾わない）',
+  g_liveHit.length === 0 && g_liveFalse.length === 0, `取りこぼし: ${g_liveHit.join(' / ') || 'なし'}／誤爆: ${g_liveFalse.join(' / ') || 'なし'}`);
+const g_refuse = guardMod.refuseIfLive('今日の東京の天気は？');
+check('163. 断りは「つながっていない」と理由を言い、押せる検索の一手を添える（押すまで何も送らない）',
+  /インターネットにつながっていない/.test(g_refuse.answer) && g_refuse.links.length === 1
+    && /^https:\/\/www\.google\.com\/search\?q=/.test(g_refuse.links[0].href)
+    && decodeURIComponent(g_refuse.links[0].href).includes('東京の天気'));
+
+const g_audit = (a, k = '') => guardMod.auditAnswer(a, k);
+check('164. 質問にも知識にも無い2桁以上の数字は「要確認」（年・人数・金額）',
+  g_audit('2019年に設立され、従業員は1,500人です').reasons.some((r) => r.code === 'number'
+    && r.items.includes('2019') && r.items.includes('1500')));
+check('165. 質問側に書かれていた数字・全角の同じ数字・カンマ違いは疑わない',
+  g_audit('2019年のことですね。', '2019年の出来事は？').level === 'ok'
+    && g_audit('２０１９年です', '2019年について').level === 'ok'
+    && g_audit('1500円です', '値段は1,500円でした').level === 'ok');
+check('166. 箇条書きの番号・1桁の数字は数字として疑わない（毎回の誤検知を防ぐ）',
+  g_audit('1. 起きる\n2. 食べる\n3つあります').level === 'ok');
+check('167. 根拠の無いURLと「検索した・調べた」という主張を拾う（このAIは調べられない）',
+  g_audit('https://example.invalid/abc を見てください').reasons.some((r) => r.code === 'url')
+    && g_audit('ネットで調べたところ、こうでした').reasons.some((r) => r.code === 'claim')
+    && g_audit('検索しました。正しい情報です。').reasons.some((r) => r.code === 'claim')
+    && g_audit('このAIは検索していません。調べられません。').level === 'ok'
+    && g_audit('利用者が貼ったURL https://a.example/x です', 'https://a.example/x を要約して').level === 'ok');
+check('168. 自信の見積もり: 標本が少ないときは判定しない／迷いの多い列だけ low',
+  guardMod.confidenceOf(Array(10).fill(-3)).level === 'unknown'
+    && guardMod.confidenceOf(Array(40).fill(-0.02)).level === 'ok'
+    && guardMod.confidenceOf(Array(40).fill(-2.3)).level === 'low'
+    && guardMod.confidenceOf([...Array(30).fill(-0.01), ...Array(30).fill(-1.6)]).level === 'low');
+
+// --- 会話の長さ（窓あふれ）---------------------------------------------------
+const g_longHistory = Array.from({ length: 8 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: String(i).repeat(1200) }));
+const g_built = await page.evaluate((h) => window.ZERO1_MOBILE.buildMessages(h), g_longHistory);
+const g_bodyChars = g_built.slice(1).reduce((n, m) => n + m.content.length, 0);
+check('169. 長文が並んでも、文字数の予算を超えて送らない（窓あふれで人格・禁止事項が落ちるのを防ぐ）',
+  g_bodyChars <= 3200 + 1200 && g_built[0].role === 'system' && /分かりません/.test(g_built[0].content), `送る文字数 ${g_bodyChars}`);
+check('170. 予算が厳しくても、最後の質問は切らず・順序も保つ',
+  g_built.at(-2).content === g_longHistory[6].text && g_built.at(-2).role === 'user' && g_built.at(-1).role === 'assistant'
+    && guardMod.fitHistory([{ text: 'a'.repeat(9000) }], 100).length === 1);
+const g_longLast = await page.evaluate(() => {
+  const h = [{ role: 'user', text: 'x'.repeat(5000) }];
+  return window.ZERO1_MOBILE.buildMessages(h).at(-1).content.length;
+});
+check('171. 最後の質問が長文でも1文字も切らない', g_longLast === 5000, String(g_longLast));
+check('172. システムプロンプトが「知らないと言う」「URLを作らない」「検索したと書かない」を明記している',
+  await page.evaluate(() => /分かりません/.test(window.ZERO1_MOBILE.SYSTEM_PROMPT)
+    && /URL/.test(window.ZERO1_MOBILE.SYSTEM_PROMPT) && /インターネットにつながっていません/.test(window.ZERO1_MOBILE.SYSTEM_PROMPT)));
+const g_sens = guardMod.turnGuard('この薬の副作用は？'); const g_factAsk = guardMod.turnGuard('日本の人口はいくつ？');
+check('173. 健康・法律・お金の質問と、数値の質問には、その回だけの注意書きを足す（無関係なら空）',
+  /専門家/.test(g_sens) && /確かではありません/.test(g_factAsk) && guardMod.turnGuard('こんにちは') === '');
+
+// --- GPUの上限 ----------------------------------------------------------------
+const g_supported = { maxBufferSize: 4294967296, maxStorageBufferBindingSize: 2147483648, maxComputeWorkgroupStorageSize: 32768,
+  maxStorageBuffersPerShaderStage: 16, maxComputeInvocationsPerWorkgroup: 1024, maxTextureDimension2D: 16384 };
+const g_lifted = guardMod.boostLimits({ maxBufferSize: 1073741824, maxStorageBuffersPerShaderStage: 10, somethingElse: 7 }, g_supported);
+check('174. 上限は端末の最大まで引き上げる（端末の対応値は超えない・無関係な項目は触らない）',
+  g_lifted.maxBufferSize === 4294967296 && g_lifted.maxStorageBufferBindingSize === 2147483648
+    && g_lifted.maxStorageBuffersPerShaderStage === 16 && g_lifted.somethingElse === 7
+    && !('maxTextureDimension2D' in g_lifted) && Object.values(g_lifted).every((v) => Number.isFinite(v)),
+  JSON.stringify(g_lifted));
+check('175. 端末が上限を返さない項目は、元の要求のまま（NaN や undefined を要求しない）',
+  JSON.stringify(guardMod.boostLimits({ maxBufferSize: 5 }, {})) === '{"maxBufferSize":5}'
+    && guardMod.boostLimits({}, { maxBufferSize: NaN }).maxBufferSize === undefined);
+
+function g_fakeScope({ failFirst = false } = {}) {
+  const calls = [];
+  class GPUAdapter { constructor() { this.limits = { ...g_supported }; } async requestDevice(d) { calls.push(d); if (failFirst && calls.length === 1) throw new Error('limit not supported'); return { limits: { ...(d?.requiredLimits ?? {}) } }; } }
+  return { scope: { GPUAdapter }, calls, adapter: () => new GPUAdapter() };
+}
+const g_okScope = g_fakeScope(); const g_reported = [];
+const g_installed = guardMod.installGpuLimitBoost(g_okScope.scope, (r) => g_reported.push(r));
+await g_okScope.adapter().requestDevice({ requiredLimits: { maxBufferSize: 1073741824 }, requiredFeatures: ['shader-f16'] });
+check('176. requestDevice を包み、上限を引き上げて要求する（要求した機能は落とさない）',
+  g_installed.installed && g_okScope.calls[0].requiredLimits.maxBufferSize === 4294967296
+    && g_okScope.calls[0].requiredFeatures?.[0] === 'shader-f16' && g_reported[0]?.boosted === true
+    && g_reported[0].limits.maxBufferSize === 4294967296);
+const g_badScope = g_fakeScope({ failFirst: true });
+await (async () => { guardMod.installGpuLimitBoost(g_badScope.scope); })();
+const g_dev = await g_badScope.adapter().requestDevice({ requiredLimits: { maxBufferSize: 1073741824 } });
+check('177. 引き上げた要求を端末が断ったら、元の要求でやり直して起動を止めない',
+  g_badScope.calls.length === 2 && g_badScope.calls[1].requiredLimits.maxBufferSize === 1073741824 && Boolean(g_dev));
+const g_again = guardMod.installGpuLimitBoost(g_okScope.scope);
+check('178. 二重に包まない／GPUが無い環境では何もしない（worker で落ちない）',
+  g_again.already === true && guardMod.installGpuLimitBoost({}).installed === false
+    && g_okScope.calls.length === 1);
+const g_workerSrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/zero1-worker.js'), 'utf8');
+check('179. worker は WebLLM を読み込む前に上限の引き上げを入れる（後だと requestDevice に間に合わない）',
+  g_workerSrc2.indexOf('installGpuLimitBoost') > 0 && g_workerSrc2.indexOf('installGpuLimitBoost') < g_workerSrc2.indexOf('await import(WEBLLM_URL)'));
+check('180. 引き上げの層が読めなくても worker は動く（追加の最適化で本体を止めない）／圏外用に事前キャッシュへ入っている',
+  /catch \(cause\)[\s\S]{0,200}zero1:'gpu'/.test(g_workerSrc2)
+    && /zero1-guard\.js/.test(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')));
+
+// --- 画面を通した確認 ---------------------------------------------------------
+const g_live = await withEngine({ ask: '今日の東京の天気は？' });
+check('181. 最新情報の質問はモデルを一度も回さずに断る（画面を通して）',
+  g_live.probe.asked === 0 && /インターネットにつながっていない/.test(g_live.body) && /最新情報は持っていません/.test(g_live.tag)
+    && g_live.actions.some((a) => /検索して確かめる/.test(a)),
+  `モデル呼び出し ${g_live.probe.asked}回 / ${g_live.tag}`);
+
+const g_normal = await withEngine({ ask: 'こんにちは、調子はどう？' });
+const g_req0 = g_normal.probe.requests_?.[0] ?? {};
+check('182. モデルへは低温・top_p・繰り返し抑制を渡し、logprobs を付ける',
+  g_req0.temperature <= 0.3 && g_req0.top_p > 0 && g_req0.repetition_penalty > 1 && g_req0.logprobs === true,
+  JSON.stringify({ t: g_req0.temperature, p: g_req0.top_p, r: g_req0.repetition_penalty, l: g_req0.logprobs }));
+check('183. 普通の答えには要確認の印を付けない（誤爆で毎回警告が出ない）',
+  g_normal.warn === '' && g_normal.actions.some((a) => /作り直す/.test(a)) && !g_normal.actions.some((a) => /検索して確かめる/.test(a)));
+
+const g_made = await withEngine({ ask: 'この会社について教えて', reply: '2019年に設立され、従業員は1500人です。詳しくは https://example.invalid/about を見てください。' });
+check('184. 根拠の無い数字とURLを含む答えには「要確認」と検索の一手が付く（日本語と英語）',
+  /要確認 \/ Please verify/.test(g_made.warn) && /2019/.test(g_made.warn) && /URL/.test(g_made.warn)
+    && g_made.actions.some((a) => /検索して確かめる/.test(a)), g_made.warn.slice(0, 60));
+const g_claim = await withEngine({ ask: 'あれは何ですか', reply: 'ネットで調べたところ、これは有名なものです。' });
+check('185. 「調べた」と書いた答えは、調べられないAIの作り話として印を付ける', /調べられません/.test(g_claim.warn), g_claim.warn.slice(0, 50));
+const g_unsure = await withEngine({ ask: 'おすすめの休日の過ごし方は？', reply: '近所を散歩したり、読書をしたりして、ゆっくり過ごすのがよいでしょう。', lowConf: true });
+check('186. モデル自身の迷い（logprob）が大きい答えには「自信が低め」と添える', /自信が低め/.test(g_unsure.warn), g_unsure.warn.slice(0, 60));
+const g_stopped = await withEngine({ ask: 'ずっと書いて', longAnswer: true, stopAt: 300 });
+check('187. 途中で止めた答えは点検しない（中途半端な文に印を付けて混乱させない）', g_stopped.warn === '');
+
+const g_retried = await withEngine({ ask: 'こんにちは、調子はどう？', retry: true });
+const g_rq = g_retried.probe.requests_ ?? [];
+check('188. 「作り直す」は同じ質問を、温度を少し上げて投げ直す（低温のままだと同じ答えが返るだけ）',
+  g_rq.length === 2 && g_rq[1].temperature > g_rq[0].temperature && g_rq[1].temperature <= 0.9
+    && g_retried.stored.filter((m) => m.role === 'user').length === 1 && g_retried.nodes === g_normal.nodes,
+  `温度 ${g_rq[0]?.temperature} → ${g_rq[1]?.temperature} / 履歴の質問 ${g_retried.stored.filter((m) => m.role === 'user').length}件 / 吹き出し ${g_retried.nodes}`);
+check('189. 作り直せるのは最新の答えだけ（古い吹き出しに押せるボタンを残さない）', g_retried.actions.filter((a) => /作り直す/.test(a)).length === 1);
+check('190. 起動すると worker から GPU 上限の状態が届く（準備済み、または引き上げ不可とその理由）',
+  g_normal.gpu && g_normal.gpu.boosted === false && (g_normal.gpu.pending === true || (typeof g_normal.gpu.why === 'string' && g_normal.gpu.why.length > 0)),
+  JSON.stringify(g_normal.gpu).slice(0, 80));
+const g_pageSrc2 = pageSource;
+check('191. 設定に「答え方」と「GPUの上限」がある（日英併記）／保存キーがある',
+  /答え方 \/ Answer style/.test(g_pageSrc2) && /GPUの上限 \/ GPU limits/.test(g_pageSrc2) && /zero1-mobile-mode/.test(g_pageSrc2));
+check('192. window.ZERO1_MOBILE に嘘を減らす層の関数が全て公開されている',
+  await page.evaluate(() => ['normalizeMode', 'samplingParams', 'refuseIfLive', 'needsLiveData', 'turnGuard', 'auditAnswer', 'confidenceOf',
+    'guardSummary', 'fitHistory', 'boostLimits', 'gbText', 'answerWithRefusal', 'paintGuard', 'gpuBoostText', 'retryLast']
+    .every((n) => typeof window.ZERO1_MOBILE[n] === 'function')));
 
 const shot = path.join(ROOT, 'test-screenshots');
 fs.mkdirSync(shot, { recursive: true });
