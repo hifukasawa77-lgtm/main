@@ -314,7 +314,7 @@ node scripts/legal-corpus.mjs --status | --check-online | --fetch | --amendments
 ## ZERO-1 Mobile とエアタッチの必須チェック（zero-1-mobile.html / assets/js/gesture-pointer.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識→嘘を減らす層・GPU上限（205項目）
+node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識→嘘を減らす層・GPU上限・案内モード（213項目）
 node scripts/verify-gesture-pointer.mjs   # エアタッチ: 手ぶれ取り→押下判定→タップ/スワイプ/ドラッグ→カメラ入切→調整・静止クリック・右クリック（84項目）
 node scripts/verify-service-worker.mjs    # 通信を横取りするSWがモデル取得を壊していないか（上記）
 ```
@@ -471,6 +471,7 @@ node scripts/verify-service-worker.mjs    # 通信を横取りするSWがモデ�
 - **履歴は件数だけでなく文字数の予算でも切る**（`fitHistory`）。長文が数件あるだけで窓（約4096トークン）を超え、先頭＝人格と禁止事項が**黙って落ちて**嘘が増える。最後の質問は予算を超えても切らない
 - **「作り直す」は温度を上げて1回だけ**。低温のまま同じ質問を投げ直すと、ほぼ同じ答えが返るだけ。作り直せるのは最新の答えだけ（古いボタンは履歴の別の組を壊す）
 - **GPU上限は `requestDevice` を包んで端末の最大（adapter.limits）まで引き上げる**。WebLLM はモデルの最低限しか要求しない。**端末の物理メモリは増えない**（上限＝1つのバッファの天井）。端末が断ったら元の要求でやり直す（引き上げのせいで起動不能にしない）。worker では WebLLM を import する**前**に入れる（検査#179）。画面と同じ糸に落ちたときは起動直前に入れる
+- **ゲーム案内モード（設定でON・既定OFF）**: 答えをサイトの知識（agent-data.js）だけに絞る。事実もゲームの当たりも無い質問は**モデルを回さず**「無い」と答え（存在しないゲーム・機能を作らせない）、事実があれば `GUIDE_RULE` を system に**畳んで**渡す（枠は budget 1200・5件）。あいさつだけは断らずモデルに返させる。関係するゲームは押せる「開く」ボタンで添える。OFF のときは従来どおりで system に何も足さない（検査#195・#199）
 - `logprobs` を付けて失敗する版でも答えは止めない（付けずにやり直す。GPU切断だけは素通し）。`zero1-guard.js` は圏外用に `sw.js` の事前キャッシュへ入れてある
 
 **エアタッチ（カメラに指をかざしてポインター操作）は3層に分けてある**。推定層（MediaPipe

@@ -324,9 +324,10 @@ check('33. 一覧の容量もfloat16版の値になる', withF16.sizes[0] === '0
 //     「関数は正しいのに動かない」を見逃す（エアタッチの移植で実際に踏んだ）。
 async function withEngine({ reachable = true, failTimes = 0, failWith = 'network', noWorker = false,
   workerLoads = true, timeouts = null, hang = false, gpuLoss = 0, ask = '', longAnswer = false, stopAt = 0,
-  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false,
+  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false, guide = false,
   gpuLossKind = 'mapAsync', adapterGoneFor = 0, adapterGoesAt = 'loss' } = {}) {
   const scoped = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  if (guide) await scoped.addInitScript(() => { try { localStorage.setItem('zero1-mobile-guide', 'true'); } catch { /* 無視 */ } });
   if (lowConf) await scoped.addInitScript(() => { window.__ZERO1_LOWCONF = true; });
   await scoped.addInitScript(([canReach, times, kind, banWorker, clocks, neverFinishes, gpuLossTimes, streamsLong, readsAloud, fixedReply, skipLibrary, lossKind, adapterGone, adapterGoesAt]) => {
     window.__ZERO1_LONG = streamsLong;
@@ -1898,6 +1899,40 @@ check('192. window.ZERO1_MOBILE に嘘を減らす層の関数が全て公開さ
   await page.evaluate(() => ['normalizeMode', 'samplingParams', 'refuseIfLive', 'needsLiveData', 'turnGuard', 'auditAnswer', 'confidenceOf',
     'guardSummary', 'fitHistory', 'boostLimits', 'gbText', 'answerWithRefusal', 'paintGuard', 'gpuBoostText', 'retryLast']
     .every((n) => typeof window.ZERO1_MOBILE[n] === 'function')));
+
+// ============================================================================
+// ゲーム案内モード（答えをこのサイトの知識だけに絞る）
+// ★小さいモデルが一番嘘をつくのは、持っていない事実を聞かれたとき（存在しないゲームや機能を作る）。
+//   事実が無い質問はモデルへ渡さず「無い」と答え、事実がある質問は事実の範囲だけで答えさせる
+// ============================================================================
+const gMiss = guardMod.guideMiss('量子コンピュータの作り方を教えて');
+check('193. 案内モードの「無い」は理由と次の一手（トップへ）を出す／あいさつはモデルに任せる',
+  /案内モードでは/.test(gMiss.answer) && /ありません/.test(gMiss.label) && gMiss.links[0].href === 'index.html'
+    && guardMod.guideMiss('こんにちは') === null && guardMod.isChitchat('ありがとう！') && !guardMod.isChitchat('こんにちはの意味は'));
+check('194. 案内モードの規則は「事実に書かれたことだけ」「無ければ無いと言う」を明記している',
+  /事実/.test(guardMod.GUIDE_RULE) && /ありません/.test(guardMod.GUIDE_RULE));
+
+const gOff = await withEngine({ ask: '量子コンピュータの作り方を教えて' });
+check('195. 案内モードがOFFなら、これまでどおりモデルが答える（既存の動きを変えない）',
+  gOff.probe.asked === 1 && !/案内モード/.test(gOff.tag));
+const gMissPage = await withEngine({ ask: '量子コンピュータの作り方を教えて', guide: true });
+check('196. ON: サイトの事実もゲームの当たりも無い質問は、モデルを一度も回さず「無い」と答える',
+  gMissPage.probe.asked === 0 && /案内モードでは/.test(gMissPage.body) && /案内モード/.test(gMissPage.tag)
+    && gMissPage.actions.some((a) => /トップページ/.test(a)), `${gMissPage.probe.asked}回 / ${gMissPage.tag}`);
+const gHit = await withEngine({ ask: 'このサイトは無料ですか', guide: true });
+const gSystem = gHit.probe.requests_?.[0]?.messages?.[0]?.content ?? '';
+check('197. ON: サイトの事実がある質問は、事実と案内の規則を system に畳んでモデルへ渡す',
+  gHit.probe.asked === 1 && /端末内に持っている事実/.test(gSystem) && /案内モード/.test(gSystem)
+    && gHit.probe.requests_[0].messages.filter((m) => m.role === 'system').length === 1, `${gHit.probe.asked}回`);
+const gHello = await withEngine({ ask: 'こんにちは', guide: true });
+check('198. ON でもあいさつは断らない（モデルが短く返す）', gHello.probe.asked === 1 && !/案内モードでは/.test(gHello.body));
+const gOffHit = await withEngine({ ask: 'このサイトは無料ですか' });
+check('199. OFF のときは system に案内の規則を足さない',
+  !/案内モード/.test(gOffHit.probe.requests_?.[0]?.messages?.[0]?.content ?? ''));
+check('200. 設定に「ゲーム案内モード」がある（日英併記）／保存キーがあり、橋渡しにも出ている',
+  /ゲーム案内モード \/ Guide mode/.test(pageSource) && /zero1-mobile-guide/.test(pageSource)
+    && await page.evaluate(() => ['guideMiss', 'isChitchat', 'answerWithGuideMiss', 'siteContextFor', 'paintGuide']
+      .every((n) => typeof window.ZERO1_MOBILE[n] === 'function')));
 
 const shot = path.join(ROOT, 'test-screenshots');
 fs.mkdirSync(shot, { recursive: true });
