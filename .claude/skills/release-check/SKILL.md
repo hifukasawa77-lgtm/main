@@ -1,6 +1,6 @@
 ---
 name: release-check
-description: コミット/デプロイ前の機械チェック。.edge-test-profile等の一時プロファイル混入・console.log残り・CDNスクリプトのSRI欠落・1MB超の新規ファイル・APIキー混入・WebP方針から外れた画像・CSPハッシュの陳腐化を git diff ベースで検査する。「コミットして」「リリースして」「プッシュして」の前、および workflow スキルのコミット前チェックリストの機械実行に使用する。
+description: コミット/デプロイ前の機械チェック。.edge-test-profile等の一時プロファイル混入・console.log残り・CDNスクリプトのSRI欠落・1MB超の新規ファイル・APIキー/メールアドレス混入・WebP方針から外れた画像・CSPハッシュの陳腐化を git diff ベースで検査する。「コミットして」「リリースして」「プッシュして」の前、および workflow スキルのコミット前チェックリストの機械実行に使用する。
 ---
 
 # /release-check — コミット前の機械チェック
