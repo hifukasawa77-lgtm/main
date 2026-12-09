@@ -324,9 +324,24 @@ check('33. 一覧の容量もfloat16版の値になる', withF16.sizes[0] === '0
 //     「関数は正しいのに動かない」を見逃す（エアタッチの移植で実際に踏んだ）。
 async function withEngine({ reachable = true, failTimes = 0, failWith = 'network', noWorker = false,
   workerLoads = true, timeouts = null, hang = false, gpuLoss = 0, ask = '', longAnswer = false, stopAt = 0,
-  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false, guide = false,
+  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false, guide = false, seed = 0, savedSummary = null, clearDuring = false, summaryReply = '',
   gpuLossKind = 'mapAsync', adapterGoneFor = 0, adapterGoesAt = 'loss' } = {}) {
   const scoped = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  if (seed || savedSummary) {
+    // 長い会話の再現。数字を含めない（要約の点検が「根拠の無い数字」で捨てないように）
+    await scoped.addInitScript(([count, saved, reply, delay]) => {
+      try {
+        if (count) {
+          const names = ['りんご', 'みかん', 'ぶどう', 'もも', 'すいか', 'なし', 'かき', 'いちご', 'メロン', 'バナナ', 'さくら', 'うめ', 'きく', 'ひまわり', 'ばら', 'ゆり'];
+          const h = Array.from({ length: count }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: `${names[Math.floor(i / 2) % names.length]}の話をしました` }));
+          localStorage.setItem('zero1-mobile-history', JSON.stringify(h));
+        }
+        if (saved) localStorage.setItem('zero1-mobile-summary', JSON.stringify(saved));
+        if (reply) window.__ZERO1_SUMMARY = reply;
+        if (delay) window.__ZERO1_SUMMARY_DELAY = delay;
+      } catch { /* 無視 */ }
+    }, [seed, savedSummary, summaryReply, clearDuring ? 700 : 0]);
+  }
   if (guide) await scoped.addInitScript(() => { try { localStorage.setItem('zero1-mobile-guide', 'true'); } catch { /* 無視 */ } });
   if (lowConf) await scoped.addInitScript(() => { window.__ZERO1_LOWCONF = true; });
   await scoped.addInitScript(([canReach, times, kind, banWorker, clocks, neverFinishes, gpuLossTimes, streamsLong, readsAloud, fixedReply, skipLibrary, lossKind, adapterGone, adapterGoesAt]) => {
@@ -420,6 +435,12 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         // ★読み込みは数分かかる。載せ終わった時点で既に切れていることがある
         armAdapter('engine');
         return { chat: { completions: { create: async (req) => {
+          if (req && req.stream === false) {
+            // 要約の依頼（非ストリーム）。数は asked に入れない（質問の回数と区別する）
+            (window.__ZERO1_PROBE.summaries_ = window.__ZERO1_PROBE.summaries_ ?? []).push(JSON.parse(JSON.stringify(req)));
+            if (window.__ZERO1_SUMMARY_DELAY) await new Promise((r) => setTimeout(r, window.__ZERO1_SUMMARY_DELAY));
+            return { choices: [{ message: { content: window.__ZERO1_SUMMARY ?? '・利用者はくだものと花の話をした' } }] };
+          }
           window.__ZERO1_PROBE.asked++;
           // 渡されたサンプリング・logprobs・会話を残す（嘘を減らす層が実際に効いているかを見る）
           (window.__ZERO1_PROBE.requests_ = window.__ZERO1_PROBE.requests_ ?? []).push(JSON.parse(JSON.stringify(req ?? {})));
@@ -508,6 +529,12 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         && window.ZERO1_MOBILE_STATE?.busy === false;
     }, { timeout: 30_000 }).catch(() => {});
   }
+  if (clearDuring) {
+    // 要約の最中に「要約を消す」を押す
+    await scoped.waitForFunction(() => !!window.ZERO1_MOBILE_STATE?.summarizing, { timeout: 10_000 });
+    await scoped.evaluate(() => document.getElementById('btn-summary-clear').click());
+  }
+  if (seed) await scoped.waitForFunction(() => !window.ZERO1_MOBILE_STATE?.summarizing, { timeout: 10_000 }).catch(() => {});
   if (retry) {
     // 「作り直す」を押して、もう一度答えが出るまで待つ
     await scoped.locator('.msg .retry').click();
@@ -540,6 +567,10 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
     warn: document.querySelector('#msgs .msg:last-child .warn')?.textContent ?? '',
     nodes: document.querySelectorAll('#msgs .msg').length,
     gpu: window.ZERO1_MOBILE_STATE?.gpu ?? null,
+    summary: window.ZERO1_MOBILE_STATE?.summary ?? null,
+    storedSummary: JSON.parse(localStorage.getItem('zero1-mobile-summary') ?? 'null'),
+    forget: document.querySelector('#msgs .forget')?.textContent ?? '',
+    summaryUi: document.getElementById('summary-text')?.textContent ?? '',
     probe: window.__ZERO1_PROBE,
     adapterAsks: window.__ZERO1_PROBE_ADAPTER,
   }));
@@ -1276,6 +1307,8 @@ const tools = await (async () => {
       CreateMLCEngine: async (id, opts) => {
         opts?.initProgressCallback?.({ progress: 1, text: 'done' });
         return { chat: { completions: { create: async (request) => {
+          // 長い会話の自動要約（非ストリーム）は質問ではないので数えない
+          if (request.stream === false) return { choices: [{ message: { content: '・利用者はいろいろ尋ねた' } }] };
           window.__ASKED.push(request.messages);
           return (async function* () { yield { choices: [{ delta: { content: 'モデルが答えました。' } }] }; })();
         } } }, interruptGenerate() {} };
@@ -1937,6 +1970,87 @@ check('201. ON: 「おすすめは？」のように事実ではなくゲーム�
 check('200. 設定に「ゲーム案内モード」がある（日英併記）／保存キーがあり、橋渡しにも出ている',
   /ゲーム案内モード \/ Guide mode/.test(pageSource) && /zero1-mobile-guide/.test(pageSource)
     && await page.evaluate(() => ['guideMiss', 'isChitchat', 'answerWithGuideMiss', 'siteContextFor', 'paintGuide']
+      .every((n) => typeof window.ZERO1_MOBILE[n] === 'function')));
+
+// ============================================================================
+// 長期会話の自動要約
+// ★窓（直近8件）から外れた古い会話は「覚えていない」ことになる。窓から外れた分だけを短く要約して持ち回る。
+//   要約もモデルが書くので、嘘の混入を点検して捨てる／全文を見せて消せる／クラウドへは回さない
+// ============================================================================
+check('202. 要約の対象は、窓の外にあり未要約の分が4件たまったときだけ（毎回GPUを回さない）',
+  guardMod.summaryRange(10, 0) === null && guardMod.summaryRange(11, 0) === null
+    && JSON.stringify(guardMod.summaryRange(12, 0)) === '{"from":0,"to":4}'
+    && JSON.stringify(guardMod.summaryRange(20, 4)) === '{"from":4,"to":12}'
+    && guardMod.summaryRange(14, 6) === null && guardMod.summaryRange(NaN, 0) === null);
+const sm = guardMod.summaryMessages('・猫を飼っている', [{ role: 'user', text: '名前はたまです' }, { role: 'assistant', text: 'いい名前ですね' }]);
+check('203. 要約の依頼は「利用者が述べたことだけ・推測しない・無い数字や名前を書かない」を明記し、前の要約と新しい会話を渡す',
+  sm[0].role === 'system' && /推測/.test(sm[0].content) && /利用者が述べた/.test(sm[0].content)
+    && /猫を飼っている/.test(sm[1].content) && /利用者: 名前はたまです/.test(sm[1].content) && /AI: いい名前/.test(sm[1].content));
+check('204. 受け入れる要約は箇条書きに整え、長さを抑える',
+  guardMod.acceptSummary('- 猫を飼っている\n* 名前はたま', '猫を飼っている 名前はたま') === '・猫を飼っている\n・名前はたま'
+    && guardMod.acceptSummary('あ'.repeat(900), '').length <= 400 && guardMod.acceptSummary('   ', '') === null);
+check('205. 会話に無い数字・URL・「検索した」を含む要約は捨てる（要約が嘘の入口にならない）',
+  guardMod.acceptSummary('・利用者は2019年に引っ越した', '引っ越した') === null
+    && guardMod.acceptSummary('・利用者は2019年に引っ越した', '2019年に引っ越した') !== null
+    && guardMod.acceptSummary('・https://example.invalid を見た', '') === null
+    && guardMod.acceptSummary('・ネットで調べたところ猫が好き', '猫が好き') === null);
+const g_sys = await page.evaluate(() => window.ZERO1_MOBILE.buildMessages([{ role: 'user', text: 'こんにちは' }], 8, 1200, '', 3200, '・猫を飼っている')[0].content);
+const g_sys0 = await page.evaluate(() => window.ZERO1_MOBILE.buildMessages([{ role: 'user', text: 'こんにちは' }])[0].content);
+check('206. 要約は system に1つへ畳んで渡す（無いときは何も足さない）',
+  /これまでの会話の要約/.test(g_sys) && /猫を飼っている/.test(g_sys) && !/これまでの会話の要約/.test(g_sys0));
+
+const g_off = await page.evaluate(() => {
+  const st = window.ZERO1_MOBILE_STATE;
+  const keep = { h: st.history, s: st.summary };
+  st.history = Array.from({ length: 50 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'x' }));
+  st.summary = { text: '・あ', n: 45 };
+  window.ZERO1_MOBILE.saveHistory();
+  const out = { stored: JSON.parse(localStorage.getItem('zero1-mobile-summary')), len: JSON.parse(localStorage.getItem('zero1-mobile-history')).length };
+  st.history = keep.h; st.summary = keep.s;
+  return out;
+});
+check('216. 履歴を直近40件に切って保存するとき、要約の「何件目まで」も同じ分だけずらす（ずらさないと別の会話の位置を指す）',
+  g_off.len === 40 && g_off.stored.n === 35, JSON.stringify(g_off));
+
+const g_long = await withEngine({ seed: 12, ask: '最後の話をしましょう' });
+check('207. 窓の外に4件以上たまったら、答えの後に端末のモデルで要約して保存する',
+  g_long.summary?.text.includes('くだものと花') && g_long.summary.n === 6 && (g_long.probe.summaries_?.length ?? 0) === 1
+    && g_long.storedSummary?.n === 6, JSON.stringify(g_long.summary).slice(0, 80));
+check('208. 要約した後は、境目の線が「要約して覚えています」に変わり、設定に全文が出る',
+  /要約して覚えています/.test(g_long.forget) && /くだものと花/.test(g_long.summaryUi), g_long.forget);
+check('209. 要約の依頼は質問の回数に数えず、答えの後（質問の後）に1回だけ走る',
+  g_long.probe.asked === 1 && g_long.probe.summaries_[0].stream === false && g_long.probe.summaries_[0].messages.length === 2);
+
+const g_short = await withEngine({ seed: 4, ask: 'こんにちは、調子はどう？' });
+check('210. 会話が短いうちは要約しない', (g_short.probe.summaries_?.length ?? 0) === 0 && g_short.summary.text === '');
+
+const g_bad = await withEngine({ seed: 12, ask: '最後の話をしましょう', summaryReply: '・利用者は2019年に引っ越した' });
+check('211. 嘘（会話に無い数字）が入った要約は捨て、会話は止めない',
+  g_bad.summary.text === '' && /こんにちは|最後の話/.test(g_bad.stored.map((m) => m.text).join('')) && g_bad.chatting);
+
+const g_kept = await withEngine({ seed: 6, savedSummary: { text: '・利用者は猫を飼っている', n: 0 }, ask: 'こんにちは' });
+const g_keptSys = g_kept.probe.requests_?.[0]?.messages?.[0]?.content ?? '';
+check('212. 保存された要約は、次の質問のモデルへ渡る（再読み込みをまたいで覚えている）',
+  /猫を飼っている/.test(g_keptSys) && /これまでの会話の要約/.test(g_keptSys));
+const g_stale = await withEngine({ seed: 4, savedSummary: { text: '・古い', n: 99 }, ask: 'こんにちは' });
+check('213. 履歴より先を指す壊れた要約は使わない（別の会話の位置を指して未要約の分を飛ばさない）',
+  g_stale.summary.text === '' && !/古い/.test(g_stale.probe.requests_?.[0]?.messages?.[0]?.content ?? ''));
+const g_batch = await page.evaluate(() => [JSON.stringify(window.ZERO1_MOBILE.summaryRange(60, 0)), JSON.stringify(window.ZERO1_MOBILE.summaryRange(60, 8))]);
+check('217. 溜まった履歴を丸ごと要約に渡さない（1回8件まで。残りは続きから進める）',
+  g_batch[0] === '{"from":0,"to":8}' && g_batch[1] === '{"from":8,"to":16}');
+const g_empty = await withEngine({ seed: 14, savedSummary: { text: '', n: 6 }, ask: 'こんにちは' });
+check('218. 利用者が消した要約の位置（本文が空でも n がある）は再読み込みしても残る（消した会話を要約し直さない）',
+  g_empty.summary.text === '' && g_empty.summary.n >= 6 && (g_empty.probe.summaries_?.[0]?.messages?.[1]?.content ?? '').indexOf('りんごの話') === -1,
+  JSON.stringify(g_empty.summary));
+const g_race = await withEngine({ seed: 12, savedSummary: { text: '・前の要約', n: 0 }, clearDuring: true, ask: '最後の話をしましょう' });
+check('219. 要約の最中に「要約を消す」を押したら、その結果は書き戻さない（消した内容がモデルの記憶に戻らない）',
+  g_race.summary.text === '' && (g_race.storedSummary?.text ?? '') === '', JSON.stringify(g_race.summary));
+const g_cloudSrc = pageSource.slice(pageSource.indexOf('function maybeSummarize'), pageSource.indexOf('function paintSummary'));
+check('214. クラウド頭脳のときは要約を回さない（要約のために会話をもう一度外へ送らない）／要約中は送信側が待つ',
+  /cloudReady\(\)/.test(g_cloudSrc) && (pageSource.match(/state\.summarizing\) await state\.summarizing/g) ?? []).length === 2);
+check('215. 設定に「会話の要約」（日英併記）と消す口があり、橋渡しにも出ている',
+  /会話の要約 \/ Conversation summary/.test(pageSource) && /消す \/ Clear/.test(pageSource)
+    && await page.evaluate(() => ['summaryRange', 'summaryMessages', 'acceptSummary', 'saveHistory', 'loadSummary', 'maybeSummarize', 'paintSummary', 'activeSummary']
       .every((n) => typeof window.ZERO1_MOBILE[n] === 'function')));
 
 const shot = path.join(ROOT, 'test-screenshots');

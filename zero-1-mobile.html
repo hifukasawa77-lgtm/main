@@ -376,6 +376,15 @@
     <span class="t"><b>ゲーム案内モード / Guide mode</b><small id="guide-note">OFF。ONにすると、このサイトの情報だけで答えます（無いことは「ありません」と答えます）</small></span>
     <button class="ghost" id="btn-guide" aria-pressed="false">OFF</button>
   </div>
+  <!-- 長期会話の自動要約。窓から外れた古い会話を短く要約して覚える。全文を見せて、消せるようにする -->
+  <div class="row">
+    <span class="t"><b>会話の要約 / Conversation summary</b><small>長い会話で、古い部分を短くまとめて覚えます（この端末のAIが作るので、間違うことがあります）</small></span>
+    <button class="ghost" id="btn-summary" aria-pressed="true">ON</button>
+  </div>
+  <div class="row sub">
+    <span class="t"><small id="summary-text" style="white-space:pre-wrap">（まだ要約はありません）</small></span>
+    <button class="ghost" id="btn-summary-clear">消す / Clear</button>
+  </div>
   <div class="row">
     <span class="t"><b>GPUの上限 / GPU limits</b><small id="gpu-note">起動すると、端末の最大まで引き上げた結果がここに出ます</small></span>
   </div>
@@ -450,7 +459,7 @@ import { runTool, buildSiteContext, durationText, matchTool, pickGames } from '.
 // 嘘を減らす層とGPU上限の引き上げ（純粋ロジック。判定は scripts/verify-zero1-mobile.mjs が叩く）
 import { SAMPLING, DEFAULT_MODE, normalizeMode, samplingParams, refuseIfLive, searchLink, turnGuard,
   auditAnswer, confidenceOf, guardSummary, fitHistory, boostLimits, gbText, installGpuLimitBoost, needsLiveData,
-  GUIDE_RULE, guideMiss, isChitchat } from './assets/js/zero1-guard.js';
+  GUIDE_RULE, guideMiss, isChitchat, summaryRange, summaryMessages, acceptSummary, SUMMARY_MAX_CHARS } from './assets/js/zero1-guard.js';
 
 // ---------------------------------------------------------------------------
 // ここから下の純粋関数は、画面を作らずに検査できる（scripts/verify-zero1-mobile.mjs）
@@ -616,7 +625,7 @@ const SYSTEM_PROMPT = `あなたは深澤家専用AIシステム「ZERO-1」で�
  *   - 1件あたりの長さも切る
  *   - ただし**最後の質問だけは絶対に切らない**（ここを切ると上記の事故が起きる）
  */
-function buildMessages(history, turns = 8, maxChars = 1200, context = '', budget = 3200) {
+function buildMessages(history, turns = 8, maxChars = 1200, context = '', budget = 3200, summary = '') {
   const lastUser = [...history].reverse().find((m) => m.role === 'user');
   // ★件数だけで切ると、長文が数件あるだけで窓（約4096トークン）を超え、先頭＝人格と禁止事項が
   //   黙って落ちる。すると嘘が一気に増える（例外もエラーも出ない）。文字数の予算でも切る。
@@ -630,7 +639,9 @@ function buildMessages(history, turns = 8, maxChars = 1200, context = '', budget
   // ★サイトの知識は**system を1つに畳んで**渡す。会話の途中に2つ目の system を
   //   挟むと、チャットテンプレート（Qwen/Gemma系）は先頭の1つしか描かないことがあり、
   //   **例外もエラーも出ないまま知識だけが届かない**。届いたかを確かめる術も無い。
-  const system = context ? `${SYSTEM_PROMPT}\n\n${context}` : SYSTEM_PROMPT;
+  // ★窓から外れた古い会話は、要約があればここへ畳む（system は1つ）。要約は事実の材料より前に置く
+  const recap = summary ? `【これまでの会話の要約（利用者が話したこと）】\n${summary}` : '';
+  const system = [SYSTEM_PROMPT, recap, context].filter(Boolean).join('\n\n');
   return [{ role:'system', content: system }, ...trimmed];
 }
 
@@ -824,6 +835,7 @@ window.ZERO1_MOBILE = { MODELS, MODEL_TIERS, resolveModels, recommendModel, stor
   SAMPLING, normalizeMode, samplingParams, refuseIfLive, needsLiveData, turnGuard, auditAnswer, confidenceOf, guardSummary,
   fitHistory, boostLimits, gbText, answerWithRefusal, paintGuard, gpuBoostText, retryLast,
   GUIDE_RULE, guideMiss, isChitchat, answerWithGuideMiss, siteContextFor, paintGuide,
+  summaryRange, summaryMessages, acceptSummary, saveHistory, loadSummary, maybeSummarize, paintSummary, activeSummary,
   waitForAdapter, ensureGpuAlive, reloadEngine, keepResume, takeResume, offerReload,
   // 端末内ツール層とサイト知識層（判定は assets/js/zero1-tools.js の純粋関数）
   runTool, matchTool, pickGames, buildSiteContext, durationText, answerWithTool, toolContext,
@@ -842,6 +854,8 @@ const HISTORY_KEY = 'zero1-mobile-history';
 const MODEL_KEY = 'zero1-mobile-model';
 const SPEAK_KEY = 'zero1-mobile-speak';
 const GUIDE_KEY = 'zero1-mobile-guide';
+const SUMMARY_KEY = 'zero1-mobile-summary';
+const SUMMARY_ON_KEY = 'zero1-mobile-summary-on';
 const MODE_KEY = 'zero1-mobile-mode';
 // ★再読み込みをまたいで「聞きかけの質問」を運ぶ。sessionStorage なので
 //   このタブを閉じれば消える（次に開いた人へ他人の質問を持ち越さない）
@@ -856,6 +870,8 @@ const state = { engine:null, model:null, busy:false, history:[], speak:false, li
   mode:DEFAULT_MODE, gpu:null, conf:null, bump:false,
   // ゲーム案内モード（答えをサイトの知識だけに絞る）
   guide:false,
+  // 長期会話の自動要約。n = history の先頭から何件を要約済みか／summarizing = 要約中の約束／summaryFailAt = 失敗した時点の件数
+  summary:{ text:'', n:0 }, summaryEpoch:0, summaryOn:true, summarizing:null, summaryFailAt:-99,
   // 生成を途中で止めたか／どのモデルが端末に残っているか
   stopping:false, cached:new Set(), speed:null, bootMs:0, recovery:null, pending:'',
   // 端末内ツール（時計・タイマー・メモ・単位換算・計算・サイト内検索）の作用側
@@ -1163,6 +1179,79 @@ function finishAnswer(node, text, announce = true) {
 }
 
 /**
+ * 履歴を保存する。保存は直近40件だけなので、要約の「何件目まで」も同じ分だけずらして保存する
+ * （ずらさないと、再読み込み後に要約が別の会話の位置を指し、要約済みの分を二度要約するか
+ *  逆に未要約の分を飛ばす。例外もエラーも出ない）。
+ */
+function saveHistory() {
+  const offset = Math.max(0, state.history.length - 40);
+  writeStore(HISTORY_KEY, state.history.slice(-40));
+  writeStore(SUMMARY_KEY, { text: state.summary.text, n: Math.max(0, state.summary.n - offset) });
+}
+
+/** モデルへ渡す要約。OFF・空なら空文字（system に何も足さない） */
+function activeSummary() {
+  return state.summaryOn ? state.summary.text : '';
+}
+
+/** 保存された要約を読む。壊れた値は捨てる（件数が履歴を超えていたら要約として使わない） */
+function loadSummary(historyLength) {
+  const saved = readStore(SUMMARY_KEY, null);
+  const text = typeof saved?.text === 'string' ? saved.text.slice(0, SUMMARY_MAX_CHARS + 1) : '';
+  const n = Number.isInteger(saved?.n) ? saved.n : 0;
+  if (n < 0 || n > historyLength) return { text:'', n:0 };
+  // ★本文が空でも「ここまでは要約済み（または利用者が消した）」という位置は残す。
+  //   捨てると、消した会話を次の答えの後にまた要約して、消した内容がモデルの記憶に戻る
+  return { text, n };
+}
+
+/**
+ * 窓から外れた古い会話を、端末のモデルで要約する。答え終わった後に静かに走る。
+ *
+ * ★クラウド頭脳のときは回さない（要約のために会話をもう一度外へ送らない）。
+ * ★失敗しても会話は止めない。失敗したら4件たまるまで再挑戦しない（毎回GPUを回さない）。
+ * ★要約中に次の質問が来たら、送信側がこの約束を待つ（同じエンジンを同時に使わない）。
+ */
+function maybeSummarize() {
+  if (!state.summaryOn || state.summarizing || state.busy || !state.engine || cloudReady()) return null;
+  if (state.history.length - state.summaryFailAt < 4) return null;
+  const range = summaryRange(state.history.length, state.summary.n);
+  if (!range) return null;
+  const messages = state.history.slice(range.from, range.to);
+  const known = [state.summary.text, ...messages.map((m) => m.text)].join('\n');
+  const epoch = state.summaryEpoch;
+  state.summarizing = (async () => {
+    try {
+      const reply = await state.engine.chat.completions.create({
+        messages: summaryMessages(state.summary.text, messages),
+        stream: false, temperature: 0.1, top_p: 0.8, max_tokens: 220,
+      });
+      // ★要約中に「会話を消す」「要約を消す」が押されたら、その結果は捨てる（消した内容を書き戻さない）
+      if (epoch !== state.summaryEpoch) return;
+      const text = acceptSummary(reply?.choices?.[0]?.message?.content, known);
+      if (!text) { state.summaryFailAt = state.history.length; return; }
+      state.summary = { text, n: range.to };
+      saveHistory();
+      paintMemoryBoundary();
+      paintSummary();
+    } catch {
+      state.summaryFailAt = state.history.length;
+    } finally {
+      state.summarizing = null;
+    }
+  })();
+  return state.summarizing;
+}
+
+/** 設定の「会話の要約」の表示を合わせる */
+function paintSummary() {
+  $('btn-summary').textContent = state.summaryOn ? 'ON' : 'OFF';
+  $('btn-summary').setAttribute('aria-pressed', String(state.summaryOn));
+  $('summary-text').textContent = state.summary.text || '（まだ要約はありません）';
+  $('btn-summary-clear').disabled = !state.summary.text;
+}
+
+/**
  * モデルに渡らない位置（＝もう覚えていない境目）を返す。
  *
  * ★buildMessages は直近の数往復しか渡さないのに、画面には40件残る。
@@ -1184,7 +1273,9 @@ function paintMemoryBoundary() {
   if (!anchor) return;
   const line = document.createElement('div');
   line.className = 'forget';
-  line.textContent = 'ここから上はモデルに渡していません / Above is outside the model’s memory';
+  line.textContent = state.summaryOn && state.summary.text
+    ? 'ここから上は要約して覚えています / Above is kept as a summary'
+    : 'ここから上はモデルに渡していません / Above is outside the model’s memory';
   $('msgs').insertBefore(line, anchor);
 }
 
@@ -1918,7 +2009,7 @@ async function streamCloudAnswer(node, context = '') {
     headers: { 'Authorization': `Bearer ${state.cloudKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: state.cloudModel || CLOUD_MODEL_DEFAULT,
-      messages: buildMessages(state.history, 8, 1200, context),
+      messages: buildMessages(state.history, 8, 1200, context, 3200, activeSummary()),
       // OpenAI は repetition_penalty を受け付けないので、温度と top_p だけ渡す
       stream: true, max_tokens: 512,
       ...(({ temperature, top_p }) => ({ temperature, top_p }))(generationParams()),
@@ -1952,6 +2043,7 @@ async function sendCloud(clean) {
   addMessage('user', clean).dataset.h = String(state.history.length - 1);
   paintSuggestions();
   const node = addMessage('assistant', '考えています…', true);
+  if (state.summarizing) await state.summarizing.catch(() => {});
   const siteCtx = siteContextFor(clean);
   const context = [siteCtx, turnGuard(clean), guideRule()].filter(Boolean).join('\n\n');
   state.conf = null;   // クラウドは logprob を取らない。前回のローカルの自信を持ち越さない
@@ -1966,7 +2058,7 @@ async function sendCloud(clean) {
     if (!state.stopping) { addGameLinks(node, clean); paintGuard(node, clean, answer, siteCtx); }
     state.history.push({ role: 'assistant', text: answer });
     node.dataset.h = String(state.history.length - 1);
-    writeStore(HISTORY_KEY, state.history.slice(-40));
+    saveHistory();
     paintMemoryBoundary();
     if (state.speak && !state.stopping) speak(answer);
   } catch (cause) {
@@ -2028,7 +2120,7 @@ function retryLast(question) {
   const bubbles = $('msgs').querySelectorAll('.msg');
   bubbles[bubbles.length - 1]?.remove();
   bubbles[bubbles.length - 2]?.remove();
-  writeStore(HISTORY_KEY, h.slice(-40));
+  saveHistory();
   paintMemoryBoundary();
   state.bump = true;
   void send(question);
@@ -2075,7 +2167,7 @@ function generationParams() {
 
 async function streamAnswer(node, context = '') {
   const request = {
-    messages: buildMessages(state.history, 8, 1200, context),
+    messages: buildMessages(state.history, 8, 1200, context, 3200, activeSummary()),
     stream: true,
     max_tokens: 512,
     ...generationParams(),
@@ -2232,7 +2324,7 @@ function showLocalAnswer(clean, result, prefix, isTool) {
   }
   state.history.push({ role:'assistant', text:result.answer });
   node.dataset.h = String(state.history.length - 1);
-  writeStore(HISTORY_KEY, state.history.slice(-40));
+  saveHistory();
   if (isTool) state.toolUses += 1;
   paintMemoryBoundary();
   paintSuggestions();
@@ -2280,6 +2372,8 @@ async function send(text) {
   // ★このサイトの知識は、**当たったときだけ**足す（無関係なら0文字）。
   //   毎回まるごと足すと窓が埋まり、いま聞かれた質問が押し出されて
   //   見当違いの答えが返る（buildMessages の注意書きと同じ事故）。
+  // ★要約中なら終わるのを待つ（同じエンジンを同時に使うと片方が失敗する）。吹き出しは出した後なので固まって見えない
+  if (state.summarizing) await state.summarizing.catch(() => {});
   const siteCtx = siteContextFor(clean);
   // ★この質問だけの注意書き（健康・法律は専門家へ／覚えていない数字は書かない）を足す。
   //   system は1つに畳んで渡す（buildMessages の規約）
@@ -2311,7 +2405,7 @@ async function send(text) {
     if (!state.stopping) { addGameLinks(node, clean); paintGuard(node, clean, answer, siteCtx); }
     state.history.push({ role:'assistant', text:answer });
     node.dataset.h = String(state.history.length - 1);
-    writeStore(HISTORY_KEY, state.history.slice(-40));
+    saveHistory();
     paintMemoryBoundary();
     // 止めたのに読み上げが続くと、止めた意味が無い
     if (state.speak && !state.stopping) speak(answer);
@@ -2329,6 +2423,7 @@ async function send(text) {
     if (!state.loading) releaseAwake();
     paintSend(false);
     paintSuggestions();
+    void maybeSummarize();   // 答え終わってから、窓から外れた分を静かに要約する
   }
 }
 
@@ -2485,6 +2580,20 @@ $('btn-air-cal').addEventListener('click', () => {
 // タブを閉じる・別ページへ移る時にカメラを止める（止め忘れ防止の最後の砦）
 window.addEventListener('pagehide', () => { air.instance?.disable(); });
 $('btn-settings').addEventListener('click', () => { $('gpu-note').textContent = gpuBoostText(); openSheet(true); });
+$('btn-summary').addEventListener('click', () => {
+  state.summaryOn = !state.summaryOn;
+  writeStore(SUMMARY_ON_KEY, state.summaryOn);
+  paintSummary();
+  paintMemoryBoundary();
+});
+$('btn-summary-clear').addEventListener('click', () => {
+  // 消したら、いまある会話を「要約済み」として扱う（消した直後に同じ内容を作り直さない）
+  state.summaryEpoch++;
+  state.summary = { text:'', n: Math.max(0, state.history.length - 8) };
+  saveHistory();
+  paintSummary();
+  paintMemoryBoundary();
+});
 $('btn-guide').addEventListener('click', () => {
   state.guide = !state.guide;
   writeStore(GUIDE_KEY, state.guide);
@@ -2518,7 +2627,12 @@ $('btn-drop').addEventListener('click', async () => {
 });
 $('btn-clear').addEventListener('click', () => {
   state.history = [];
+  state.summaryEpoch++;
+  state.summary = { text:'', n:0 };
+  state.summaryFailAt = -99;
   writeStore(HISTORY_KEY, []);
+  writeStore(SUMMARY_KEY, state.summary);
+  paintSummary();
   renderHistory();
   openSheet(false);
 });
@@ -2612,6 +2726,9 @@ $('btn-cloud-entry').addEventListener('click', () => {
   paintMode();
   state.guide = readStore(GUIDE_KEY, false) === true;
   paintGuide();
+  state.summaryOn = readStore(SUMMARY_ON_KEY, true) !== false;
+  state.summary = loadSummary(state.history.length);
+  paintSummary();
   $('btn-speak').textContent = state.speak ? 'ON' : 'OFF';
   $('btn-speak').setAttribute('aria-pressed', String(state.speak));
   renderHistory();

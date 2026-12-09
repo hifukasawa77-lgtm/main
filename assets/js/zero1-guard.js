@@ -331,3 +331,58 @@ export function guideMiss(question) {
     links:[{ label:'トップページを見る / Open the top page', href:'index.html' }],
   };
 }
+
+// ---------------------------------------------------------------------------
+// 7. 長期会話の自動要約
+// ---------------------------------------------------------------------------
+
+/**
+ * モデルへは直近の数往復しか渡さない（窓が狭い）。それより前は「覚えていない」ことになり、
+ * 「さっき言った名前」が消える。そこで**窓から外れた分だけ**を短く要約して持ち回る。
+ *
+ * ★要約はモデル自身が書くので、ここでも嘘が入りうる。だから①利用者が述べたことだけを書かせ
+ *   ②書かれた要約は auditAnswer（根拠の無い数字・URL・「検索した」）に掛け、引っかかれば**捨てる**
+ *   ③画面に全文を見せて、利用者がいつでも消せるようにする。
+ */
+export const SUMMARY_MAX_CHARS = 400;
+
+/**
+ * いま要約すべき範囲 [from, to)。窓（直近 turns 件）の外にあり、まだ要約していない分が
+ * minBatch 件以上たまったときだけ返す（1件ごとに回すと、毎回GPUを使って電池を食う）。
+ */
+export function summaryRange(total, covered, turns = 8, minBatch = 4, maxBatch = 8) {
+  const outside = Math.max(0, Number(total) - turns);
+  const from = Math.max(0, Number(covered) || 0);
+  if (!Number.isFinite(outside) || outside - from < minBatch) return null;
+  // ★1回に頼むのは maxBatch 件まで。溜まりきった長い履歴を丸ごと渡すと窓（約4096トークン）を超えて
+  //   断られ、失敗のたびに溜まりが増えて永久に要約できなくなる。残りは次の答えの後に続きから進める
+  return { from, to: Math.min(outside, from + maxBatch) };
+}
+
+/** 要約を頼むメッセージ。小さいモデルが守れるよう、規則は短く具体的にする */
+export function summaryMessages(previous, messages) {
+  const transcript = messages.map((m) => `${m.role === 'user' ? '利用者' : 'AI'}: ${String(m.text).slice(0, 300)}`).join('\n');
+  const prior = previous ? `【これまでの要約】\n${previous}\n\n` : '';
+  return [
+    { role:'system', content:'あなたは会話の記録係です。次の規則を必ず守ります。\n'
+      + '・利用者が述べた事実・頼みごと・決まったことだけを、日本語の箇条書き（・で始める）で3〜6行にまとめる。\n'
+      + '・1行は40字以内。AIの答えの内容は、利用者が採用したことだけ書く。\n'
+      + '・推測・補足・感想は書かない。会話に無い数字・名前・URLは絶対に書かない。\n'
+      + '・「これまでの要約」があれば、新しい会話を足して1つにまとめ直す。' },
+    { role:'user', content:`${prior}【新しい会話】\n${transcript}\n\n上の規則で要約だけを書いてください。` },
+  ];
+}
+
+/**
+ * モデルが書いた要約を受け入れるか。受け入れるなら整形した文字列、捨てるなら null。
+ * known = 要約の材料（前の要約＋要約した会話）。そこに無い数字・URL・「検索した」は作り話の疑い。
+ */
+export function acceptSummary(raw, known = '') {
+  let text = String(raw ?? '').replace(/\r/g, '').trim();   // 原文のまま持つ（正規化は点検側だけ）
+  if (!text) return null;
+  text = text.split('\n').map((l) => l.trim()).filter(Boolean)
+    .map((l) => (/^[・\-*•]/.test(l) ? `・${l.replace(/^[・\-*•]\s*/, '')}` : `・${l}`)).join('\n');
+  if (text.length > SUMMARY_MAX_CHARS) text = `${text.slice(0, SUMMARY_MAX_CHARS - 1)}…`;
+  if (auditAnswer(text, known).level !== 'ok') return null;
+  return text;
+}
