@@ -165,6 +165,10 @@
     .msg .body{white-space:pre-wrap}
     /* 返答に添える一行（止めた・速さなど）。本文と混ざらないよう色と大きさを落とす */
     .msg .tag{display:block; margin-top:6px; font-size:.72rem; color:var(--muted)}
+    /* 要確認の印。色だけに頼らず「要確認」の文字を必ず添える（a11y）。派手にしない */
+    .msg .warn{margin-top:8px; padding:7px 10px; font-size:.76rem; line-height:1.5; color:#e9d9a6;
+      background:rgba(233,217,166,.08); border:1px solid rgba(233,217,166,.28); border-radius:10px}
+    .msg .tools{flex-wrap:wrap}
     /* 体裁を整えた返答。見出し・箇条書き・コードだけ。凝ると読みにくくなる */
     .msg .body h3{font-size:.95rem; margin:.6em 0 .3em}
     .msg .body p{margin:.45em 0}
@@ -356,6 +360,20 @@
       <button class="ghost" id="btn-air-dock" aria-pressed="false">表示を上へ / Move up</button>
     </span>
   </div>
+  <!-- 答え方。小さいモデルは温度が高いほど「それらしい嘘」を書く。既定は正確さ優先 -->
+  <div class="row">
+    <span class="t"><b>答え方 / Answer style</b><small id="mode-note">事実の質問向け。言い切りを減らします</small></span>
+  </div>
+  <div class="row sub">
+    <span class="opts" id="mode-opts">
+      <button class="ghost" data-mode="strict" aria-pressed="true">正確さ優先 / Precise</button>
+      <button class="ghost" data-mode="balanced" aria-pressed="false">ふつう / Balanced</button>
+      <button class="ghost" data-mode="creative" aria-pressed="false">自由 / Creative</button>
+    </span>
+  </div>
+  <div class="row">
+    <span class="t"><b>GPUの上限 / GPU limits</b><small id="gpu-note">起動すると、端末の最大まで引き上げた結果がここに出ます</small></span>
+  </div>
   <div class="row">
     <span class="t"><b>モデルを変える / Change model</b><small id="current-model">—</small></span>
     <button class="ghost" id="btn-change">選び直す</button>
@@ -424,6 +442,9 @@
 //   **自信たっぷりに間違える**（しかも例外もエラーも出ない）。決定的に判定して横取りする。
 
 import { runTool, buildSiteContext, durationText, matchTool, pickGames } from './assets/js/zero1-tools.js';
+// 嘘を減らす層とGPU上限の引き上げ（純粋ロジック。判定は scripts/verify-zero1-mobile.mjs が叩く）
+import { SAMPLING, DEFAULT_MODE, normalizeMode, samplingParams, refuseIfLive, searchLink, turnGuard,
+  auditAnswer, confidenceOf, guardSummary, fitHistory, boostLimits, gbText, installGpuLimitBoost, needsLiveData } from './assets/js/zero1-guard.js';
 
 // ---------------------------------------------------------------------------
 // ここから下の純粋関数は、画面を作らずに検査できる（scripts/verify-zero1-mobile.mjs）
@@ -540,6 +561,11 @@ function deviceReport(env) {
       ? { level:'ok', text:'float16 が使えます（軽いモデルを選べます） / shader-f16 available' }
       : { level:'warn', text:'float16 が使えないため、少し大きいfloat32版を使います / Using float32 models' });
   }
+  // GPUが1回に確保できる大きさの天井。起動時はこの最大まで引き上げて使う（zero1-guard.js）
+  if (env.webgpu && env.gpuLimits?.maxBufferSize > 0) {
+    rows.push({ level:'ok',
+      text:`GPUの上限: 1バッファ最大 ${gbText(env.gpuLimits.maxBufferSize)} / 結びつけ最大 ${gbText(env.gpuLimits.maxStorageBufferBindingSize)}（起動時に最大まで引き上げます） / GPU limits` });
+  }
   rows.push(env.secure
     ? { level:'ok', text:'安全な接続です / Secure context' }
     : { level:'ng', text:'https で開いてください / Open over https' });
@@ -568,7 +594,10 @@ const SYSTEM_PROMPT = `あなたは深澤家専用AIシステム「ZERO-1」で�
 ・情報が足りなくても答えを保留しません。「〜という前提で」と1行置いてから答え切ります。
 ・質問だけを返してはいけません。聞き返しは答えを書いたあとの最後の1行だけにします。
 ・健康・医療・薬・法律・お金では、思いついた対処法を並べません。一般に知られていることだけを述べ、専門家に相談するよう明記します。
-・確認していない数値・日付・固有名詞を、事実として書きません。
+・知らないこと・自信が無いことは、正直に「分かりません」「確かではありません」と答えます。知ったかぶりは最大の失敗です。
+・確認していない数値・日付・固有名詞・URLを、事実として書きません。存在しないURLを作らないでください。
+・あなたはインターネットにつながっていません。「検索しました」「調べました」とは書きません。最新の出来事は分からないと伝えます。
+・「端末内に持っている事実」が渡されたときは、その範囲だけで答えます。書かれていないことは足しません。
 ・スマホで読むため、1回の返答は短くまとめます。`;
 
 /**
@@ -581,13 +610,16 @@ const SYSTEM_PROMPT = `あなたは深澤家専用AIシステム「ZERO-1」で�
  *   - 1件あたりの長さも切る
  *   - ただし**最後の質問だけは絶対に切らない**（ここを切ると上記の事故が起きる）
  */
-function buildMessages(history, turns = 8, maxChars = 1200, context = '') {
-  const recent = history.slice(-turns);
+function buildMessages(history, turns = 8, maxChars = 1200, context = '', budget = 3200) {
   const lastUser = [...history].reverse().find((m) => m.role === 'user');
-  const trimmed = recent.map((m) => (m === lastUser
-    ? { role:m.role, content:m.text }
-    : { role:m.role, content: m.text.length > maxChars ? `${m.text.slice(0, maxChars)}…` : m.text }));
-  // 直近に入りきらなかった場合でも、最後の質問だけは必ず添える
+  // ★件数だけで切ると、長文が数件あるだけで窓（約4096トークン）を超え、先頭＝人格と禁止事項が
+  //   黙って落ちる。すると嘘が一気に増える（例外もエラーも出ない）。文字数の予算でも切る。
+  //   最後の質問は予算を超えても必ず残す（fitHistory が保証）
+  const cut = history.slice(-turns).map((m) => (m === lastUser ? m
+    : { ...m, text: m.text.length > maxChars ? `${m.text.slice(0, maxChars)}…` : m.text }));
+  const recent = fitHistory(cut, budget);
+  const trimmed = recent.map((m) => ({ role:m.role, content:m.text }));
+  // 直近に入りきらなかった場合でも、最後の質問だけは必ず添える（cut は新しい配列なので lastUser で見る）
   if (lastUser && !recent.includes(lastUser)) trimmed.push({ role:lastUser.role, content:lastUser.text });
   // ★サイトの知識は**system を1つに畳んで**渡す。会話の途中に2つ目の system を
   //   挟むと、チャットテンプレート（Qwen/Gemma系）は先頭の1つしか描かないことがあり、
@@ -782,6 +814,9 @@ window.ZERO1_MOBILE = { MODELS, MODEL_TIERS, resolveModels, recommendModel, stor
   modelCacheEntries, isModelCached, cachedModelIds, deleteModelCache, storageRowText, stopGenerating, paintSend,
   parseBlocks, parseInline, renderRich, memoryBoundary, SUGGESTIONS,
   renderHistory, paintMemoryBoundary, paintSuggestions, finishAnswer, speedText, bootText,
+  // 嘘を減らす層（判定は assets/js/zero1-guard.js。新しい関数を足したらここへも足す）
+  SAMPLING, normalizeMode, samplingParams, refuseIfLive, needsLiveData, turnGuard, auditAnswer, confidenceOf, guardSummary,
+  fitHistory, boostLimits, gbText, answerWithRefusal, paintGuard, gpuBoostText, retryLast,
   waitForAdapter, ensureGpuAlive, reloadEngine, keepResume, takeResume, offerReload,
   // 端末内ツール層とサイト知識層（判定は assets/js/zero1-tools.js の純粋関数）
   runTool, matchTool, pickGames, buildSiteContext, durationText, answerWithTool, toolContext,
@@ -799,6 +834,7 @@ const $ = (id) => document.getElementById(id);
 const HISTORY_KEY = 'zero1-mobile-history';
 const MODEL_KEY = 'zero1-mobile-model';
 const SPEAK_KEY = 'zero1-mobile-speak';
+const MODE_KEY = 'zero1-mobile-mode';
 // ★再読み込みをまたいで「聞きかけの質問」を運ぶ。sessionStorage なので
 //   このタブを閉じれば消える（次に開いた人へ他人の質問を持ち越さない）
 const RESUME_KEY = 'zero1-mobile-resume';
@@ -808,6 +844,8 @@ const state = { engine:null, model:null, busy:false, history:[], speak:false, li
   worker:null, workerError:'', mainThreadOnly:false, lastProgressAt:0, clock:null,
   sawProgress:false, stallTimer:null, wakeLock:null, loading:false,
   storageGB:NaN, models:MODELS, env:null,
+  // 答え方（正確さ優先／ふつう／自由）・GPU上限の引き上げ結果・直前の自信・「作り直す」の1回きりの温度上げ
+  mode:DEFAULT_MODE, gpu:null, conf:null, bump:false,
   // 生成を途中で止めたか／どのモデルが端末に残っているか
   stopping:false, cached:new Set(), speed:null, bootMs:0, recovery:null, pending:'',
   // 端末内ツール（時計・タイマー・メモ・単位換算・計算・サイト内検索）の作用側
@@ -940,14 +978,16 @@ async function readEnvironment() {
   let webgpu = false;
   let f16 = false;
   let features = [];
+  let gpuLimits = null;
   try {
     const adapter = navigator.gpu ? await navigator.gpu.requestAdapter() : null;
+    if (adapter?.limits) gpuLimits = { maxBufferSize: adapter.limits.maxBufferSize, maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize };
     webgpu = Boolean(adapter);
     // shader-f16 が無い端末で q4f16 のモデルを読むと、シェーダーのコンパイルで落ちる
     f16 = Boolean(adapter?.features?.has?.('shader-f16'));
     features = adapter?.features ? [...adapter.features] : [];
   } catch { webgpu = false; }
-  return { webgpu, f16, features, secure:window.isSecureContext, memoryGB, storageGB };
+  return { webgpu, f16, features, gpuLimits, secure:window.isSecureContext, memoryGB, storageGB };
 }
 
 function renderChecks(env) {
@@ -1337,6 +1377,7 @@ function showFailure(env, message) {
     `モデル: ${model ? `${model.name} (${state.model}) ${(model.sizeMB / 1024).toFixed(1)}GB` : state.model}`,
     `WebGPU: ${env.webgpu ? 'あり' : 'なし'} / float16: ${env.f16 ? 'あり' : 'なし'} / 安全な接続: ${env.secure ? 'はい' : 'いいえ'}`,
     `GPUの機能: ${(env.features ?? []).join(', ') || '取得できず'}`,
+    `GPUの上限の引き上げ: ${gpuBoostText()}`,
     `メモリ: ${Number.isFinite(env.memoryGB) ? env.memoryGB + 'GB' : '不明'} / 空き: ${env.storageGB || '不明'}GB`,
     `端末: ${navigator.userAgent}`,
   ].filter(Boolean);
@@ -1485,8 +1526,7 @@ async function startModel(webllm, modelId, onProgress) {
     const worker = await spawnWorker();
     if (worker) {
       state.stage = 'モデルの取得と準備（別の糸・初回は数分かかります）';
-      setProgress(0, 'モデルを準備しています… / Preparing model…');
-      try {
+      setProgress(0, 'モデルを準備しています… / Preparing model…');      try {
         return await Promise.race([
           webllm.CreateWebWorkerMLCEngine(worker, modelId, { initProgressCallback:onProgress }),
           stallGuard(),
@@ -1499,6 +1539,8 @@ async function startModel(webllm, modelId, onProgress) {
   }
   // ★同じ糸で読むと、読み込みのあいだ画面は固まる。動かないよりはまし、という判断
   state.stage = 'モデルの取得と準備（画面と同じ糸・読み込み中は固まります）';
+  // 画面と同じ糸で動かすときは、ここでGPUの上限を引き上げる（worker 側と同じ処理）
+  try { installGpuLimitBoost(window, (result) => { state.gpu = result; }); } catch { /* 追加の最適化なので失敗しても起動する */ }
   return await webllm.CreateMLCEngine(modelId, { initProgressCallback:onProgress });
 }
 
@@ -1519,6 +1561,8 @@ async function spawnWorker() {
   try {
     state.worker?.terminate?.();
     worker = new Worker('assets/js/zero1-worker.js', { type:'module' });
+    // worker が GPU の上限を引き上げた結果を知らせてくる。ready より前に届くこともあるので、作った直後に付ける
+    worker.addEventListener('message', (event) => { if (event.data?.zero1 === 'gpu') state.gpu = event.data.result; });
   } catch (cause) {
     state.worker = null;
     state.mainThreadOnly = true;
@@ -1865,7 +1909,9 @@ async function streamCloudAnswer(node, context = '') {
     body: JSON.stringify({
       model: state.cloudModel || CLOUD_MODEL_DEFAULT,
       messages: buildMessages(state.history, 8, 1200, context),
-      stream: true, temperature: 0.6, max_tokens: 512,
+      // OpenAI は repetition_penalty を受け付けないので、温度と top_p だけ渡す
+      stream: true, max_tokens: 512,
+      ...(({ temperature, top_p }) => ({ temperature, top_p }))(generationParams()),
     }),
     signal: controller.signal,
   });
@@ -1896,7 +1942,9 @@ async function sendCloud(clean) {
   addMessage('user', clean).dataset.h = String(state.history.length - 1);
   paintSuggestions();
   const node = addMessage('assistant', '考えています…', true);
-  const context = buildSiteContext(clean, window.AGENT_DATA ?? null);
+  const siteCtx = buildSiteContext(clean, window.AGENT_DATA ?? null);
+  const context = [siteCtx, turnGuard(clean)].filter(Boolean).join('\n\n');
+  state.conf = null;   // クラウドは logprob を取らない。前回のローカルの自信を持ち越さない
   let answer = '';
   try {
     answer = await streamCloudAnswer(node, context);
@@ -1905,6 +1953,7 @@ async function sendCloud(clean) {
     finishAnswer(node, answer);
     const speed = speedText(state.speed, ''); // 場所の接頭辞は付けない（直前の「クラウド頭脳」タグと重複するため）
     tagMessage(node, [state.stopping ? '途中で止めました / Stopped' : '', 'クラウド頭脳(GPT) / Cloud brain', speed].filter(Boolean).join(' · '));
+    if (!state.stopping) paintGuard(node, clean, answer, siteCtx);
     state.history.push({ role: 'assistant', text: answer });
     node.dataset.h = String(state.history.length - 1);
     writeStore(HISTORY_KEY, state.history.slice(-40));
@@ -1930,23 +1979,108 @@ async function sendCloud(clean) {
   }
 }
 
+/**
+ * 書き終わった答えを点検し、怪しければ印と次の一手を付ける。
+ *
+ * ★点検は「間違いを消す」のではなく「間違いかもしれない」と気づかせるもの。
+ *   根拠の無い数字・URL・「調べました」という主張と、モデル自身の迷い（logprob）を見る。
+ *   known には**利用者が書いた文字とサイトの知識だけ**を入れる（モデル自身の過去の答えを入れると、
+ *   一度作った数字が次からは「根拠あり」になり素通りする）。
+ */
+function paintGuard(node, question, answer, siteCtx = '') {
+  // 作り直せるのは最新の答えだけ。古い吹き出しのボタンを押すと履歴の別の組を壊す
+  for (const old of document.querySelectorAll('.msg .retry')) old.remove();
+  const known = [siteCtx, ...state.history.filter((m) => m.role === 'user').map((m) => m.text)].join('\n');
+  const parts = guardSummary(auditAnswer(answer, known), state.conf);
+  if (parts.length) {
+    const warn = document.createElement('div');
+    warn.className = 'warn';
+    warn.setAttribute('role', 'note');
+    warn.textContent = `要確認 / Please verify — ${parts.join('。')}。`;
+    node.insertBefore(warn, node.querySelector('.tools'));
+    const link = searchLink(question);
+    actionMessage(node, link.label, () => window.open(link.href, '_blank', 'noopener'));
+  }
+  actionMessage(node, '作り直す / Retry', () => retryLast(question)).classList.add('retry');
+  return parts;
+}
+
+/**
+ * 直前の質問を、少し温度を上げて投げ直す。
+ * 最後の（質問, 答え）の組を履歴と画面から外してから送る——残すと同じ質問が二重に並ぶ。
+ */
+function retryLast(question) {
+  if (state.busy) return false;
+  const h = state.history;
+  const n = h.length;
+  if (n < 2 || h[n - 1].role !== 'assistant' || h[n - 2].role !== 'user' || h[n - 2].text !== question) return false;
+  h.splice(-2);
+  const bubbles = $('msgs').querySelectorAll('.msg');
+  bubbles[bubbles.length - 1]?.remove();
+  bubbles[bubbles.length - 2]?.remove();
+  writeStore(HISTORY_KEY, h.slice(-40));
+  paintMemoryBoundary();
+  state.bump = true;
+  void send(question);
+  return true;
+}
+
+/** GPU上限の引き上げ結果を1行で（診断用・設定の表示用） */
+function gpuBoostText() {
+  const g = state.gpu;
+  if (!g) return 'まだ起動していません（起動時に端末の最大まで引き上げます）';
+  if (g.pending) return '準備済み（モデルを載せるときに、端末の最大まで引き上げます）';
+  if (!g.boosted) return `引き上げできませんでした（元の要求で起動）${g.why ? ` — ${g.why}` : ''}`;
+  return `引き上げ済み（1バッファ最大 ${gbText(g.limits?.maxBufferSize)} / 結びつけ最大 ${gbText(g.limits?.maxStorageBufferBindingSize)}）`;
+}
+
+/** 答え方ボタンの見た目と説明を、いまのモードに合わせる */
+function paintMode() {
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode));
+  }
+  const note = $('mode-note');
+  if (note) note.textContent = SAMPLING[normalizeMode(state.mode)].note;
+}
+
 /** 1回ぶんの返答を流し込む。載せ直しのため、送信本体から切り出してある */
+/**
+ * 今回の生成に使うサンプリング。既定は正確さ優先（低温）。
+ * 「作り直す」を押した直後の1回だけ温度を上げる——低温のまま作り直すと、ほぼ同じ答えが返るだけで意味が無い。
+ */
+function generationParams() {
+  const params = samplingParams(state.mode);
+  if (state.bump) { params.temperature = Math.min(0.9, params.temperature + 0.3); state.bump = false; }
+  return params;
+}
+
 async function streamAnswer(node, context = '') {
-  const stream = await state.engine.chat.completions.create({
+  const request = {
     messages: buildMessages(state.history, 8, 1200, context),
     stream: true,
-    temperature: 0.6,
     max_tokens: 512,
-  });
+    ...generationParams(),
+  };
+  // ★logprobs は「AI自身の迷い」を測るために付ける。付けると失敗する版・モデルがあっても
+  //   答えそのものは止めない（付けずにやり直す）。GPUの切断は呼び出し側が扱うので素通しする
+  let stream;
+  try {
+    stream = await state.engine.chat.completions.create({ ...request, logprobs:true, top_logprobs:1 });
+  } catch (cause) {
+    if (isDeviceLost(cause)) throw cause;
+    stream = await state.engine.chat.completions.create(request);
+  }
   const body = bodyOf(node);
   const began = performance.now();
   let firstAt = 0;
   let tokens = 0;
   let answer = '';
+  const logprobs = [];
   for await (const chunk of stream) {
     // ★止めると言われたら、その場で抜ける。interruptGenerate が効かない版・
     //   効く前に次のかたまりが届く場合があるので、受け取る側でも必ず見る
     if (state.stopping) break;
+    for (const item of chunk.choices?.[0]?.logprobs?.content ?? []) logprobs.push(item?.logprob);
     const token = chunk.choices?.[0]?.delta?.content ?? '';
     if (!token) continue;
     if (!answer) { node.classList.remove('pending'); firstAt = performance.now(); }
@@ -1960,6 +2094,7 @@ async function streamAnswer(node, context = '') {
   state.speed = firstAt
     ? { tokens, firstMs: firstAt - began, streamMs: performance.now() - firstAt }
     : null;
+  state.conf = confidenceOf(logprobs);
   return answer;
 }
 
@@ -2006,7 +2141,22 @@ function answerWithTool(clean) {
     return false;
   }
   if (!result) return false;
+  return showLocalAnswer(clean, result, '端末内ツール', true);
+}
 
+/**
+ * 最新情報（天気・株価・ニュース等）が要る質問は、**モデルを通さずに断る**。
+ * 通すと、0.5〜3B級はそれらしい天気や株価を書く（断るのが苦手）。確実に防げるのはここだけ。
+ * ツールより後・モデルより前に置く（時計・計算などツールが答えられるものは先に答える）。
+ */
+function answerWithRefusal(clean) {
+  const result = refuseIfLive(clean);
+  if (!result) return false;
+  return showLocalAnswer(clean, result, '端末内の判断', false);
+}
+
+/** 端末内で決めた答え（ツール・断り）を吹き出しにする。モデルは一度も回さない */
+function showLocalAnswer(clean, result, prefix, isTool) {
   $('input').value = '';
   state.history.push({ role:'user', text:clean });
   addMessage('user', clean).dataset.h = String(state.history.length - 1);
@@ -2015,7 +2165,7 @@ function answerWithTool(clean) {
   finishAnswer(node, result.answer);
   // ★モデルが答えたのか、端末内ツールが答えたのかを必ず見せる。
   //   区別が付かないと「AIが時計を読めた」と誤解され、できないことまで期待される
-  tagMessage(node, `端末内ツール · ${result.label}`);
+  tagMessage(node, `${prefix} · ${result.label}`);
   // ★URLを文字で見せて打たせない。押せる一手を置く（offerReload と同じ考え方）。
   //   別タブで開くのは、このタブを離れるとモデルが端末のGPUから降りてしまうため
   for (const link of result.links ?? []) {
@@ -2024,7 +2174,7 @@ function answerWithTool(clean) {
   state.history.push({ role:'assistant', text:result.answer });
   node.dataset.h = String(state.history.length - 1);
   writeStore(HISTORY_KEY, state.history.slice(-40));
-  state.toolUses += 1;
+  if (isTool) state.toolUses += 1;
   paintMemoryBoundary();
   paintSuggestions();
   if (state.speak) speak(result.answer);
@@ -2040,6 +2190,9 @@ async function send(text) {
   //   モデルの載っていない状態（起動前・GPUが切れた後）でも時計とメモは答えられる——
   //   engine の有無を見る前に置いているのはそのため。
   if (answerWithTool(clean)) return;
+  // ★最新情報が要る質問は、モデル（ローカルでもクラウドでも）へ渡さずに断る。
+  //   どちらもネットにつながっていないので、通すと「それらしい嘘」が返るだけ
+  if (answerWithRefusal(clean)) return;
 
   // ★クラウド頭脳がONかつキー保存済みなら、ローカルモデルの有無に関わらずそちらで答える
   if (cloudReady()) { await sendCloud(clean); return; }
@@ -2066,7 +2219,10 @@ async function send(text) {
   // ★このサイトの知識は、**当たったときだけ**足す（無関係なら0文字）。
   //   毎回まるごと足すと窓が埋まり、いま聞かれた質問が押し出されて
   //   見当違いの答えが返る（buildMessages の注意書きと同じ事故）。
-  const context = buildSiteContext(clean, window.AGENT_DATA ?? null);
+  const siteCtx = buildSiteContext(clean, window.AGENT_DATA ?? null);
+  // ★この質問だけの注意書き（健康・法律は専門家へ／覚えていない数字は書かない）を足す。
+  //   system は1つに畳んで渡す（buildMessages の規約）
+  const context = [siteCtx, turnGuard(clean)].filter(Boolean).join('\n\n');
   let answer = '';
   try {
     try {
@@ -2088,8 +2244,10 @@ async function send(text) {
     // ★何を見て答えたのかを見せる。見せないと、サイトの知識が届いているのか
     //   モデルが思いつきで書いたのかを、利用者も開発者も区別できない
     const marks = [state.stopping ? '途中で止めました / Stopped' : '',
-      context ? 'サイトの知識を参照 / Used site knowledge' : '', speed].filter(Boolean);
+      siteCtx ? 'サイトの知識を参照 / Used site knowledge' : '', speed].filter(Boolean);
     if (marks.length) tagMessage(node, marks.join(' · '));
+    // ★書いた答えを機械的に点検し、怪しければ印を付ける（止めた答えは点検しない）
+    if (!state.stopping) paintGuard(node, clean, answer, siteCtx);
     state.history.push({ role:'assistant', text:answer });
     node.dataset.h = String(state.history.length - 1);
     writeStore(HISTORY_KEY, state.history.slice(-40));
@@ -2265,7 +2423,14 @@ $('btn-air-cal').addEventListener('click', () => {
 });
 // タブを閉じる・別ページへ移る時にカメラを止める（止め忘れ防止の最後の砦）
 window.addEventListener('pagehide', () => { air.instance?.disable(); });
-$('btn-settings').addEventListener('click', () => openSheet(true));
+$('btn-settings').addEventListener('click', () => { $('gpu-note').textContent = gpuBoostText(); openSheet(true); });
+for (const button of document.querySelectorAll('[data-mode]')) {
+  button.addEventListener('click', () => {
+    state.mode = normalizeMode(button.dataset.mode);
+    writeStore(MODE_KEY, state.mode);
+    paintMode();
+  });
+}
 $('backdrop').addEventListener('click', () => openSheet(false));
 $('btn-speak').addEventListener('click', () => {
   state.speak = !state.speak;
@@ -2376,6 +2541,9 @@ $('btn-cloud-entry').addEventListener('click', () => {
   navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.update?.()).catch(() => {});
   state.history = readStore(HISTORY_KEY, []);
   state.speak = readStore(SPEAK_KEY, false);
+  // 壊れた保存値は既定（正確さ優先）へ戻す。推測で別のモードにしない
+  state.mode = normalizeMode(readStore(MODE_KEY, DEFAULT_MODE));
+  paintMode();
   $('btn-speak').textContent = state.speak ? 'ON' : 'OFF';
   $('btn-speak').setAttribute('aria-pressed', String(state.speak));
   renderHistory();
