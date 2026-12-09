@@ -324,12 +324,12 @@ check('33. 一覧の容量もfloat16版の値になる', withF16.sizes[0] === '0
 //     「関数は正しいのに動かない」を見逃す（エアタッチの移植で実際に踏んだ）。
 async function withEngine({ reachable = true, failTimes = 0, failWith = 'network', noWorker = false,
   workerLoads = true, timeouts = null, hang = false, gpuLoss = 0, ask = '', longAnswer = false, stopAt = 0,
-  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false, guide = false, seed = 0, savedSummary = null, summaryReply = '',
+  speak = false, reply = '', chip = -1, noLibrary = false, lowConf = false, retry = false, guide = false, seed = 0, savedSummary = null, clearDuring = false, summaryReply = '',
   gpuLossKind = 'mapAsync', adapterGoneFor = 0, adapterGoesAt = 'loss' } = {}) {
   const scoped = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   if (seed || savedSummary) {
     // 長い会話の再現。数字を含めない（要約の点検が「根拠の無い数字」で捨てないように）
-    await scoped.addInitScript(([count, saved, reply]) => {
+    await scoped.addInitScript(([count, saved, reply, delay]) => {
       try {
         if (count) {
           const names = ['りんご', 'みかん', 'ぶどう', 'もも', 'すいか', 'なし', 'かき', 'いちご', 'メロン', 'バナナ', 'さくら', 'うめ', 'きく', 'ひまわり', 'ばら', 'ゆり'];
@@ -338,8 +338,9 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         }
         if (saved) localStorage.setItem('zero1-mobile-summary', JSON.stringify(saved));
         if (reply) window.__ZERO1_SUMMARY = reply;
+        if (delay) window.__ZERO1_SUMMARY_DELAY = delay;
       } catch { /* 無視 */ }
-    }, [seed, savedSummary, summaryReply]);
+    }, [seed, savedSummary, summaryReply, clearDuring ? 700 : 0]);
   }
   if (guide) await scoped.addInitScript(() => { try { localStorage.setItem('zero1-mobile-guide', 'true'); } catch { /* 無視 */ } });
   if (lowConf) await scoped.addInitScript(() => { window.__ZERO1_LOWCONF = true; });
@@ -437,6 +438,7 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
           if (req && req.stream === false) {
             // 要約の依頼（非ストリーム）。数は asked に入れない（質問の回数と区別する）
             (window.__ZERO1_PROBE.summaries_ = window.__ZERO1_PROBE.summaries_ ?? []).push(JSON.parse(JSON.stringify(req)));
+            if (window.__ZERO1_SUMMARY_DELAY) await new Promise((r) => setTimeout(r, window.__ZERO1_SUMMARY_DELAY));
             return { choices: [{ message: { content: window.__ZERO1_SUMMARY ?? '・利用者はくだものと花の話をした' } }] };
           }
           window.__ZERO1_PROBE.asked++;
@@ -526,6 +528,11 @@ async function withEngine({ reachable = true, failTimes = 0, failWith = 'network
         && !/考えています|載せ直して/.test(last.textContent)
         && window.ZERO1_MOBILE_STATE?.busy === false;
     }, { timeout: 30_000 }).catch(() => {});
+  }
+  if (clearDuring) {
+    // 要約の最中に「要約を消す」を押す
+    await scoped.waitForFunction(() => !!window.ZERO1_MOBILE_STATE?.summarizing, { timeout: 10_000 });
+    await scoped.evaluate(() => document.getElementById('btn-summary-clear').click());
   }
   if (seed) await scoped.waitForFunction(() => !window.ZERO1_MOBILE_STATE?.summarizing, { timeout: 10_000 }).catch(() => {});
   if (retry) {
@@ -2028,6 +2035,16 @@ check('212. 保存された要約は、次の質問のモデルへ渡る（再�
 const g_stale = await withEngine({ seed: 4, savedSummary: { text: '・古い', n: 99 }, ask: 'こんにちは' });
 check('213. 履歴より先を指す壊れた要約は使わない（別の会話の位置を指して未要約の分を飛ばさない）',
   g_stale.summary.text === '' && !/古い/.test(g_stale.probe.requests_?.[0]?.messages?.[0]?.content ?? ''));
+const g_batch = await page.evaluate(() => [JSON.stringify(window.ZERO1_MOBILE.summaryRange(60, 0)), JSON.stringify(window.ZERO1_MOBILE.summaryRange(60, 8))]);
+check('217. 溜まった履歴を丸ごと要約に渡さない（1回8件まで。残りは続きから進める）',
+  g_batch[0] === '{"from":0,"to":8}' && g_batch[1] === '{"from":8,"to":16}');
+const g_empty = await withEngine({ seed: 14, savedSummary: { text: '', n: 6 }, ask: 'こんにちは' });
+check('218. 利用者が消した要約の位置（本文が空でも n がある）は再読み込みしても残る（消した会話を要約し直さない）',
+  g_empty.summary.text === '' && g_empty.summary.n >= 6 && (g_empty.probe.summaries_?.[0]?.messages?.[1]?.content ?? '').indexOf('りんごの話') === -1,
+  JSON.stringify(g_empty.summary));
+const g_race = await withEngine({ seed: 12, savedSummary: { text: '・前の要約', n: 0 }, clearDuring: true, ask: '最後の話をしましょう' });
+check('219. 要約の最中に「要約を消す」を押したら、その結果は書き戻さない（消した内容がモデルの記憶に戻らない）',
+  g_race.summary.text === '' && (g_race.storedSummary?.text ?? '') === '', JSON.stringify(g_race.summary));
 const g_cloudSrc = pageSource.slice(pageSource.indexOf('function maybeSummarize'), pageSource.indexOf('function paintSummary'));
 check('214. クラウド頭脳のときは要約を回さない（要約のために会話をもう一度外へ送らない）／要約中は送信側が待つ',
   /cloudReady\(\)/.test(g_cloudSrc) && (pageSource.match(/state\.summarizing\) await state\.summarizing/g) ?? []).length === 2);

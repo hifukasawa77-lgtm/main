@@ -871,7 +871,7 @@ const state = { engine:null, model:null, busy:false, history:[], speak:false, li
   // ゲーム案内モード（答えをサイトの知識だけに絞る）
   guide:false,
   // 長期会話の自動要約。n = history の先頭から何件を要約済みか／summarizing = 要約中の約束／summaryFailAt = 失敗した時点の件数
-  summary:{ text:'', n:0 }, summaryOn:true, summarizing:null, summaryFailAt:-99,
+  summary:{ text:'', n:0 }, summaryEpoch:0, summaryOn:true, summarizing:null, summaryFailAt:-99,
   // 生成を途中で止めたか／どのモデルが端末に残っているか
   stopping:false, cached:new Set(), speed:null, bootMs:0, recovery:null, pending:'',
   // 端末内ツール（時計・タイマー・メモ・単位換算・計算・サイト内検索）の作用側
@@ -1199,7 +1199,9 @@ function loadSummary(historyLength) {
   const saved = readStore(SUMMARY_KEY, null);
   const text = typeof saved?.text === 'string' ? saved.text.slice(0, SUMMARY_MAX_CHARS + 1) : '';
   const n = Number.isInteger(saved?.n) ? saved.n : 0;
-  if (!text || n < 0 || n > historyLength) return { text:'', n:0 };
+  if (n < 0 || n > historyLength) return { text:'', n:0 };
+  // ★本文が空でも「ここまでは要約済み（または利用者が消した）」という位置は残す。
+  //   捨てると、消した会話を次の答えの後にまた要約して、消した内容がモデルの記憶に戻る
   return { text, n };
 }
 
@@ -1217,12 +1219,15 @@ function maybeSummarize() {
   if (!range) return null;
   const messages = state.history.slice(range.from, range.to);
   const known = [state.summary.text, ...messages.map((m) => m.text)].join('\n');
+  const epoch = state.summaryEpoch;
   state.summarizing = (async () => {
     try {
       const reply = await state.engine.chat.completions.create({
         messages: summaryMessages(state.summary.text, messages),
         stream: false, temperature: 0.1, top_p: 0.8, max_tokens: 220,
       });
+      // ★要約中に「会話を消す」「要約を消す」が押されたら、その結果は捨てる（消した内容を書き戻さない）
+      if (epoch !== state.summaryEpoch) return;
       const text = acceptSummary(reply?.choices?.[0]?.message?.content, known);
       if (!text) { state.summaryFailAt = state.history.length; return; }
       state.summary = { text, n: range.to };
@@ -2583,6 +2588,7 @@ $('btn-summary').addEventListener('click', () => {
 });
 $('btn-summary-clear').addEventListener('click', () => {
   // 消したら、いまある会話を「要約済み」として扱う（消した直後に同じ内容を作り直さない）
+  state.summaryEpoch++;
   state.summary = { text:'', n: Math.max(0, state.history.length - 8) };
   saveHistory();
   paintSummary();
@@ -2621,7 +2627,9 @@ $('btn-drop').addEventListener('click', async () => {
 });
 $('btn-clear').addEventListener('click', () => {
   state.history = [];
+  state.summaryEpoch++;
   state.summary = { text:'', n:0 };
+  state.summaryFailAt = -99;
   writeStore(HISTORY_KEY, []);
   writeStore(SUMMARY_KEY, state.summary);
   paintSummary();

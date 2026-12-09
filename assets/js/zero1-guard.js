@@ -350,16 +350,18 @@ export const SUMMARY_MAX_CHARS = 400;
  * いま要約すべき範囲 [from, to)。窓（直近 turns 件）の外にあり、まだ要約していない分が
  * minBatch 件以上たまったときだけ返す（1件ごとに回すと、毎回GPUを使って電池を食う）。
  */
-export function summaryRange(total, covered, turns = 8, minBatch = 4) {
+export function summaryRange(total, covered, turns = 8, minBatch = 4, maxBatch = 8) {
   const outside = Math.max(0, Number(total) - turns);
   const from = Math.max(0, Number(covered) || 0);
   if (!Number.isFinite(outside) || outside - from < minBatch) return null;
-  return { from, to: outside };
+  // ★1回に頼むのは maxBatch 件まで。溜まりきった長い履歴を丸ごと渡すと窓（約4096トークン）を超えて
+  //   断られ、失敗のたびに溜まりが増えて永久に要約できなくなる。残りは次の答えの後に続きから進める
+  return { from, to: Math.min(outside, from + maxBatch) };
 }
 
 /** 要約を頼むメッセージ。小さいモデルが守れるよう、規則は短く具体的にする */
 export function summaryMessages(previous, messages) {
-  const transcript = messages.map((m) => `${m.role === 'user' ? '利用者' : 'AI'}: ${String(m.text).slice(0, 600)}`).join('\n');
+  const transcript = messages.map((m) => `${m.role === 'user' ? '利用者' : 'AI'}: ${String(m.text).slice(0, 300)}`).join('\n');
   const prior = previous ? `【これまでの要約】\n${previous}\n\n` : '';
   return [
     { role:'system', content:'あなたは会話の記録係です。次の規則を必ず守ります。\n'
