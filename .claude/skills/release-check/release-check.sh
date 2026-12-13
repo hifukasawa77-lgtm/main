@@ -156,13 +156,18 @@ while IFS= read -r f; do
 done <<< "$BIGLIST"
 [ "$BIG_OK" = 1 ] && ok "1MB超なし"
 
-echo "== 5. APIキー/シークレットらしき文字列（追加行） =="
-SECRETS=$(git diff HEAD --unified=0 2>/dev/null \
+echo "== 5. APIキー/シークレット/メールアドレスらしき文字列（追加行） =="
+# メールアドレス検出は2026-11-25のPR #442（fukazawa-profile.md・wrangler-account.json・
+# freegame-registration.md に深澤さんの個人情報が残っていた実例）を受けて追加。
+# example.com/test 等（RFC 2606予約の実在しないテスト用ドメイン）はテストフィクスチャで
+# 多用されるため除外する（除外しないと誤検知が常態化し、本物の流出が埋もれる）
+SECRETS=$(git diff HEAD --unified=0 -- . ':!.claude/skills/release-check/release-check.sh' 2>/dev/null \
   | grep -E '^\+[^+]' \
-  | grep -aE 'sk-ant-|sk-[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{20,}|_API_KEY[[:space:]]*[=:][[:space:]]*["'"'"'][^"'"'"']{8,}|hooks\.slack\.com/services/' \
+  | grep -aE 'sk-ant-|sk-[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{20,}|_API_KEY[[:space:]]*[=:][[:space:]]*["'"'"'][^"'"'"']{8,}|hooks\.slack\.com/services/|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' \
+  | grep -avE '@(example\.(com|org|net|test)|[A-Za-z0-9.-]+\.(test|invalid|localhost))' \
   | head -5 || true)
 if [ -z "$SECRETS" ]; then ok "検出なし"; else
-  while IFS= read -r l; do [ -n "$l" ] && note_fail "シークレット疑い: ${l:0:60}...（コミット禁止・即削除）"; done <<< "$SECRETS"
+  while IFS= read -r l; do [ -n "$l" ] && note_fail "シークレット/メールアドレス疑い: ${l:0:60}...（コミット禁止・即削除）"; done <<< "$SECRETS"
 fi
 
 echo "== 6. 文字化け（UTF-8をCP932として読んだ痕跡）の追加行 =="

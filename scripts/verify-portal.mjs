@@ -187,6 +187,23 @@ async function run(base, mutate) {
     await page.waitForTimeout(200);
     const en = await page.evaluate(() => ({ t: document.querySelector('#hero-title').textContent.trim(), lang: localStorage.getItem('site-lang'), cnt: document.querySelector('#portal-cat-count').textContent, z: document.querySelector('#zero1-title').textContent }));
     ok('英語へ切り替わる（ヒーロー・カタログ・ZERO-1）', /Nothing to install/.test(en.t) && /Showing/.test(en.cnt) && /ZERO-1/.test(en.z) && !/自分/.test(en.z) && en.lang === 'en', JSON.stringify(en));
+    // 中国語（簡体）・韓国語（切替は ja → en → zh → ko → ja の順に巡る）
+    const probe = () => page.evaluate(() => ({
+      t: document.querySelector('#hero-title').textContent.trim(),
+      lang: localStorage.getItem('site-lang'), html: document.documentElement.lang,
+      cnt: document.querySelector('#portal-cat-count').textContent,
+      nav: document.querySelector('a[data-i18n="nav-works"]').textContent.trim(),   // app.js の辞書（data-i18n）
+      faq: document.querySelector('[data-i18n="faq-q2"]').textContent.trim(),
+      btn: document.querySelector('#lang-toggle-btn').textContent.trim(),
+    }));
+    await page.click('#lang-toggle-btn');
+    await page.waitForTimeout(200);
+    const zh = await probe();
+    ok('中国語へ切り替わる（ヒーロー・カタログ・ナビ・FAQ・html lang）', /无需安装/.test(zh.t) && /款/.test(zh.cnt) && zh.nav === '游戏' && /免费/.test(zh.faq) && zh.lang === 'zh' && zh.html === 'zh-CN' && zh.btn === '한국어', JSON.stringify(zh));
+    await page.click('#lang-toggle-btn');
+    await page.waitForTimeout(200);
+    const ko = await probe();
+    ok('韓国語へ切り替わる（ヒーロー・カタログ・ナビ・FAQ・html lang）', /설치 필요 없음/.test(ko.t) && /개/.test(ko.cnt) && ko.nav === '게임' && /무료/.test(ko.faq) && ko.lang === 'ko' && ko.html === 'ko' && ko.btn === 'JP', JSON.stringify(ko));
     await page.click('#lang-toggle-btn');
     await page.waitForTimeout(200);
     const back = await page.evaluate(() => document.querySelector('#hero-title').textContent.trim());
