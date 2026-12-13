@@ -442,7 +442,7 @@ document.addEventListener('click', event => {
       }
 
       async function initVisitCard() {
-        const isEnVisit = document.documentElement.lang === 'en';
+        const isEnVisit = document.documentElement.lang !== 'ja';
         let total, todayCount, yesterday, history;
         try {
           const site = await fetchSiteVisits();
@@ -515,7 +515,7 @@ document.addEventListener('click', event => {
         function renderGameHistory() {
           const el = document.getElementById('home-game-history-list');
           if (!el) return;
-          const lang = localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+          const lang = (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
           let history = [];
           try { history = JSON.parse(localStorage.getItem(GAME_HISTORY_KEY) || '[]'); } catch {}
           if (!history.length) {
@@ -3775,7 +3775,7 @@ document.addEventListener('click', event => {
       };
 
       function dashLang() {
-        return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+        return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
       }
 
       function dc(key, ...args) {
@@ -5503,7 +5503,7 @@ document.addEventListener('click', event => {
         }
 
         function lang() {
-          return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+          return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
         }
 
         function labelFor(id) {
@@ -5716,7 +5716,7 @@ document.addEventListener('click', event => {
         };
         const ALL_IDS = Object.keys(CARD_LABELS);
 
-        function getLang() { return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja'; }
+        function getLang() { return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja'; }
 
         function getCity() {
           try {
@@ -5784,7 +5784,7 @@ document.addEventListener('click', event => {
         } finally {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = localStorage.getItem('site-lang') === 'en' ? '📍 Locate' : '📍 現在地';
+            btn.textContent = (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? '📍 Locate' : '📍 現在地';
           }
         }
       }
@@ -6218,9 +6218,9 @@ document.addEventListener('click', event => {
         }).join('');
       }
 
-      renderMisatoEvents(localStorage.getItem('site-lang') || 'ja');
+      renderMisatoEvents((localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja');
       window.addEventListener('site-lang-change', function(e) {
-        renderMisatoEvents(e.detail.lang);
+        renderMisatoEvents(e.detail.lang === 'ja' ? 'ja' : 'en');
       });
     })();
 
@@ -7405,10 +7405,18 @@ document.addEventListener('click', event => {
       };
 
       const LANG_KEY = 'site-lang';
-      let currentLang = localStorage.getItem(LANG_KEY) || 'ja';
+      // 言語は ja / en / zh / ko。zh・ko の辞書は assets/js/i18n-zhko.js（無いキーは英語へ落とす）
+      const EXTRA = window.SITE_I18N_EXTRA || {};
+      const LANG_ORDER = ['ja', 'en', 'zh', 'ko'];
+      const LANG_LABEL = { ja: 'JP', en: 'EN', zh: '中文', ko: '한국어' };
+      const LANG_HTML = { ja: 'ja', en: 'en', zh: 'zh-CN', ko: 'ko' };
+      const LANG_NAME = { ja: '日本語', en: 'English', zh: '中文', ko: '한국어' };
+      function normLang(v) { return LANG_ORDER.indexOf(v) >= 0 ? v : 'ja'; }
+      let currentLang = normLang(localStorage.getItem(LANG_KEY));
 
       function applyLang(lang) {
-        const dict = TRANS[lang];
+        lang = normLang(lang);
+        const dict = (lang === 'zh' || lang === 'ko') ? Object.assign({}, TRANS.en, EXTRA[lang] || {}) : TRANS[lang];
         document.querySelectorAll('[data-i18n]').forEach(el => {
           const key = el.dataset.i18n;
           if (dict[key] !== undefined) el.innerHTML = dict[key];
@@ -7419,17 +7427,21 @@ document.addEventListener('click', event => {
         });
         const btn = document.getElementById('lang-toggle-btn');
         if (btn) {
-          btn.textContent = lang === 'ja' ? 'EN' : 'JP';
+          // ボタンには「次に切り替わる言語」を出す（ja → EN → 中文 → 한국어 → JP）
+          const next = LANG_ORDER[(LANG_ORDER.indexOf(lang) + 1) % LANG_ORDER.length];
+          btn.textContent = LANG_LABEL[next];
           btn.dataset.active = lang;
+          btn.setAttribute('aria-label', '言語切替 / Switch language: ' + LANG_NAME[lang] + ' → ' + LANG_NAME[next]);
+          btn.title = LANG_NAME[lang] + ' → ' + LANG_NAME[next];
         }
-        document.documentElement.lang = lang === 'ja' ? 'ja' : 'en';
+        document.documentElement.lang = LANG_HTML[lang];
         currentLang = lang;
         localStorage.setItem(LANG_KEY, lang);
         window.dispatchEvent(new CustomEvent('site-lang-change', { detail: { lang } }));
       }
 
       const btn = document.getElementById('lang-toggle-btn');
-      if (btn) btn.addEventListener('click', () => applyLang(currentLang === 'ja' ? 'en' : 'ja'));
+      if (btn) btn.addEventListener('click', () => applyLang(LANG_ORDER[(LANG_ORDER.indexOf(currentLang) + 1) % LANG_ORDER.length]));
 
       if (currentLang !== 'ja') applyLang(currentLang);
     })();
@@ -7437,7 +7449,7 @@ document.addEventListener('click', event => {
     // ── ゲームシェアボタン（動的生成） ──
     (function() {
       const BASE = 'https://hifukasawa77-lgtm.github.io/main/';
-      const isEn = () => document.documentElement.lang === 'en';
+      const isEn = () => document.documentElement.lang !== 'ja';
       // 見出し（h3）は言語切替で書き換わるので、生成時に控えず、使う時点で読む
       const titleOf = card => card.querySelector('h3')?.textContent?.trim() || (isEn() ? 'Game' : 'ゲーム');
       const threadsLabel = card => isEn()
@@ -7549,7 +7561,7 @@ document.addEventListener('click', event => {
     // ── Claudeツールの説明文を折りたたみ、カード高さのばらつきを抑える ──
     (function() {
       function labels() {
-        const isJa = (localStorage.getItem('site-lang') || 'ja') !== 'en';
+        const isJa = (localStorage.getItem('site-lang') || 'ja') === 'ja';
         return isJa ? { more: '続きを読む ▾', less: '閉じる ▴' } : { more: 'Read more ▾', less: 'Show less ▴' };
       }
       function refresh() {
