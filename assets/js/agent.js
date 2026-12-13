@@ -145,7 +145,11 @@
 
       // ── State ────────────────────────────────────────────────
       const State = {
+        // サイト全体の言語（site-lang）は ja / en / zh / ko。ゲーム紹介・知識ベース・天気の文言などの
+        // 中身は日英しか無いので、lang は「日本語か、それ以外は英語」の2値に丸める。
+        // uiLang は site-lang そのもので、固定の文言（t()）だけ中韓の辞書（i18n-zhko.js）を先に引く。
         lang: 'ja',
+        uiLang: 'ja',
         history: [],
         lastIntent: null,
         paginationOffset: 0,
@@ -445,8 +449,20 @@
       }
 
       // ── i18n helper ─────────────────────────────────────────
+      // site-lang の値を ja / en / zh / ko に揃え、State.lang（日英）と State.uiLang（4言語）へ反映する
+      function setLang(v) {
+        const ui = (v === 'en' || v === 'zh' || v === 'ko') ? v : 'ja';
+        State.uiLang = ui;
+        State.lang = ui === 'ja' ? 'ja' : 'en';
+      }
+
       function t(key) {
         try {
+          // 中国語・韓国語: トップページと同じ辞書（i18n-zhko.js）を先に引き、無いキーは下の英語へ落とす
+          if (State.uiLang === 'zh' || State.uiLang === 'ko') {
+            const extra = window.SITE_I18N_EXTRA && window.SITE_I18N_EXTRA[State.uiLang];
+            if (extra && extra[key]) return extra[key];
+          }
           const dict = (window.__TRANS__ && window.__TRANS__[State.lang]) || null;
           if (dict && dict[key]) return dict[key];
         } catch (e) { /* ignore */ }
@@ -1733,7 +1749,7 @@
         if (typeof window.applyLang === 'function') {
           try { window.applyLang(lang); } catch (e) { /* ignore */ }
         }
-        State.lang = lang;
+        setLang(lang);
         State.save();
         renderQuickActions();
         botSay(lang === 'ja' ? '日本語に切り替えました。' : 'Switched to English.');
@@ -1959,7 +1975,7 @@
         quickEl    = document.getElementById('agent-quick-actions');
         if (!fab || !panel) return;
 
-        State.lang = (localStorage.getItem('site-lang') || 'ja');
+        setLang(localStorage.getItem('site-lang'));
         State.load();
 
         renderQuickActions();
@@ -1982,17 +1998,18 @@
         window.addEventListener('site-lang-change', e => {
           const lang = e && e.detail && e.detail.lang;
           if (!lang) return;
-          State.lang = lang;
+          lastLang = lang;
+          setLang(lang);
           State.save();
           renderQuickActions();
         });
         // Fallback: poll localStorage periodically (cheap, covers manual lang toggles)
-        let lastLang = State.lang;
+        let lastLang = localStorage.getItem('site-lang') || 'ja';
         setInterval(() => {
           const cur = localStorage.getItem('site-lang') || 'ja';
           if (cur !== lastLang) {
             lastLang = cur;
-            State.lang = cur;
+            setLang(cur);
             State.save();
             renderQuickActions();
           }
