@@ -256,7 +256,8 @@ python3 scripts/gen-top-thumbs.py         # カードに画像を足したら軽
 - **新着順の日付は `data/catalog-meta.json`（git 履歴から生成）だけ**。手で書かない。**浅いクローンでは生成を拒否する**
   （全部がクローンした日になる）。`git fetch --filter=blob:none --unshallow origin main` で直る
 - **人気順・アクセスランキングは作らない**（元データが無い。解析は未導入＝`docs/portal-redesign/03-analytics.md`）。
-  訪問数カードは**この端末の回数**しか数えていないので、そう表示する
+  訪問数カードは2026-11-19（PR #440）から**サイト全体の集計**（Cloudflare Worker の Durable Object）。
+  以前は「この端末の回数のみ」だったが、この変更で全訪問者分を数えるようになった（`tests/site-visits.test.mjs`）
 - サムネは原画を直接使わず `assets/thumbs/` の軽量版（原画はゲームが原寸前提で使うので縮めない）
 
 ## Service Worker（sw.js）の必須チェック — 全ページの通信に効く
@@ -314,7 +315,7 @@ node scripts/legal-corpus.mjs --status | --check-online | --fetch | --amendments
 ## ZERO-1 Mobile とエアタッチの必須チェック（zero-1-mobile.html / assets/js/gesture-pointer.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識（154項目）
+node scripts/verify-zero1-mobile.mjs      # 端末判定→モデル選び→起動失敗の手掛かり→会話→体裁→速さ→PWA→GPU切断→端末内ツール→サイト知識→嘘を減らす層・GPU上限・案内モード・会話の自動要約（232項目）
 node scripts/verify-gesture-pointer.mjs   # エアタッチ: 手ぶれ取り→押下判定→タップ/スワイプ/ドラッグ→カメラ入切→調整・静止クリック・右クリック（84項目）
 node scripts/verify-service-worker.mjs    # 通信を横取りするSWがモデル取得を壊していないか（上記）
 ```
@@ -464,6 +465,17 @@ node scripts/verify-service-worker.mjs    # 通信を横取りするSWがモデ�
 - **正本は案内エージェントと同じ `agent-data.js`**。別に持つとゲームを1本足したときに片方だけ古くなり、
   ZERO-1 だけが存在しないゲームを勧めるようになる（検査#128が href の実在を見る）
 
+**嘘（ハルシネーション）を減らす層とGPU上限**（2026-12-09・`assets/js/zero1-guard.js`。純粋ロジック＋worker からも import）。
+
+- **モデルの賢さは変えられない。「間違いかもしれない」と気づかせる仕組みで守る**。①低温（既定は正確さ優先 0.2・設定で切替）＋繰り返し抑制 ②**最新情報（天気・株価・ニュース）はモデルへ渡さず断る**（0.5〜3B級は断るのが苦手で、それらしい嘘を書く。検査#181がモデル呼び出し0回を見る）③書いた答えの**根拠の無い2桁以上の数字・URL・「検索した」という主張**に「要確認」＋押せる検索ボタン ④logprob の迷いが大きければ「自信が低め」。閾値は暫定（手元の少数の試行）なので画面でも断定しない
+- **「根拠」に入れるのは利用者の文字とサイトの知識だけ**。モデル自身の過去の答えを入れると、一度作った数字が次から「根拠あり」になって素通りする
+- **履歴は件数だけでなく文字数の予算でも切る**（`fitHistory`）。長文が数件あるだけで窓（約4096トークン）を超え、先頭＝人格と禁止事項が**黙って落ちて**嘘が増える。最後の質問は予算を超えても切らない
+- **「作り直す」は温度を上げて1回だけ**。低温のまま同じ質問を投げ直すと、ほぼ同じ答えが返るだけ。作り直せるのは最新の答えだけ（古いボタンは履歴の別の組を壊す）
+- **GPU上限は `requestDevice` を包んで端末の最大（adapter.limits）まで引き上げる**。WebLLM はモデルの最低限しか要求しない。**端末の物理メモリは増えない**（上限＝1つのバッファの天井）。端末が断ったら元の要求でやり直す（引き上げのせいで起動不能にしない）。worker では WebLLM を import する**前**に入れる（検査#179）。画面と同じ糸に落ちたときは起動直前に入れる
+- **ゲーム案内モード（設定でON・既定OFF）**: 答えをサイトの知識（agent-data.js）だけに絞る。事実もゲームの当たりも無い質問は**モデルを回さず**「無い」と答え（存在しないゲーム・機能を作らせない）、事実があれば `GUIDE_RULE` を system に**畳んで**渡す（枠は budget 1200・5件）。あいさつだけは断らずモデルに返させる。関係するゲームは押せる「開く」ボタンで添える。OFF のときは従来どおりで system に何も足さない（検査#195・#199）
+- **長い会話の自動要約（設定でON/OFF・既定ON）**: 窓（直近8件）から外れた分が4件たまったら、答えの後に端末のモデルで要約して `buildMessages` の system へ**畳む**。①要約も嘘の入口なので `acceptSummary` が `auditAnswer` に掛け、会話に無い数字・URL・「検索した」を含めば**捨てる**（検査#205・#211）②保存は直近40件なので、要約の「何件目まで」も同じ分だけずらして保存する（ずらさないと別の会話の位置を指し、例外もエラーも出ず未要約の分を飛ばす。検査#216）③クラウド頭脳のときは回さない（会話をもう一度外へ送らない）④要約中は送信側が待つ（同じエンジンを同時に使わない）⑤失敗しても会話は止めず、4件たまるまで再挑戦しない。設定で全文を見せ、消せる
+- `logprobs` を付けて失敗する版でも答えは止めない（付けずにやり直す。GPU切断だけは素通し）。`zero1-guard.js` は圏外用に `sw.js` の事前キャッシュへ入れてある
+
 **エアタッチ（カメラに指をかざしてポインター操作）は3層に分けてある**。推定層（MediaPipe
 HandLandmarker）／判定層（`GestureEngine`・純粋ロジック）／作用層（`PointerDriver`・実DOMへの
 イベント合成）。ヘッドレスにはカメラもGPUも無いので、**この分離が無いと一行も機械検査できない**。
@@ -557,6 +569,27 @@ node scripts/gen-synth-eq-og.mjs   # UIを変えたら OGP 画像を撮り直す
 - **関数宣言は巻き上がるが `let`/`const` は巻き上がらない**。UI配線から呼ばれる関数が
   ファイル後方の `let` を参照すると TDZ で**起動時に丸ごと落ちる**（`saveTimer` で実際に踏んだ）。
   状態変数は「最初に使う場所より前」で宣言する
+
+## QR・バーコード（qr-scanner.html）の必須チェック（qr-scanner.html / assets/qr-scanner/ui.css を触ったら必ず実行）
+
+```bash
+node scripts/verify-qr-scanner.mjs           # 起動→作成7形式→画像から読む→カメラ(偽映像)→履歴・XSS・検索→外部通信なし・スマホ幅（48項目）
+node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が出ることを確認（偽の緑の防止）
+```
+
+- **読み取りは2系統**: QRは jsQR（従来どおり）、1次元バーコードは `@zxing/library`（`assets/js/zxing-library.min.js`・約360KB）。
+  **zxing はバーコードを選ぶ／画像でQRが見つからなかったときだけ `loadZx()` で読み込む**（QRだけの人に360KBを払わせない。検査が「最初は未読込」を見る）。
+  作成は `qrcode-generator`（QR）と `JsBarcode`（バーコード）。いずれも npm の配布物を**改変せず**同梱（ファイル先頭に出典・版・ライセンス）
+- **zxing-js の落とし穴（実測）**: ①`RGBLuminanceSource` に渡す配列は**自前でグレー化**（Uint8ClampedArray）②縦向きのバーコードは**ライブラリの回転が効かない**ので `rotateGray()` で自前で回して再試行
+  ③`MultiFormatReader.decode` は**毎回 hints を渡す**（省略すると全形式を探して遅く誤読も増える）④**NW-7（CODABAR）は開始・終了文字（A〜D）が付いたまま返る**（JsBarcode は数字だけ渡すと A…A を自動で付ける）
+  ⑤**EAN-13 の先頭が 0 のとき UPC-A（先頭0なし12桁）として返る**。作成の自己検証・比較はこれを許す
+- **カメラは「同じ結果が2回続いたとき」だけ採用**。1次元は誤読（特にCODE39・ITF）があり、1回で確定すると別の番号を出す。約80msおきに、ふだんは枠の帯だけ・3回に1回は全体（縦向き・ずれ対策）を読む
+- **作ったバーコードは自分で読み直して確かめる**（QRと同じ設計）。保存されるのは描いたcanvasそのもの。JANなどは**チェックデジットを自動で付け、誤りは拒否**（正しい値を案内）。
+  **JAN・EAN・UPCは、お店で商品として流通させるにはGS1の事業者コードが要る**ので、作成画面に注意書きを常設している
+- **「この番号で検索」は押したときだけ**検索サイトを新しいタブで開く（押すまで何も送らない・`noopener`）。バーコードは番号しか持たず商品名は入っていないので、その旨を結果に書く
+- **作る側の入力整形は、読み直し検証が素通りしないよう形式ごとに決める**（Codexレビュー指摘・2026-12-09）。①CODE128/CODE39 は前後の空白も中身なので落とさない（落とすと、削った後の値で自己検証して「確認済み」になる）②ITF は読み取り側（ZXing の既定桁数 6〜14 の偶数）で読めない2・4桁を作らない
+- **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
+- カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
 
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
@@ -783,7 +816,7 @@ Claude Code Remote の Routine で自動起動されるスキル。**Routineを�
 
 | スキル | スケジュール（JST） | 成果物 | mainへの直接push |
 |---|---|---|---|
-| `/agent-evolve` | 毎週木曜 05:00 | ローリングPR `claude/agent-evolve`（常駐セッションの書き込み先は `claude/agent-evolve-2026-09-30`・PR #363） | 禁止（深澤承認制） |
+| `/agent-evolve` | 毎週木曜 05:00 | ローリングPR `claude/agent-evolve`（常駐セッションの書き込み先は `claude/agent-evolve-2026-12-02`・PR #445。`claude/agent-evolve-2026-11-18`はPR #439として2026-12-01にマージ済み。`claude/agent-evolve-2026-10-14`はPR #411として2026-11-18にマージ済み。`claude/agent-evolve-2026-09-30`はPR #363として2026-10-12にマージ済み。旧`claude/agent-evolve`はPR #272と共にclose。理由は下記） | 禁止（深澤承認制） |
 | `/site-proposal` | 毎週月曜 07:00 | GitHub Issue（ラベル `proposal`）※提案のみ。Vaultの写しと痕跡は `claude/site-proposal-vault` | 禁止（コード変更なし） |
 | `/self-improve` | 毎週日曜 21:00 | ローリングPR `claude/self-improve` | 禁止（深澤承認制） |
 | `/marketer-evolve` | 毎週火曜 20:00 | ローリングPR `claude/marketer-evolve` | 禁止（深澤承認制） |
@@ -811,6 +844,14 @@ node scripts/verify-routine-delivery.mjs   # 表の各Routineが成果物を出�
 - harness-lint 検査#15 は同じ内容を**△警告**で出す（✗にしない理由は検査#15のコメント参照。
   Routineが動くかはAPI側の設定に依存し、リポジトリのコードでは直せないため）。
   **△が出たら必ず中身を見ること**
+- **原因2（2026-09-30 特定）: 固定ブランチ名が「`origin/main`と共通祖先を持たない（unrelated
+  histories）」状態になることがある**。`claude/agent-evolve`は2026-07-22時点の旧mainから分岐した
+  まま2ヶ月以上放置され、リポジトリ本体側の履歴操作（詳細未特定）で`origin/main`との共通祖先を
+  失っていた。通常pushもfast-forwardマージも効かず、`force-with-lease`はauto-modeの破壊的git操作
+  ガードに正しく拒否される。**直し方は強制上書きではない**: `git checkout -B claude/<skill>-<日付>
+  origin/main`で新しいブランチ名から作り直し、新PRを起票して旧PR（本件はPR #272）はcloseする。
+  この表の「成果物」欄は実際に使われているブランチ名（日付suffix付き）を正として常に更新すること
+  （古い名前のまま載せると、検査#15がその死んだブランチを見張り続けて△が消えない）
 
 ## Obsidian 第二の脳（セカンドブレイン）
 - `obsidian-vault/` をClaude Codeの永続メモリとして運用する（Obsidian互換のMarkdown Vault）
@@ -1237,6 +1278,14 @@ node --test tests/security.test.mjs          # Worker: 全応答に nosniff / CS
 - **ディスクが厳しいときは軽量クローンを使う**。全部落とすと1.3GB（9割がassets）。
   `--depth 1 --filter=blob:none --sparse` で18MBまで落ち、触るゲームのassetsだけ後から足せる。
   手順とスクリプト: `docs/クローンを軽くする.md` / `scripts/slim-clone.ps1`
+- **常駐セッションで「no space left on device」が出たら、まず `.git/objects/pack/tmp_pack_*` を見る**。
+  `git fetch` が中断（バックグラウンドのタイムアウト強制終了・ディスク枯渇自体）すると、確定しきれなかった
+  一時パックファイルが残り続け、参照されない「garbage」のまま積み上がる（`git count-objects -v` の
+  `size-garbage` で確認。2026-11-01、週次 `/self-improve` セッションで27GB・30本まで蓄積しリポジトリが
+  全体で30GB超に膨張していた）。`rm -f .git/objects/pack/tmp_pack_*` は未参照の一時ファイルなので安全に
+  削除できる（削除後は `git fsck --connectivity-only` で実害が無いことを確認）。
+  `verify-routine-delivery.mjs` のブランチ自動発見機能（`discoverBranches()`）は候補ブランチごとに
+  `git fetch` するため、他の検査より発生源になりやすい
 - `.edge-test-profile/` はMicrosoft Edgeのブラウザデータ。gitignoreすること
 - `shogi_rpg_enhanced.jsx` はJSX形式だがビルド環境なし。取り扱い注意
 

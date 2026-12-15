@@ -442,7 +442,7 @@ document.addEventListener('click', event => {
       }
 
       async function initVisitCard() {
-        const isEnVisit = document.documentElement.lang === 'en';
+        const isEnVisit = document.documentElement.lang !== 'ja';
         let total, todayCount, yesterday, history;
         try {
           const site = await fetchSiteVisits();
@@ -515,7 +515,7 @@ document.addEventListener('click', event => {
         function renderGameHistory() {
           const el = document.getElementById('home-game-history-list');
           if (!el) return;
-          const lang = localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+          const lang = (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
           let history = [];
           try { history = JSON.parse(localStorage.getItem(GAME_HISTORY_KEY) || '[]'); } catch {}
           if (!history.length) {
@@ -3775,7 +3775,7 @@ document.addEventListener('click', event => {
       };
 
       function dashLang() {
-        return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+        return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
       }
 
       function dc(key, ...args) {
@@ -5503,7 +5503,7 @@ document.addEventListener('click', event => {
         }
 
         function lang() {
-          return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja';
+          return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja';
         }
 
         function labelFor(id) {
@@ -5716,7 +5716,7 @@ document.addEventListener('click', event => {
         };
         const ALL_IDS = Object.keys(CARD_LABELS);
 
-        function getLang() { return localStorage.getItem('site-lang') === 'en' ? 'en' : 'ja'; }
+        function getLang() { return (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja'; }
 
         function getCity() {
           try {
@@ -5784,7 +5784,7 @@ document.addEventListener('click', event => {
         } finally {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = localStorage.getItem('site-lang') === 'en' ? '📍 Locate' : '📍 現在地';
+            btn.textContent = (localStorage.getItem('site-lang') || 'ja') !== 'ja' ? '📍 Locate' : '📍 現在地';
           }
         }
       }
@@ -6218,9 +6218,9 @@ document.addEventListener('click', event => {
         }).join('');
       }
 
-      renderMisatoEvents(localStorage.getItem('site-lang') || 'ja');
+      renderMisatoEvents((localStorage.getItem('site-lang') || 'ja') !== 'ja' ? 'en' : 'ja');
       window.addEventListener('site-lang-change', function(e) {
-        renderMisatoEvents(e.detail.lang);
+        renderMisatoEvents(e.detail.lang === 'ja' ? 'ja' : 'en');
       });
     })();
 
@@ -6748,7 +6748,7 @@ document.addEventListener('click', event => {
           'sec-desc-blog': '日々の気づき・開発メモ・失敗談などを書いています。',
           'sec-label-tools': 'Claude Tools',
           'sec-title-tools': '🤖 Claude で作った便利ツール・AIエージェント',
-          'sec-desc-tools': 'Claude Code を使って作った便利ツール・AIエージェントの一覧です（ゲームは上の「ブラウザで遊べるゲーム」へ）。現在<span id="tools-count">26</span>個を公開中。',
+          'sec-desc-tools': 'Claude Code を使って作った便利ツール・AIエージェントの一覧です（ゲームは上の「ブラウザで遊べるゲーム」へ）。現在<span id="tools-count">20</span>個を公開中。',
           'new-badge': '🆕 NEW',
           'tfilter-all': 'すべて',
           'tfilter-game': 'ゲーム',
@@ -6765,7 +6765,7 @@ document.addEventListener('click', event => {
           'sec-desc-dashboard': 'アクセス数・更新履歴・TODO/メモ・予定カレンダー・天気・円相場・株価・三郷市ガソリン相場・周辺交通情報をまとめて確認できます。',
           'sec-label-works': 'Works',
           'sec-title-works': '🕹️ ブラウザで遊べるゲーム',
-          'sec-desc-works': 'インストール不要、ブラウザですぐ遊べます。現在<span id="games-count">47</span>作品を公開中。',
+          'sec-desc-works': 'インストール不要、ブラウザですぐ遊べます。現在<span id="games-count">57</span>作品を公開中。',
           'sec-label-slides': 'AI Slides',
           'sec-title-slides': '📑 AIと僕の仕事場',
           'sec-desc-slides': 'Claude Code / CLAUDE.md / Skills / エージェントハーネスをわかりやすく解説したスライドです。',
@@ -6877,8 +6877,8 @@ document.addEventListener('click', event => {
           'ttag-photobooth': '画像編集',
           'tool-colorscanner-desc': 'カメラで映したものの色をその場で採取し、HEX/RGB/HSLで表示。静止してタップ採色、パレット保存、CSS変数・JSON書き出しに対応。完全ブラウザ内処理・映像は外部送信なし。',
           'ttag-colorscanner': 'カラー抽出',
-          'tool-qrscanner-desc': 'カメラでQRコードをその場でデコードし、URLやテキストからQRコードも作れる（PNG/SVG保存・作ったコードは自動で読み直して確認）。ライブラリはローカル同梱（CDN不使用）・完全ブラウザ内処理・外部送信なし。',
-          'ttag-qrscanner': 'QR読み取り・作成',
+          'tool-qrscanner-desc': 'カメラでQRコードやバーコード（JAN・CODE128など）をその場でデコードし、QRコードやバーコードも作れる（PNG/SVG保存・作ったコードは自動で読み直して確認）。ライブラリはローカル同梱（CDN不使用）・完全ブラウザ内処理・外部送信なし。',
+          'ttag-qrscanner': 'QR・バーコード読み取り・作成',
           'tool-heartrate-desc': 'スマホのカメラとライトに指先をあてて心拍数を推定（rPPG）。脈波グラフをリアルタイム表示し、15秒でBPMを計測。完全ブラウザ内処理・映像は外部送信なし。※医療機器ではありません。',
           'ttag-heartrate': '脈拍推定 rPPG',
           'tool-thermo-desc': '実物の赤外線センサーは使わず、カメラ映像の明るさをヒートマップ色（Iron/Rainbow/White-Hot）に変換して疑似的な熱源探知を演出。最も明るい場所を熱源マーカーで自動表示、感度調整、PNG保存に対応。完全ブラウザ内処理・映像は外部送信なし。実際の温度は計測しません。',
@@ -7093,7 +7093,7 @@ document.addEventListener('click', event => {
           'sec-desc-blog': 'Daily thoughts, dev notes, and the occasional failure story.',
           'sec-label-tools': 'Claude Tools',
           'sec-title-tools': '🤖 Tools & AI Agents Built with Claude',
-          'sec-desc-tools': 'Handy tools and AI agents created using Claude Code (games are in the section above). <span id="tools-count">26</span> tools published so far.',
+          'sec-desc-tools': 'Handy tools and AI agents created using Claude Code (games are in the section above). <span id="tools-count">20</span> tools published so far.',
           'new-badge': '🆕 NEW',
           'tfilter-all': 'All',
           'tfilter-game': 'Games',
@@ -7110,7 +7110,7 @@ document.addEventListener('click', event => {
           'sec-desc-dashboard': 'All in one: visits, updates, todos, calendar, weather, forex, stocks, gas prices, and local traffic.',
           'sec-label-works': 'Works',
           'sec-title-works': '🕹️ Browser Games',
-          'sec-desc-works': 'No install needed — play right in your browser. <span id="games-count">47</span> titles published so far.',
+          'sec-desc-works': 'No install needed — play right in your browser. <span id="games-count">57</span> titles published so far.',
           'sec-label-slides': 'AI Slides',
           'sec-title-slides': '📑 AI & My Workflow',
           'sec-desc-slides': 'Slides explaining Claude Code, CLAUDE.md, Skills, and agent harness design.',
@@ -7222,8 +7222,8 @@ document.addEventListener('click', event => {
           'ttag-photobooth': 'Photo Editor',
           'tool-colorscanner-desc': 'Point your camera at anything and grab its color as HEX/RGB/HSL. Freeze then tap to sample, save a palette, export CSS variables or JSON. 100% client-side — no video ever leaves your device.',
           'ttag-colorscanner': 'Color Picker',
-          'tool-qrscanner-desc': 'Decode QR codes live with your camera, or create one from any URL or text (PNG/SVG export, self-verified by decoding). Libraries are bundled locally (no CDN), 100% client-side — nothing leaves your device.',
-          'ttag-qrscanner': 'QR Read & Create',
+          'tool-qrscanner-desc': 'Decode QR codes and barcodes (JAN/EAN, CODE128…) live with your camera, and create both too (PNG/SVG export, self-verified by decoding). Libraries are bundled locally (no CDN), 100% client-side — nothing leaves your device.',
+          'ttag-qrscanner': 'QR & Barcode Read/Create',
           'tool-heartrate-desc': 'Estimate your pulse by covering the rear camera & flashlight with a fingertip (rPPG). Live waveform plus a 15-second BPM measurement. 100% client-side. Not a medical device.',
           'ttag-heartrate': 'Pulse / rPPG',
           'tool-thermo-desc': 'No real infrared sensor — colorizes camera brightness into a heatmap (Iron / Rainbow / White-Hot) for a playful "heat source" effect. Auto-marks the brightest spot, adjustable sensitivity, PNG export. 100% client-side — no video ever leaves your device. Does not measure real temperature.',
@@ -7405,10 +7405,18 @@ document.addEventListener('click', event => {
       };
 
       const LANG_KEY = 'site-lang';
-      let currentLang = localStorage.getItem(LANG_KEY) || 'ja';
+      // 言語は ja / en / zh / ko。zh・ko の辞書は assets/js/i18n-zhko.js（無いキーは英語へ落とす）
+      const EXTRA = window.SITE_I18N_EXTRA || {};
+      const LANG_ORDER = ['ja', 'en', 'zh', 'ko'];
+      const LANG_LABEL = { ja: 'JP', en: 'EN', zh: '中文', ko: '한국어' };
+      const LANG_HTML = { ja: 'ja', en: 'en', zh: 'zh-CN', ko: 'ko' };
+      const LANG_NAME = { ja: '日本語', en: 'English', zh: '中文', ko: '한국어' };
+      function normLang(v) { return LANG_ORDER.indexOf(v) >= 0 ? v : 'ja'; }
+      let currentLang = normLang(localStorage.getItem(LANG_KEY));
 
       function applyLang(lang) {
-        const dict = TRANS[lang];
+        lang = normLang(lang);
+        const dict = (lang === 'zh' || lang === 'ko') ? Object.assign({}, TRANS.en, EXTRA[lang] || {}) : TRANS[lang];
         document.querySelectorAll('[data-i18n]').forEach(el => {
           const key = el.dataset.i18n;
           if (dict[key] !== undefined) el.innerHTML = dict[key];
@@ -7419,17 +7427,21 @@ document.addEventListener('click', event => {
         });
         const btn = document.getElementById('lang-toggle-btn');
         if (btn) {
-          btn.textContent = lang === 'ja' ? 'EN' : 'JP';
+          // ボタンには「次に切り替わる言語」を出す（ja → EN → 中文 → 한국어 → JP）
+          const next = LANG_ORDER[(LANG_ORDER.indexOf(lang) + 1) % LANG_ORDER.length];
+          btn.textContent = LANG_LABEL[next];
           btn.dataset.active = lang;
+          btn.setAttribute('aria-label', '言語切替 / Switch language: ' + LANG_NAME[lang] + ' → ' + LANG_NAME[next]);
+          btn.title = LANG_NAME[lang] + ' → ' + LANG_NAME[next];
         }
-        document.documentElement.lang = lang === 'ja' ? 'ja' : 'en';
+        document.documentElement.lang = LANG_HTML[lang];
         currentLang = lang;
         localStorage.setItem(LANG_KEY, lang);
         window.dispatchEvent(new CustomEvent('site-lang-change', { detail: { lang } }));
       }
 
       const btn = document.getElementById('lang-toggle-btn');
-      if (btn) btn.addEventListener('click', () => applyLang(currentLang === 'ja' ? 'en' : 'ja'));
+      if (btn) btn.addEventListener('click', () => applyLang(LANG_ORDER[(LANG_ORDER.indexOf(currentLang) + 1) % LANG_ORDER.length]));
 
       if (currentLang !== 'ja') applyLang(currentLang);
     })();
@@ -7437,7 +7449,7 @@ document.addEventListener('click', event => {
     // ── ゲームシェアボタン（動的生成） ──
     (function() {
       const BASE = 'https://hifukasawa77-lgtm.github.io/main/';
-      const isEn = () => document.documentElement.lang === 'en';
+      const isEn = () => document.documentElement.lang !== 'ja';
       // 見出し（h3）は言語切替で書き換わるので、生成時に控えず、使う時点で読む
       const titleOf = card => card.querySelector('h3')?.textContent?.trim() || (isEn() ? 'Game' : 'ゲーム');
       const threadsLabel = card => isEn()
@@ -7549,7 +7561,7 @@ document.addEventListener('click', event => {
     // ── Claudeツールの説明文を折りたたみ、カード高さのばらつきを抑える ──
     (function() {
       function labels() {
-        const isJa = (localStorage.getItem('site-lang') || 'ja') !== 'en';
+        const isJa = (localStorage.getItem('site-lang') || 'ja') === 'ja';
         return isJa ? { more: '続きを読む ▾', less: '閉じる ▴' } : { more: 'Read more ▾', less: 'Show less ▴' };
       }
       function refresh() {

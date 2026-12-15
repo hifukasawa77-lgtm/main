@@ -118,7 +118,12 @@
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* シークレットタブ等では保存しない */ } },
   };
-  let lang = (store.get('site-lang') === 'en') ? 'en' : 'ja';
+  // 言語は ja / en / zh / ko。zh・ko の辞書は assets/js/i18n-zhko.js（無いキーは英語へ落とす）
+  const EXTRA = window.SITE_I18N_EXTRA || {};
+  DICT.zh = Object.assign({}, DICT.en, EXTRA.pzh || {});
+  DICT.ko = Object.assign({}, DICT.en, EXTRA.pko || {});
+  const normLang = v => (v === 'en' || v === 'zh' || v === 'ko') ? v : 'ja';
+  let lang = normLang(store.get('site-lang'));
   const t = (k, ...a) => {
     const v = (DICT[lang] && DICT[lang][k] !== undefined) ? DICT[lang][k] : DICT.ja[k];
     return typeof v === 'function' ? v(...a) : v;
@@ -141,7 +146,7 @@
     });
     $$('[data-pi18n-html]').forEach(el => {
       if (!ORIGINAL.has(el)) ORIGINAL.set(el, el.innerHTML);
-      el.innerHTML = lang === 'ja' ? ORIGINAL.get(el) : DICT.en[el.dataset.pi18nHtml];
+      el.innerHTML = lang === 'ja' ? ORIGINAL.get(el) : (DICT[lang][el.dataset.pi18nHtml] !== undefined ? DICT[lang][el.dataset.pi18nHtml] : DICT.en[el.dataset.pi18nHtml]);
     });
     $$('[data-pi18n-ph]').forEach(el => { el.placeholder = t(el.dataset.pi18nPh); });
     $$('[data-pi18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.pi18nAria)); });
@@ -336,7 +341,7 @@
     });
     const order = cat.cards.slice();
     if (cat.sort === 'new') order.sort((a, b) => (b.added || '').localeCompare(a.added || '') || a.i - b.i);
-    else if (cat.sort === 'name') order.sort((a, b) => a.title.localeCompare(b.title, lang === 'en' ? 'en' : 'ja') || a.i - b.i);
+    else if (cat.sort === 'name') order.sort((a, b) => a.title.localeCompare(b.title, lang === 'ja' ? 'ja' : lang === 'zh' ? 'zh' : lang === 'ko' ? 'ko' : 'en') || a.i - b.i);
     else order.sort((a, b) => a.i - b.i);
     const frag = document.createDocumentFragment();
     order.forEach(c => frag.appendChild(c.el));
@@ -372,7 +377,7 @@
     body.className = 'portal-mini-body';
     const k = document.createElement('span');
     k.className = 'portal-mini-kicker';
-    k.textContent = (c.el.querySelector('.work-kicker')?.textContent || '').split('/')[lang === 'en' ? 1 : 0]?.trim() || '';
+    k.textContent = (c.el.querySelector('.work-kicker')?.textContent || '').split('/')[lang !== 'ja' ? 1 : 0]?.trim() || '';
     const h = document.createElement('strong');
     h.textContent = c.title;
     body.append(k, h);
@@ -418,7 +423,7 @@
       thumbBox.appendChild(clone);
     }
     const kicker = (c.el.querySelector('.work-kicker')?.textContent || '').split('/');
-    card.querySelector('.portal-pick-genre').textContent = (kicker[lang === 'en' ? 1 : 0] || kicker[0] || '').trim();
+    card.querySelector('.portal-pick-genre').textContent = (kicker[lang !== 'ja' ? 1 : 0] || kicker[0] || '').trim();
     const title = card.querySelector('.portal-pick-title');
     title.removeAttribute('data-pi18n');
     title.textContent = c.title;
@@ -589,7 +594,7 @@
   }
 
   function onLang(next) {
-    lang = next === 'en' ? 'en' : 'ja';
+    lang = normLang(next);
     applyDict();
     renderCardMeta();
     renderShelves();
