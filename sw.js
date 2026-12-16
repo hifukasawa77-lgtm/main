@@ -3,7 +3,7 @@
 // 静的アセットは cache-first（速度維持）。バージョン更新で旧キャッシュを破棄する。
 //
 // ★このSWが見るのは**同じオリジンの通信だけ**。別オリジンへは一切触らない（下の理由を参照）。
-const CACHE_NAME = 'hide-portfolio-v12';
+const CACHE_NAME = 'hide-portfolio-v13';
 const SITE_SCOPE = new URL('./', self.location.href);
 
 // ★パスは必ず相対で書く。このサイトは https://…github.io/main/ 配下にあり、
@@ -17,6 +17,7 @@ const PRECACHE_URLS = [
   './app.js',
   './assets/js/app.js',
   './assets/js/agent.js',
+  './assets/js/i18n-zhko.js',
   './manifest.json',
   // ★ZERO-1 Mobile はモデルを端末に持つのに、ページ本体が取れないと起動できない。
   //   「圏外でも使えます」と謳っている以上、ページと worker は先に確保しておく
