@@ -72,6 +72,7 @@ hide_0001 Portfolio プロジェクトの記憶ハブ。Claude Codeはセッシ�
 - [[0044-self-improve-2026-11-22-promotions]] — /self-improve 9回目。git一時パックファイル肥大化の2回目再発（27GB→15.5GB）を検知し、harness-lint検査#16として機械検査化（文書化だけでは再発を防げなかったため）＋CLAUDE.mdの事実ドリフト2件修正（agent-evolve PR番号・訪問数カードの集計範囲）＋長期滞留PR 6本のマージを確認
 - [[0045-self-improve-2026-11-29-promotions]] — /self-improve 10回目。second-brainの既存ルール（個人の機微情報は書かない）が機械検査なしで実際に違反され公開リポジトリに残っていた事例（fukazawa-profile.md等・PR #442）を発見し、release-check.sh検査#5をメールアドレス検知へ拡張＋自己マッチの不具合も修正。PR #442の早期マージを深澤へ推奨
 - [[0046-self-improve-2026-12-06-promotions]] — /self-improve 11回目。前回推奨したPR #442が2日後にマージされたことを確認（loop closure）＋CLAUDE.mdのagent-evolve PR番号ドリフトを修正。新規昇格なし（marketer-evolveのSecrets未登録10週連続・エージェント数ドリフトは再発なしのため見送り）
+- [[0047-self-improve-2026-12-13-promotions]] — /self-improve 12回目。自己改善ローリングPR #369がついにマージされた（loop closure）＋長期滞留PR 2本（#271・#345）が深澤判断でクローズされ解消。新規昇格なし
 
 ## 🧩 知見
 - [[claude-md-project-rules]] — `CLAUDE.md` プロジェクトルールの要約
