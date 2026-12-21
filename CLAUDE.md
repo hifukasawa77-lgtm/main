@@ -593,6 +593,21 @@ node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が
 - **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
 - カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
 
+## AI Notebook（notebook.html）の必須チェック（notebook.html を触ったら必ず実行）
+
+```bash
+node scripts/verify-notebook.mjs           # 起動（送らない）→送信の中身と上限→保存と復元→出力の安全性→エラー表示→Worker URL→外部通信・画面幅（43項目・偽のWorkerで速い）
+node scripts/verify-notebook.mjs --inject  # 故障を8種仕込んで ❌ が出ることを確認（偽の緑の防止）
+```
+
+- **`privacy.html` §3-2 の約束を機械で守る**: 「生成ボタンを押したときだけ送る」「最大5件・1件8,000字」「資料と結果は localStorage にだけ残る」。
+  起動直後・資料を追加しただけ・再読み込みのどれでも Worker 宛ての通信が0件であることを見る。**送信先や送る中身を変えたら `privacy.html` を同時に直す**（ズレは「虚偽の表示」になる）
+- **Worker 宛ての POST は偽の応答に差し替えて記録する**（本物のAIは呼ばない・課金なし）。CDN の `marked`・`dompurify` は外部を塞ぐので読ませない＝**整形（`DOMPurify.sanitize`）の経路は検査していない**。検査するのは「CDN が読めないとき `textContent` で出す」安全な退避だけ（フォールバックに `innerHTML` を使うと XSS の経路になる）
+- **合計20,000字の上限はページ側では止めていない**（1件8,000字×最大5件＝40,000字まで送れる）。超過は Worker が 400 で断り、画面にエラーが出る。検査はこの現仕様を見ている（ページ側で止めるようにしたら、検査の期待も同時に直す）
+- **Worker URL は利用者が任意の https URL に変えられる**（`https://` 以外は拒否）。意図した仕様かは未決（`privacy.html` は運営者の Worker 前提）。直すときは検査項目6も合わせる
+- `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
+- ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
+
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
 ```bash
