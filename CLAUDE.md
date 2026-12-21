@@ -10,6 +10,8 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
+- `notebook.html` — AI Notebook（貼り付けたテキストをAIが要約・アウトライン化。**生成ボタンを押したときだけ**本文を外部へ送る＝最大5件・合計20,000文字を `cloudflare-worker/notebook-worker.js`（別Worker `notebook-proxy`、`wrangler-notebook.toml`）経由で Workers AI へ。資料と結果は localStorage に残る。送信の説明は `privacy.html` §3-2。CDN の `marked`・`dompurify` には sha384 の `integrity` が付く。**`ai-proxy` 用のデプロイには含まれず、別にデプロイが要る**）
+- `kotonoha.html` / `kotonoha-lang.js` — ことのは / Kotonoha-Lang（日本語で書く自作プログラミング言語の学習環境）。言語の中身（レキサ・パーサ・インタプリタ）は DOM 非依存の `kotonoha-lang.js`、画面（エディタ・ステップ実行・変数ウォッチ・7課のレッスン）は `kotonoha.html`。外部通信なし。仕様は `specs/kotonoha_spec.md`
 - `zero-1-mobile.html` — ZERO-1 Mobile（WebGPUで端末内実行するローカルLLM）＋エアタッチ
 - `assets/js/gesture-pointer.js` — エアタッチ（カメラに指をかざして画面を操作する）。他ページからも使える独立モジュール
 - `assets/js/zero1-worker.js` — ZERO-1 Mobile のモデルを画面とは別の糸で動かす worker（同じ糸でやると読み込み中に画面が固まる）
