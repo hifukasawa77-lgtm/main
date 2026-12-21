@@ -811,6 +811,30 @@ node scripts/note-export.mjs            # note貼り付け用テキストを not
 - **公開したら3箇所を同時に更新する**: 記事mdのfrontmatter（`status`/`published_at`/`note_url`）、
   `note/publish-log.json`、`note/topics.json`。検査#10が3箇所のずれを検出する
 
+## 広告掲載（Google AdSense）— 準備中・未配信
+
+noteに続くもう一つの収益化手段として、Google AdSenseによる広告掲載を検討している（2026-12-10 深澤決定）。
+**現時点では広告は配信していない**。`index.html`にあるのは**所有権確認用のメタタグのみ**:
+
+```html
+<!-- AdSense site ownership verification (no advertising script) -->
+<meta name="google-adsense-account" content="ca-pub-1586379605168659">
+```
+
+- **このメタタグは広告を配信しない**。審査用にサイト所有者であることをGoogleへ示すだけで、
+  `adsbygoogle.js`等の配信スクリプトは一切読み込んでいない（`grep -n "adsbygoogle\|googlesyndication" index.html`が0件であることを確認済み）
+- **`privacy.html`の5章（アクセス解析・広告）に既に準備中である旨を明記済み**（日英併記）。「将来検討している」
+  「メタタグ自体は配信・追跡を開始しない」「配信開始時はCookie・ウェブビーコン・IPアドレス等が使われ得る」
+  「パーソナライズ広告の管理先（Google マイ アド センター）」を記載。**実装と公開文面の整合は法務上の要点**
+  （上の「リーガルチェッカー」節参照）なので、広告を実際に配信する前に、このポリシー文言を実装に合わせて更新すること
+- **配信を開始する際に必要な対応**（まだ未実施）:
+  - `index.html`等へ実際の配信スクリプト（`adsbygoogle.js`、CDN: `pagead2.googlesyndication.com`）を追加
+  - `security-baseline.mjs`のCSP基礎線（`script-src`/`connect-src`等）へ広告配信元ドメインを追加
+  - Cookie同意管理（CMP）の要否を確認（EEA/UK等の訪問者向け。AdSenseの利用規約・各法域の規制に従う）
+  - `privacy.html`の文言を「検討中」から実際の配信内容に合わせて更新（上記の整合ルール）
+  - これらは広告掲載が法務の範囲（個人情報・外部送信・景表法等）に関わるため、実施前に`legal-checker`の確認を推奨
+- **課金は発生しない**（広告は収益を得る側であり、CLAUDE.mdの「有料APIキー禁止」「追加課金ゼロ」とは別の話）
+
 ## 定期実行（Routine）一覧 ※スケジュールの正はここ
 Claude Code Remote の Routine で自動起動されるスキル。**Routineを新設・変更・停止したら、この表と該当スキルの記載を必ず同時に更新する**（実態だけ変えて文書が残ると、次のセッションが誤った前提で動く。harness-lint 検査#11 が表とスキル記載の一致を機械検査する）。
 
