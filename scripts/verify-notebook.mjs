@@ -31,7 +31,7 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INJECT = process.argv.includes('--inject');
 const PAGE = 'notebook.html';
-const DEFAULT_WORKER = 'https://notebook-proxy.hifukasawa77.workers.dev';
+const DEFAULT_WORKER = 'https://notebook-proxy.hi-fukasawa77.workers.dev';
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json' };
 
