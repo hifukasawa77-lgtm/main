@@ -1,0 +1,83 @@
+name: Page checks (notebook / kotonoha)
+# AI Notebook（notebook.html）とことのは（kotonoha.html / kotonoha-lang.js）の専用検査を、
+# 関係するファイルに触ったときだけ動かす。
+#   notebook:  privacy.html §3-2 の約束（生成ボタンを押したときだけ送る・上限・保存先）を守る
+#   kotonoha:  仕様 specs/kotonoha_spec.md §6 の受け入れ基準（暴走の防止・エラー書式・XSS など）を守る
+# 故障注入（--inject）は数分かかるので、手動実行（workflow_dispatch）のときだけ回す。
+# 注: GitHub Actions は YAML アンカー（&/*）を解釈しないため、paths は push/pull_request
+# それぞれに明示的に書く（片方だけ増やすと監視漏れになるので必ず両方を同時に更新する）。
+on:
+  push:
+    paths:
+      - 'kotonoha.html'
+      - 'kotonoha-lang.js'
+      - 'specs/kotonoha_spec.md'
+      - 'notebook.html'
+      - 'scripts/verify-kotonoha.mjs'
+      - 'scripts/verify-notebook.mjs'
+      - 'assets/js/frame-guard.js'
+      - '.github/workflows/verify-pages.yml'
+  pull_request:
+    paths:
+      - 'kotonoha.html'
+      - 'kotonoha-lang.js'
+      - 'specs/kotonoha_spec.md'
+      - 'notebook.html'
+      - 'scripts/verify-kotonoha.mjs'
+      - 'scripts/verify-notebook.mjs'
+      - 'assets/js/frame-guard.js'
+      - '.github/workflows/verify-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kotonoha-core:
+    # ブラウザ不要。言語コアだけを数秒で見る
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /kotonoha.html
+            /kotonoha-lang.js
+            /scripts/verify-kotonoha.mjs
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+      - run: node scripts/verify-kotonoha.mjs --core-only
+  pages-ui:
+    # 実ブラウザで画面を見る（外部通信は検査側で全て塞ぐ）
+    # Playwright 1.60.0 supports Ubuntu 24.04; ubuntu-latest may move ahead.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /notebook.html
+            /kotonoha.html
+            /kotonoha-lang.js
+            /index.html
+            /package*.json
+            /assets/js/frame-guard.js
+            /assets/logo/favicon.svg
+            /specs/kotonoha_spec.md
+            /scripts/verify-notebook.mjs
+            /scripts/verify-kotonoha.mjs
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node scripts/verify-notebook.mjs
+      - run: node scripts/verify-kotonoha.mjs
+      - name: Fault injection (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          node scripts/verify-notebook.mjs --inject
+          node scripts/verify-kotonoha.mjs --inject

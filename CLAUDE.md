@@ -10,6 +10,8 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
+- `notebook.html` — AI Notebook（貼り付けたテキストをAIが要約・アウトライン化。**生成ボタンを押したときだけ**本文を外部へ送る＝最大5件・合計20,000文字を `cloudflare-worker/notebook-worker.js`（別Worker `notebook-proxy`、`wrangler-notebook.toml`）経由で Workers AI へ。資料と結果は localStorage に残る。送信の説明は `privacy.html` §3-2。CDN の `marked`・`dompurify` には sha384 の `integrity` が付く。**`ai-proxy` 用のデプロイには含まれず、別にデプロイが要る**）
+- `kotonoha.html` / `kotonoha-lang.js` — ことのは / Kotonoha-Lang（日本語で書く自作プログラミング言語の学習環境）。言語の中身（レキサ・パーサ・インタプリタ）は DOM 非依存の `kotonoha-lang.js`、画面（エディタ・ステップ実行・変数ウォッチ・7課のレッスン）は `kotonoha.html`。外部通信なし。仕様は `specs/kotonoha_spec.md`
 - `zero-1-mobile.html` — ZERO-1 Mobile（WebGPUで端末内実行するローカルLLM）＋エアタッチ
 - `assets/js/gesture-pointer.js` — エアタッチ（カメラに指をかざして画面を操作する）。他ページからも使える独立モジュール
 - `assets/js/zero1-worker.js` — ZERO-1 Mobile のモデルを画面とは別の糸で動かす worker（同じ糸でやると読み込み中に画面が固まる）
@@ -591,6 +593,37 @@ node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が
 - **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
 - カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
 
+## AI Notebook（notebook.html）の必須チェック（notebook.html を触ったら必ず実行）
+
+```bash
+node scripts/verify-notebook.mjs           # 起動（送らない）→送信の中身と上限→保存と復元→出力の安全性→エラー表示→Worker URL→外部通信・画面幅（49項目・偽のWorkerで速い）
+node scripts/verify-notebook.mjs --inject  # 故障を10種仕込んで ❌ が出ることを確認（偽の緑の防止）
+```
+
+- **`privacy.html` §3-2 の約束を機械で守る**: 「生成ボタンを押したときだけ送る」「最大5件・1件8,000字」「資料と結果は localStorage にだけ残る」。
+  起動直後・資料を追加しただけ・再読み込みのどれでも Worker 宛ての通信が0件であることを見る。**送信先や送る中身を変えたら `privacy.html` を同時に直す**（ズレは「虚偽の表示」になる）
+- **Worker 宛ての POST は偽の応答に差し替えて記録する**（本物のAIは呼ばない・課金なし）。CDN の `marked`・`dompurify` は外部を塞ぐので読ませない＝**整形（`DOMPurify.sanitize`）の経路は検査していない**。検査するのは「CDN が読めないとき `textContent` で出す」安全な退避だけ（フォールバックに `innerHTML` を使うと XSS の経路になる）
+- **合計20,000字の上限はページ側でも止める**（`MAX_TOTAL_CHARS`。追加時に残り枠へ切り詰め、残りが0なら「追加」を無効化、生成の直前にも合計を確認する）。ページ側の値は Worker（`cloudflare-worker/notebook-worker.js`）の `MAX_TOTAL_CHARS` と**同じ値**に保つ（ずれると片方だけ緩くなり、超えた本文が一度は外へ出る）。保存済みの資料が上限超過のときは送信せずに止める。Worker の 400 の表示も別に検査している
+- **Worker URL は利用者が任意の https URL に変えられる**（`https://` 以外は拒否）。意図した仕様かは未決（`privacy.html` は運営者の Worker 前提）。直すときは検査項目6も合わせる
+- `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
+- ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
+- CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す
+
+## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）
+
+```bash
+node scripts/verify-kotonoha.mjs              # 言語コア（API・機能・全角半角・暴走・エラー書式・ステップ実行・サンプル6本・レッスン7課）→画面（起動・実行・ステップ・レッスン・保存・XSS・画面幅）（117項目）
+node scripts/verify-kotonoha.mjs --inject     # 故障を10種仕込んで ❌ が出ることを確認（偽の緑の防止）
+node scripts/verify-kotonoha.mjs --core-only  # 言語コアだけ（ブラウザ不要・数秒）
+```
+
+- **仕様 `specs/kotonoha_spec.md` §6 の受け入れ基準を機械で守る**。言語コアは `kotonoha-lang.js` を Node で読み込んで見る（DOM 非依存・`eval`/`new Function` 不使用・外部通信の経路なし）。画面は外部を全部塞いだブラウザで動かす
+- **暴走の防止が最重要**: `真 の間繰り返す` や無限再帰が、例外ではなく日本語エラー（`step-limit`）で止まり、タブが固まらないこと。ステップ上限の判定を緩めると検査が落ちる
+- **XSS は出力・変数ウォッチ・コールスタック・保存名・エラー表示のすべてで確かめる**（仕様 §4.8 は違反が即不合格）。保存名の入力は `maxlength=40` なので、検査の攻撃文字列は40字以内にする（長いと切れて「安全に見える」偽の緑になる。故障注入で実際にすり抜けた）
+- **レッスンは「解答例で合格・雛形のままでは不合格」を両方見る**。`LESSONS`／`SAMPLES` は HTML 内の定数を取り出して使うので、課題を変えたら検査内の `SOLUTIONS`（解答例）も直す
+- 上書き確認の `confirm()` は検査側で承諾する（編集中のコードがあると読込・サンプル選択で出る）。XSS の発火は `alert` ではなく専用の窓口（`__xssFired`）だけで数える
+- CI は `.github/workflows/verify-pages.yml`（notebook / kotonoha の関係ファイルに触れたときだけ動く。言語コア＋画面。`--inject` は手動実行のときだけ）。ブラウザは `CHROMIUM_PATH`、無ければ同梱 Chromium → システムの Chrome。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を `--import` で解決させる
+
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
 ```bash
@@ -810,6 +843,30 @@ node scripts/note-export.mjs            # note貼り付け用テキストを not
   誤検知が出る検査は必ず無視されるようになるため、厳格は明示した箇所だけに掛ける）
 - **公開したら3箇所を同時に更新する**: 記事mdのfrontmatter（`status`/`published_at`/`note_url`）、
   `note/publish-log.json`、`note/topics.json`。検査#10が3箇所のずれを検出する
+
+## 広告掲載（Google AdSense）— 準備中・未配信
+
+noteに続くもう一つの収益化手段として、Google AdSenseによる広告掲載を検討している（2026-12-10 深澤決定）。
+**現時点では広告は配信していない**。`index.html`にあるのは**所有権確認用のメタタグのみ**:
+
+```html
+<!-- AdSense site ownership verification (no advertising script) -->
+<meta name="google-adsense-account" content="ca-pub-1586379605168659">
+```
+
+- **このメタタグは広告を配信しない**。審査用にサイト所有者であることをGoogleへ示すだけで、
+  `adsbygoogle.js`等の配信スクリプトは一切読み込んでいない（`grep -n "adsbygoogle\|googlesyndication" index.html`が0件であることを確認済み）
+- **`privacy.html`の5章（アクセス解析・広告）に既に準備中である旨を明記済み**（日英併記）。「将来検討している」
+  「メタタグ自体は配信・追跡を開始しない」「配信開始時はCookie・ウェブビーコン・IPアドレス等が使われ得る」
+  「パーソナライズ広告の管理先（Google マイ アド センター）」を記載。**実装と公開文面の整合は法務上の要点**
+  （上の「リーガルチェッカー」節参照）なので、広告を実際に配信する前に、このポリシー文言を実装に合わせて更新すること
+- **配信を開始する際に必要な対応**（まだ未実施）:
+  - `index.html`等へ実際の配信スクリプト（`adsbygoogle.js`、CDN: `pagead2.googlesyndication.com`）を追加
+  - `security-baseline.mjs`のCSP基礎線（`script-src`/`connect-src`等）へ広告配信元ドメインを追加
+  - Cookie同意管理（CMP）の要否を確認（EEA/UK等の訪問者向け。AdSenseの利用規約・各法域の規制に従う）
+  - `privacy.html`の文言を「検討中」から実際の配信内容に合わせて更新（上記の整合ルール）
+  - これらは広告掲載が法務の範囲（個人情報・外部送信・景表法等）に関わるため、実施前に`legal-checker`の確認を推奨
+- **課金は発生しない**（広告は収益を得る側であり、CLAUDE.mdの「有料APIキー禁止」「追加課金ゼロ」とは別の話）
 
 ## 定期実行（Routine）一覧 ※スケジュールの正はここ
 Claude Code Remote の Routine で自動起動されるスキル。**Routineを新設・変更・停止したら、この表と該当スキルの記載を必ず同時に更新する**（実態だけ変えて文書が残ると、次のセッションが誤った前提で動く。harness-lint 検査#11 が表とスキル記載の一致を機械検査する）。
