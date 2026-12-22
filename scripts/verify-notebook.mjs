@@ -41,10 +41,12 @@ const FAULTS = [
   ['資料を追加しただけで送る', (h) => h.replace("sources.push({ title, text });", "sources.push({ title, text }); fetch(workerUrl, { method: 'POST', body: JSON.stringify({ sources: [text] }) }).catch(() => {});")],
   ['エラーメッセージをエスケープしない', (h) => h.replace("エラー: ${escHtml(err.message)}", "エラー: ${err.message}")],
   ['CDNが無いとき innerHTML で出す', (h) => h.replace("el.textContent = text;                 // 整形なし", "el.innerHTML = text;                 // 整形なし")],
-  ['1件の切り詰めをやめる', (h) => h.replace("const text  = textArea.value.trim().slice(0, MAX_SOURCE_CHARS);", "const text  = textArea.value.trim();")],
+  ['1件の切り詰めをやめる', (h) => h.replace("const text  = textArea.value.trim().slice(0, sourceLimit());", "const text  = textArea.value.trim();")],
   ['結果を保存しない', (h) => h.replace("localStorage.setItem('nb-result', JSON.stringify(resultCache));", "")],
   ['https以外のURLを通す', (h) => h.replace("if (!v.startsWith('https://')) return alert('https:// で始まるURLを入力してください');", "")],
-  ['5件の上限をやめる', (h) => h.replace("document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES;", "").replace("if (sources.length >= MAX_SOURCES) return;", "")],
+  ['合計20,000字の上限をページ側で外す', (h) => h.replace('const sourceLimit = () => Math.max(0, Math.min(MAX_SOURCE_CHARS, MAX_TOTAL_CHARS - totalChars()));', 'const sourceLimit = () => MAX_SOURCE_CHARS;')],
+  ['保存済みが合計超過でも送る', (h) => h.replace('if (totalChars() > MAX_TOTAL_CHARS) {', 'if (false) {')],
+  ['5件の上限をやめる', (h) => h.replace("document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES || sourceLimit() === 0;", "document.getElementById('btn-add-source').disabled = sourceLimit() === 0;").replace("if (sources.length >= MAX_SOURCES || sourceLimit() === 0) return;", "if (sourceLimit() === 0) return;")],
 ];
 
 function makeServer(mutate) {
@@ -148,13 +150,33 @@ async function run(mutate) {
   await addSource(page, 'あ'.repeat(9000), '長い資料');
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('nb-sources') || '[]'));
   check('1件は8,000字までに切り詰めて持つ', stored.length === 1 && stored[0].text.length === 8000, `長さ=${stored[0] && stored[0].text.length}`);
-  // 合計20,000字: 8,000字×3件=24,000字 → Worker は 400。画面にエラーが出て、ボタンが戻る
-  await addSource(page, 'い'.repeat(8000), '長い資料2'); await addSource(page, 'う'.repeat(8000), '長い資料3');
-  reply = { status: 400, body: { error: 'Total text too long' }, raw: null, abort: false };
+  // 合計20,000字: ページ側でも止める（privacy.html §3-2 の約束。超えた本文を一度も外へ出さない）
+  // 8,000字 + 8,000字 + 残り4,000字 まで追加でき、それ以上は追加できない
+  await addSource(page, 'い'.repeat(8000), '長い資料2');
+  check('合計の表示が出る（16,000 / 20,000）', /16,000 \/ 20,000/.test(await page.textContent('#src-total')), await page.textContent('#src-total'));
+  await page.click('#btn-add-source');
+  check('残り枠が1件の上限より小さいとき、追加画面の上限表示が残りに合う', /\/ 4,000/.test(await page.textContent('#char-count')), await page.textContent('#char-count'));
+  await page.fill('#nb-source-title', '長い資料3'); await page.fill('#nb-source-text', 'う'.repeat(8000)); await page.click('#modal-confirm');
+  const stored3 = await page.evaluate(() => JSON.parse(localStorage.getItem('nb-sources') || '[]'));
+  const total3 = stored3.reduce((n, x) => n + x.text.length, 0);
+  check('合計は20,000字を超えて持たない（3件目は残り4,000字に切り詰め）', stored3.length === 3 && total3 === 20000, `件数=${stored3.length} 合計=${total3}`);
+  check('合計が上限に達すると「追加」ボタンが使えなくなる', await page.isDisabled('#btn-add-source'));
+  reply = { status: 200, body: { summary: '要約', outline: '- 見出し' }, raw: null, abort: false };
   resetPosts(); await page.click('#btn-gen-summary'); await waitIdle();
   const sent = posts[0] ? JSON.parse(posts[0].body) : null;
-  check('合計24,000字でも送信は試みる（合計の上限は Worker 側で判定する現仕様）', !!sent && sent.sources.reduce((s, x) => s + x.length, 0) === 24000, sent && String(sent.sources.reduce((s, x) => s + x.length, 0)));
-  check('合計超過のエラーが画面に出る', /Total text too long/.test(await page.textContent('#result-summary')));
+  check('上限ちょうど（20,000字）は送れる', !!sent && sent.sources.reduce((s, x) => s + x.length, 0) === 20000, sent && String(sent.sources.reduce((s, x) => s + x.length, 0)));
+  // 保存済みの資料が上限を超えているとき（旧版で追加した分）は、送らずに止める
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('nb-sources')); s[0].text = s[0].text + 'え'.repeat(1000); localStorage.setItem('nb-sources', JSON.stringify(s)); });
+  await page.reload(); await page.waitForTimeout(300);
+  page.__dialog = null; resetPosts(); await page.click('#btn-gen-summary'); await page.waitForTimeout(400);
+  check('保存済みの合計が上限超過なら、送信せずに止める（Worker 宛て0件）', posts.length === 0, `回数=${posts.length}`);
+  check('止めた理由を画面に出す（合計超過）', !!page.__dialog && /20,000/.test(page.__dialog), page.__dialog);
+  // Worker 側の 400（想定外の超過）が来たときの表示は別に見る
+  await page.evaluate(() => { localStorage.clear(); }); await page.reload(); await page.waitForTimeout(300);
+  await addSource(page, 'あ'.repeat(100), '短い');
+  reply = { status: 400, body: { error: 'Total text too long' }, raw: null, abort: false };
+  resetPosts(); await page.click('#btn-gen-summary'); await waitIdle();
+  check('Worker の 400 がそのまま画面に出る', /Total text too long/.test(await page.textContent('#result-summary')));
   check('エラー後に生成ボタンが再び押せる', !(await page.isDisabled('#btn-gen-summary')));
 
   // ===== 3. 保存と復元 =====
