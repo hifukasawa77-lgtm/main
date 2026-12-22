@@ -652,29 +652,63 @@
 // ── Worker URL ──────────────────────────────────────────────────────────────
 const WORKER_URL_KEY = 'nb-worker-url';
 const DEFAULT_WORKER = 'https://notebook-proxy.hi-fukasawa77.workers.dev';
-let workerUrl = localStorage.getItem(WORKER_URL_KEY) || DEFAULT_WORKER;
+
+// 送信先として認める URL の形。https の *.workers.dev だけ（ポート・認証情報・クエリ・ハッシュは不可）。
+// 全ページが同じオリジンなので、他ページの XSS が localStorage を書き換えても、
+// 読み込み時にここを通すことで、攻撃者の URL へ本文を送らない（privacy.html §3-2 の約束）
+function parseWorkerUrl(v) {
+  let u;
+  try { u = new URL(String(v).trim()); } catch (e) { return null; }
+  if (u.protocol !== 'https:') return null;
+  if (u.username || u.password || u.port || u.search || u.hash) return null;
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(u.hostname)) return null;
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
+function loadWorkerUrl() {
+  let saved = null;
+  try { saved = localStorage.getItem(WORKER_URL_KEY); } catch (e) { /* 読めなければ既定 */ }
+  if (!saved) return DEFAULT_WORKER;
+  const ok = parseWorkerUrl(saved);
+  if (ok) return ok;
+  try { localStorage.removeItem(WORKER_URL_KEY); } catch (e) { /* 消せなくても既定で動く */ }
+  return DEFAULT_WORKER;
+}
+let workerUrl = loadWorkerUrl();
 
 function updateWorkerStatus() {
   const dot  = document.getElementById('worker-dot');
   const text = document.getElementById('worker-status-text');
   const bar  = document.getElementById('worker-config-bar');
+  const host = new URL(workerUrl).host;
   if (workerUrl === DEFAULT_WORKER) {
     dot.className = 'worker-dot unconfigured';
-    text.textContent = 'Worker URL 未確認';
-    bar.classList.remove('hidden');
-    document.getElementById('worker-url-input').value = workerUrl;
+    text.textContent = `Worker URL 未確認 · 送信先: ${host}`;
   } else {
-    dot.className = 'worker-dot';
-    text.textContent = 'Worker 設定済み';
-    bar.classList.add('hidden');
+    // 運営者の Worker ではない送信先は、常に警告を出す
+    dot.className = 'worker-dot unconfigured';
+    text.textContent = `カスタム送信先（運営者以外の Worker）: ${host}`;
   }
+  // 入力欄は常に出す（既定が違っていた場合の直し先・カスタムから戻す先）
+  bar.classList.remove('hidden');
+  document.getElementById('worker-url-input').value = workerUrl;
 }
 
 document.getElementById('btn-set-url').addEventListener('click', () => {
-  const v = document.getElementById('worker-url-input').value.trim();
-  if (!v.startsWith('https://')) return alert('https:// で始まるURLを入力してください');
+  const raw = document.getElementById('worker-url-input').value.trim();
+  if (!raw) {
+    // 空のまま「設定」＝既定へ戻す
+    try { localStorage.removeItem(WORKER_URL_KEY); } catch (e) { /* 無視 */ }
+    workerUrl = DEFAULT_WORKER;
+    updateWorkerStatus();
+    return;
+  }
+  const v = parseWorkerUrl(raw);
+  if (!v) return alert('https:// で始まる *.workers.dev の URL を入力してください（ポート・ユーザー名・クエリは指定できません）');
+  if (v !== DEFAULT_WORKER &&
+      !confirm(`資料の本文が ${new URL(v).host} へ送られます。\nこれは本サイト運営者の Worker ではありません。よろしいですか？`)) return;
   workerUrl = v;
-  localStorage.setItem(WORKER_URL_KEY, v);
+  try { localStorage.setItem(WORKER_URL_KEY, v); } catch (e) { /* 保存できなくても今回は使える */ }
   updateWorkerStatus();
 });
 
