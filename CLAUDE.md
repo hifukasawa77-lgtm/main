@@ -608,6 +608,21 @@ node scripts/verify-notebook.mjs --inject  # 故障を8種仕込んで ❌ が�
 - `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
 - ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
 
+## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）
+
+```bash
+node scripts/verify-kotonoha.mjs              # 言語コア（API・機能・全角半角・暴走・エラー書式・ステップ実行・サンプル6本・レッスン7課）→画面（起動・実行・ステップ・レッスン・保存・XSS・画面幅）（117項目）
+node scripts/verify-kotonoha.mjs --inject     # 故障を10種仕込んで ❌ が出ることを確認（偽の緑の防止）
+node scripts/verify-kotonoha.mjs --core-only  # 言語コアだけ（ブラウザ不要・数秒）
+```
+
+- **仕様 `specs/kotonoha_spec.md` §6 の受け入れ基準を機械で守る**。言語コアは `kotonoha-lang.js` を Node で読み込んで見る（DOM 非依存・`eval`/`new Function` 不使用・外部通信の経路なし）。画面は外部を全部塞いだブラウザで動かす
+- **暴走の防止が最重要**: `真 の間繰り返す` や無限再帰が、例外ではなく日本語エラー（`step-limit`）で止まり、タブが固まらないこと。ステップ上限の判定を緩めると検査が落ちる
+- **XSS は出力・変数ウォッチ・コールスタック・保存名・エラー表示のすべてで確かめる**（仕様 §4.8 は違反が即不合格）。保存名の入力は `maxlength=40` なので、検査の攻撃文字列は40字以内にする（長いと切れて「安全に見える」偽の緑になる。故障注入で実際にすり抜けた）
+- **レッスンは「解答例で合格・雛形のままでは不合格」を両方見る**。`LESSONS`／`SAMPLES` は HTML 内の定数を取り出して使うので、課題を変えたら検査内の `SOLUTIONS`（解答例）も直す
+- 上書き確認の `confirm()` は検査側で承諾する（編集中のコードがあると読込・サンプル選択で出る）。XSS の発火は `alert` ではなく専用の窓口（`__xssFired`）だけで数える
+- 検査は CI には載せていない。ブラウザは `CHROMIUM_PATH`、無ければ同梱 Chromium → システムの Chrome。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を `--import` で解決させる
+
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
 ```bash
