@@ -558,6 +558,7 @@
     <div class="panel-header">
       <h2>ソース</h2>
       <span class="src-count" id="src-count">0 / 5</span>
+      <span class="src-count" id="src-total">合計 0 / 20,000 文字</span>
     </div>
     <div class="source-list" id="source-list">
       <div class="empty-sources" id="empty-sources">
@@ -650,7 +651,7 @@
 
 // ── Worker URL ──────────────────────────────────────────────────────────────
 const WORKER_URL_KEY = 'nb-worker-url';
-const DEFAULT_WORKER = 'https://notebook-proxy.hifukasawa77.workers.dev';
+const DEFAULT_WORKER = 'https://notebook-proxy.hi-fukasawa77.workers.dev';
 let workerUrl = localStorage.getItem(WORKER_URL_KEY) || DEFAULT_WORKER;
 
 function updateWorkerStatus() {
@@ -680,8 +681,15 @@ document.getElementById('btn-set-url').addEventListener('click', () => {
 // ── Sources ─────────────────────────────────────────────────────────────────
 const MAX_SOURCES = 5;
 const MAX_SOURCE_CHARS = 8000;
+// 合計の上限。cloudflare-worker/notebook-worker.js の MAX_TOTAL_CHARS と必ず同じ値にする
+// （privacy.html §3-2 の約束＝合計20,000文字。ここで止めないと、超えた本文も一度は外へ出てしまう）
+const MAX_TOTAL_CHARS = 20000;
 let sources = JSON.parse(localStorage.getItem('nb-sources') || '[]');
 let selectedSource = -1;
+
+const totalChars = () => sources.reduce((n, s) => n + s.text.length, 0);
+// 次に追加できる1件の上限（1件の上限と、合計の残りの小さい方）
+const sourceLimit = () => Math.max(0, Math.min(MAX_SOURCE_CHARS, MAX_TOTAL_CHARS - totalChars()));
 
 function saveSources() {
   localStorage.setItem('nb-sources', JSON.stringify(sources));
@@ -692,7 +700,11 @@ function renderSources() {
   const empty = document.getElementById('empty-sources');
   const count = document.getElementById('src-count');
   count.textContent = `${sources.length} / ${MAX_SOURCES}`;
-  document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES;
+  const total = totalChars();
+  const totalEl = document.getElementById('src-total');
+  totalEl.textContent = `合計 ${total.toLocaleString()} / ${MAX_TOTAL_CHARS.toLocaleString()} 文字`;
+  totalEl.style.color = total > MAX_TOTAL_CHARS ? 'var(--red)' : '';
+  document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES || sourceLimit() === 0;
 
   const items = list.querySelectorAll('.source-item');
   items.forEach(el => el.remove());
@@ -740,7 +752,7 @@ document.getElementById('modal-close').addEventListener('click',  closeModal);
 document.getElementById('modal-cancel').addEventListener('click', closeModal);
 
 function openModal() {
-  if (sources.length >= MAX_SOURCES) return;
+  if (sources.length >= MAX_SOURCES || sourceLimit() === 0) return;
   document.getElementById('nb-source-title').value = '';
   document.getElementById('nb-source-text').value  = '';
   document.getElementById('file-name-display').textContent = '対応形式: .txt .md';
@@ -756,8 +768,9 @@ const confirmBtn  = document.getElementById('modal-confirm');
 
 function updateCharCount() {
   const len = textArea.value.length;
-  charCountEl.textContent = `${len.toLocaleString()} / 8,000`;
-  charCountEl.className = 'modal-char-count' + (len > MAX_SOURCE_CHARS ? ' over' : len > 6000 ? ' warn' : '');
+  const limit = sourceLimit();
+  charCountEl.textContent = `${len.toLocaleString()} / ${limit.toLocaleString()}` + (limit < MAX_SOURCE_CHARS ? '（合計の残り）' : '');
+  charCountEl.className = 'modal-char-count' + (len > limit ? ' over' : len > limit * 0.75 ? ' warn' : '');
   confirmBtn.disabled = len === 0;
 }
 textArea.addEventListener('input', updateCharCount);
@@ -770,7 +783,7 @@ document.getElementById('nb-file-input').addEventListener('change', async (e) =>
   const file = e.target.files[0];
   if (!file) return;
   const text = await file.text();
-  textArea.value = text.slice(0, MAX_SOURCE_CHARS);
+  textArea.value = text.slice(0, sourceLimit());
   document.getElementById('file-name-display').textContent = file.name;
   if (!document.getElementById('nb-source-title').value) {
     document.getElementById('nb-source-title').value = file.name.replace(/\.[^.]+$/, '');
@@ -780,7 +793,7 @@ document.getElementById('nb-file-input').addEventListener('change', async (e) =>
 });
 
 document.getElementById('modal-confirm').addEventListener('click', () => {
-  const text  = textArea.value.trim().slice(0, MAX_SOURCE_CHARS);
+  const text  = textArea.value.trim().slice(0, sourceLimit());
   if (!text) return;
   const title = document.getElementById('nb-source-title').value.trim() || `ソース ${sources.length + 1}`;
   sources.push({ title, text });
@@ -836,6 +849,11 @@ function showLoading(targets) {
 async function generate(mode) {
   if (sources.length === 0) {
     alert('ソースを追加してから生成してください。');
+    return;
+  }
+  // 保存済みの資料が合計の上限を超えているとき（旧版で追加した分など）は、送らずに止める
+  if (totalChars() > MAX_TOTAL_CHARS) {
+    alert(`資料の合計が ${MAX_TOTAL_CHARS.toLocaleString()} 文字を超えています（現在 ${totalChars().toLocaleString()} 文字）。資料を減らしてから生成してください。`);
     return;
   }
 
