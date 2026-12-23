@@ -68,19 +68,40 @@ const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css',
     await cspAttack();
     console.log('PASS dashboard: add/toggle/filter/delete TODO, add/delete memo, text injection blocked');
 
-    const payload = [{id:'test" onclick="window.__attack=3',title:'Safe title',updated_at:'2026-09-14',content:[
+    const payload = [{id:'test" onclick="window.__attack=3',title:'Safe title <img src=x onerror="window.__attack=4">',updated_at:'2026-09-14',content:[
       {type:'stamp',x:0,y:0,size:80,svg:'<svg xmlns="http://www.w3.org/2000/svg" onload="parent.__attack=5"><script>parent.__attack=6</script><circle cx="40" cy="40" r="30" fill="orange"/></svg>'},
     ]}];
     await context.route('**/blogs.json*', route => route.fulfill({json:payload}));
     await page.goto(base + '/blog.html');
-    await page.locator('#filter-all').click();
+    // 静的開発記録とは別に、公開 JSON の記事カードが描画されるのを待つ。
+    const staticCards = page.locator('section[aria-labelledby="dev-notes-title"] .blog-card');
+    const dynamicCards = page.locator('#blogGrid .blog-card');
+    assert.equal(await staticCards.count(), 7);
+    await dynamicCards.filter({ hasText: 'Safe title' }).waitFor();
     assert.equal(await page.locator('.blog-card[onclick]').count(), 0);
-    assert.equal(await page.locator('.blog-card').count(), 1);
-    await page.locator('.blog-card').click();
+    assert.equal(await dynamicCards.count(), 1);
+    assert.ok((await dynamicCards.first().getAttribute('href')).includes(encodeURIComponent(payload[0].id)));
+    // JSON に含まれる HTML 文字列も HTML/イベント属性として解釈されない。
+    assert.equal(await page.locator('#blogGrid img').count(), 0);
+    await dynamicCards.first().click();
     await page.locator('.pe-stamp img').waitFor();
     assert.equal(await page.locator('.pe-stamp svg, .pe-stamp script').count(), 0);
     await cspAttack();
     console.log('PASS blog: encoded IDs, inert SVG stamps, legitimate navigation');
+    // 配信 JSON の欠落時も静的記事が残り、管理用ローカルデータを一覧に載せない。
+    await context.route('**/blogs.json*', route => route.abort());
+    await page.goto(base + '/blog.html');
+    await page.waitForFunction(() => document.getElementById('blogStatus').textContent.includes('最新の一覧を取得できませんでした。'));
+    assert.equal(await staticCards.count(), 7);
+    assert.equal(await dynamicCards.count(), 1);
+    assert.equal(await dynamicCards.first().getAttribute('href'), 'blog-post.html?id=1777532538804');
+    const noJsContext = await browser.newContext({ javaScriptEnabled: false, serviceWorkers: 'block' });
+    await noJsContext.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+    const noJsPage = await noJsContext.newPage();
+    await noJsPage.goto(base + '/blog.html');
+    assert.equal(await noJsPage.locator('section[aria-labelledby="dev-notes-title"] .blog-card:visible').count(), 7);
+    await noJsContext.close();
+    console.log('PASS blog: fetch failure fallback and seven visible static articles without JavaScript');
 
     await page.goto(base + '/cloudflare-worker/admin.html');
     await page.evaluate(() => localStorage.setItem('agentAdminToken','legacy-test-token'));
