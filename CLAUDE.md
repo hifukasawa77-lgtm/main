@@ -596,15 +596,15 @@ node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が
 ## AI Notebook（notebook.html）の必須チェック（notebook.html を触ったら必ず実行）
 
 ```bash
-node scripts/verify-notebook.mjs           # 起動（送らない）→送信の中身と上限→保存と復元→出力の安全性→エラー表示→Worker URL→外部通信・画面幅（49項目・偽のWorkerで速い）
-node scripts/verify-notebook.mjs --inject  # 故障を10種仕込んで ❌ が出ることを確認（偽の緑の防止）
+node scripts/verify-notebook.mjs           # 起動（送らない）→送信の中身と上限→保存と復元→出力の安全性→エラー表示→Worker URL→外部通信・画面幅（61項目・偽のWorkerで速い）
+node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が出ることを確認（偽の緑の防止）
 ```
 
 - **`privacy.html` §3-2 の約束を機械で守る**: 「生成ボタンを押したときだけ送る」「最大5件・1件8,000字」「資料と結果は localStorage にだけ残る」。
   起動直後・資料を追加しただけ・再読み込みのどれでも Worker 宛ての通信が0件であることを見る。**送信先や送る中身を変えたら `privacy.html` を同時に直す**（ズレは「虚偽の表示」になる）
 - **Worker 宛ての POST は偽の応答に差し替えて記録する**（本物のAIは呼ばない・課金なし）。CDN の `marked`・`dompurify` は外部を塞ぐので読ませない＝**整形（`DOMPurify.sanitize`）の経路は検査していない**。検査するのは「CDN が読めないとき `textContent` で出す」安全な退避だけ（フォールバックに `innerHTML` を使うと XSS の経路になる）
 - **合計20,000字の上限はページ側でも止める**（`MAX_TOTAL_CHARS`。追加時に残り枠へ切り詰め、残りが0なら「追加」を無効化、生成の直前にも合計を確認する）。ページ側の値は Worker（`cloudflare-worker/notebook-worker.js`）の `MAX_TOTAL_CHARS` と**同じ値**に保つ（ずれると片方だけ緩くなり、超えた本文が一度は外へ出る）。保存済みの資料が上限超過のときは送信せずに止める。Worker の 400 の表示も別に検査している
-- **Worker URL は利用者が任意の https URL に変えられる**（`https://` 以外は拒否）。意図した仕様かは未決（`privacy.html` は運営者の Worker 前提）。直すときは検査項目6も合わせる
+- **Worker URL（送信先）は https の `*.workers.dev` だけ許可する**（ポート・ユーザー情報・クエリ・ハッシュは不可。`parseWorkerUrl`）。理由: 全ページが同じオリジンなので、他ページの XSS が `localStorage['nb-worker-url']` を書き換えると、利用者の本文が攻撃者へ**無言で**送られる。そのため**読み込み時にも検証**し、通らない保存値は捨てて既定へ戻す。運営者以外の Worker へ変えるときは確認ダイアログを出し、状態バーに送信先のホスト名を常に表示する（カスタムは警告つき）。入力欄は常に出す（既定の綴りが外れていたときの直し先）。空のまま「設定」で既定へ戻る。`privacy.html` §3-2 にも同じ説明がある。`*.workers.dev` は誰でも作れる公開ドメインなので完全な防御ではない（確認と表示で利用者に判断を委ねる設計）
 - `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
 - ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
 - CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す

@@ -11,7 +11,7 @@
  *   3. 保存と復元: localStorage にだけ残る／再読み込みで復元／削除で消える
  *   4. 出力の安全性: CDN（marked・DOMPurify）が読めないとき textContent で出す（XSS の経路を作らない）
  *   5. エラー表示: 429・500・不正なJSON・通信失敗で、エラーが出てボタンが戻る／メッセージはエスケープ
- *   6. Worker URL: https:// 以外は拒否／設定は localStorage に保存され送信先になる
+ *   6. Worker URL: https の *.workers.dev だけ許可／確認ダイアログ／保存値の検証（汚染されても本文を送らない）／送信先の表示
  *   7. スマホ幅などではみ出さない
  *
  * 外部通信は全て塞ぎ、Worker 宛ての POST は偽の応答に差し替えて、送られた中身を記録する（本物のAIは呼ばない）。
@@ -43,9 +43,11 @@ const FAULTS = [
   ['CDNが無いとき innerHTML で出す', (h) => h.replace("el.textContent = text;                 // 整形なし", "el.innerHTML = text;                 // 整形なし")],
   ['1件の切り詰めをやめる', (h) => h.replace("const text  = textArea.value.trim().slice(0, sourceLimit());", "const text  = textArea.value.trim();")],
   ['結果を保存しない', (h) => h.replace("localStorage.setItem('nb-result', JSON.stringify(resultCache));", "")],
-  ['https以外のURLを通す', (h) => h.replace("if (!v.startsWith('https://')) return alert('https:// で始まるURLを入力してください');", "")],
+  ['https以外のURLを通す', (h) => h.replace("if (u.protocol !== 'https:') return null;", "")],
   ['合計20,000字の上限をページ側で外す', (h) => h.replace('const sourceLimit = () => Math.max(0, Math.min(MAX_SOURCE_CHARS, MAX_TOTAL_CHARS - totalChars()));', 'const sourceLimit = () => MAX_SOURCE_CHARS;')],
   ['保存済みが合計超過でも送る', (h) => h.replace('if (totalChars() > MAX_TOTAL_CHARS) {', 'if (false) {')],
+  ['送信先の検証をやめる（どのhttpsも通す）', (h) => h.replace("if (!/^[a-z0-9-]+(\\.[a-z0-9-]+)*\\.workers\\.dev$/.test(u.hostname)) return null;", "")],
+  ['読み込み時の検証をやめる（保存値をそのまま使う）', (h) => h.replace("const ok = parseWorkerUrl(saved);", "const ok = saved;")],
   ['5件の上限をやめる', (h) => h.replace("document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES || sourceLimit() === 0;", "document.getElementById('btn-add-source').disabled = sourceLimit() === 0;").replace("if (sources.length >= MAX_SOURCES || sourceLimit() === 0) return;", "if (sourceLimit() === 0) return;")],
 ];
 
@@ -95,7 +97,7 @@ async function run(mutate) {
   let reply = { status: 200, body: { summary: '要約です', outline: '- 見出し' }, raw: null, abort: false };
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errs.push('console: ' + m.text()); });
-  page.on('dialog', (d) => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
+  page.on('dialog', (d) => { page.__dialog = d.message(); (page.__accept ? d.accept() : d.dismiss()).catch(() => {}); });
   // 外部は全て塞ぐ（CDN の marked/DOMPurify も読ませない）。Worker 宛ては偽の応答にして記録する
   await ctx.route('**/*', async (route) => {
     const u = route.request().url();
@@ -224,18 +226,44 @@ async function run(mutate) {
   check('エラーメッセージはエスケープされる（HTMLとして実行しない）', await page.evaluate(() => !window.__xss) && await page.locator('#result-summary #evil2, #result-summary img').count() === 0);
 
   // ===== 6. Worker URL =====
+  // 送信先は https の *.workers.dev だけ。保存値も読み込み時に検証する（他ページの XSS で書き換えられても本文を送らない）
   console.log(INJECT ? '' : '\n[6] Worker URL');
-  page.__dialog = null;
-  await page.fill('#worker-url-input', 'http://example.com/x'); await page.click('#btn-set-url'); await page.waitForTimeout(200);
-  check('https:// 以外は拒否して警告する', !!page.__dialog && /https/.test(page.__dialog) && await page.evaluate(() => !localStorage.getItem('nb-worker-url')));
-  // 拒否が壊れて http の URL が保存されても、後続の検査が止まらないよう、保存を消して開き直す
-  await page.evaluate(() => localStorage.removeItem('nb-worker-url')); await page.reload(); await page.waitForTimeout(300);
-  await page.fill('#worker-url-input', 'https://example.test/nb'); await page.click('#btn-set-url'); await page.waitForTimeout(200);
-  check('https の URL は localStorage に保存される', await page.evaluate(() => localStorage.getItem('nb-worker-url')) === 'https://example.test/nb');
-  check('設定後は「Worker 設定済み」になる', /設定済み/.test(await page.textContent('#worker-status-text')));
+  const setUrl = async (v) => { page.__dialog = null; await page.fill('#worker-url-input', v); await page.click('#btn-set-url'); await page.waitForTimeout(200); };
+  const savedUrl = () => page.evaluate(() => localStorage.getItem('nb-worker-url'));
+  const resetUrl = async () => { await page.evaluate(() => localStorage.removeItem('nb-worker-url')); await page.reload(); await page.waitForTimeout(300); };
+  page.__accept = true;
+  check('既定の送信先のホスト名が状態バーに出る', new RegExp(DEFAULT_WORKER.replace('https://', '').replace(/\./g, '\\.')).test(await page.textContent('#worker-status-text')), await page.textContent('#worker-status-text'));
+  for (const [label, v] of [['http://', 'http://a.workers.dev/x'], ['workers.dev 以外のドメイン', 'https://evil.example/x'], ['ユーザー情報つき', 'https://user@a.workers.dev/'], ['ポート指定', 'https://a.workers.dev:8443/'], ['クエリつき', 'https://a.workers.dev/x?y=1'], ['IP アドレス', 'https://127.0.0.1/'], ['似たドメイン', 'https://a.workers.dev.evil.com/']]) {
+    await setUrl(v);
+    const kept = await savedUrl();
+    check(`拒否: ${label}`, !!page.__dialog && /workers\.dev/.test(page.__dialog) && !kept, `保存=${kept}`);
+    if (kept) await resetUrl();
+  }
+  // 確認ダイアログを断れば保存されない
+  page.__accept = false;
+  await setUrl('https://notebook-proxy.example.workers.dev/nb');
+  check('運営者以外の Worker は確認が出て、断れば保存されない', !!page.__dialog && /example\.workers\.dev/.test(page.__dialog) && !(await savedUrl()), page.__dialog);
+  page.__accept = true;
+  await setUrl('https://notebook-proxy.example.workers.dev/nb');
+  check('確認を承諾すると localStorage に保存される', (await savedUrl()) === 'https://notebook-proxy.example.workers.dev/nb');
+  check('カスタム送信先は警告つきでホスト名が出る', /カスタム送信先/.test(await page.textContent('#worker-status-text')) && /example\.workers\.dev/.test(await page.textContent('#worker-status-text')), await page.textContent('#worker-status-text'));
   reply = { status: 200, body: { summary: 'ok' }, raw: null, abort: false };
   resetPosts(); await page.click('#btn-gen-summary'); await waitIdle();
-  check('設定した URL が送信先になる', !!posts[0] && posts[0].url.startsWith('https://example.test/nb'), posts[0] && posts[0].url);
+  check('設定した URL が送信先になる', !!posts[0] && posts[0].url.startsWith('https://notebook-proxy.example.workers.dev/nb'), posts[0] && posts[0].url);
+  await page.reload(); await page.waitForTimeout(300);
+  check('再読み込みしてもカスタム送信先が保たれる', /example\.workers\.dev/.test(await page.textContent('#worker-status-text')));
+  await setUrl('');
+  check('空のまま「設定」で既定に戻る（保存も消える）', !(await savedUrl()) && new RegExp('hi-fukasawa77').test(await page.textContent('#worker-status-text')));
+  // 保存値の汚染: 他ページの XSS が localStorage を書き換えた想定
+  await page.evaluate(() => localStorage.setItem('nb-worker-url', 'https://evil.example/steal'));
+  await page.reload(); await page.waitForTimeout(300);
+  check('汚染された保存値は無視され、既定に戻る（保存も消える）', !(await savedUrl()) && /hi-fukasawa77/.test(await page.textContent('#worker-status-text')), String(await savedUrl()));
+  await page.evaluate(() => localStorage.setItem('nb-worker-url', 'https://evil.example/steal'));
+  await page.reload(); await page.waitForTimeout(300);
+  await addSource(page, '汚染テストの本文', '汚染');
+  resetPosts(); await page.click('#btn-gen-summary'); await waitIdle();
+  check('汚染された保存値のとき、本文は既定の Worker にだけ送られる（攻撃者の URL へは0件）', posts.length === 1 && posts[0].url.startsWith(DEFAULT_WORKER) && !external.some((u) => /evil\.example/.test(u)), posts[0] && posts[0].url);
+  await resetUrl();
 
   // ===== 7. 外部通信・スマホ幅 =====
   console.log(INJECT ? '' : '\n[7] 外部通信・画面');
