@@ -67,18 +67,22 @@
   /* 遊んでいないとき：十字キーと「決定」だけを使う */
   .playing .inMenu, body:not(.playing) .inPlay{ display:none; }
   body:not(.playing) #tJump{ background:rgba(176,36,44,.6); }
-  body:not(.playing) .tbtn:not(#tJump){ opacity:.28; pointer-events:none; }
-  @media (orientation:landscape) and (max-width:640px){ body:not(.playing) #dpad{ visibility:hidden; } }   /* 狭い横画面では項目に重なる。項目を直接タップできる */
-  @media (max-width:349px){ body.touch #touchUI{ zoom:.88; } }
-  @media (orientation:landscape){ body.touch #gameWrap{ width:min(100vw, calc(100vh * 16 / 9)); width:min(100vw, calc(100dvh * 16 / 9)); border-radius:0; }
-    body:not(.playing) .tbtn:not(#tJump), body.reading #dpad{ visibility:hidden; }
-  }
-  @media (orientation:portrait){
-    body.touch{ justify-content:flex-start; padding-top:clamp(0px, calc(100vh - 56.25vw - 330px), 9vh); padding-top:clamp(0px, calc(100dvh - 56.25vw - 330px), 9vh); }
-    body.touch #gameWrap{ width:100vw; border-radius:0; }
-    body.touch #touchUI{ position:relative; inset:auto; width:100%; height:236px; flex:none; margin-top:14px; }
-    body.touch #touchUI #tPause{ top:0; right:auto; left:50%; transform:translateX(-50%); }
-  }
+  body:not(.playing) .tbtn:not(#tJump):not(#tRot){ opacity:.28; pointer-events:none; }
+  /* 縦横は JS が land / port として付ける（傾きに合わせて画面ごと回すため、メディアクエリでは判定できない）。--W --H は回した後の幅と高さ */
+  body.touch{ min-height:0; width:var(--W); height:var(--H); position:fixed; left:0; top:0; transform-origin:0 0; }
+  body.land.narrow:not(.playing) #dpad{ visibility:hidden; }   /* 狭い横画面では項目に重なる。項目を直接タップできる */
+  body.touch.tiny #touchUI{ zoom:.88; }
+  body.touch.land #gameWrap{ width:min(var(--W), calc(var(--H) * 16 / 9)); border-radius:0; }
+  body.land:not(.playing) .tbtn:not(#tJump):not(#tRot), body.land.reading #dpad{ visibility:hidden; }
+  body.touch.port{ justify-content:flex-start; padding-top:clamp(0px, calc(var(--H) - var(--W) * .5625 - 330px), calc(var(--H) * .09)); }
+  body.touch.port #gameWrap{ width:var(--W); border-radius:0; }
+  body.touch.port #touchUI{ position:relative; inset:auto; width:100%; height:236px; flex:none; margin-top:14px; }
+  body.touch.port #tPause{ top:0; right:auto; left:50%; transform:translateX(-50%); }
+  #tRot{ right:calc(12px + env(safe-area-inset-right)); top:108px; width:40px; height:40px; font-size:19px; font-family:sans-serif; }
+  #tRot small{ display:none; }
+  body.touch.port #tRot{ top:0; right:auto; left:12px; width:104px; border-radius:20px; flex-direction:row; gap:5px; }
+  body.touch.port #tRot small{ display:block; font-size:13px; opacity:1; }
+  body.oswide #tRot{ display:none; }
 </style>
 <meta property="og:site_name" content="hideの部屋">
 </head>
@@ -103,6 +107,7 @@
     <div class="tbtn" id="tSp" data-act="special">必殺<small>ART</small></div>
     <div class="tbtn" id="tCyc" data-act="cycle">替<small>SWAP</small></div>
     <div class="tbtn" id="tPause" data-act="pause">Ⅱ</div>
+    <div class="tbtn" id="tRot">⟳<small>横画面</small></div>
   </div>
   <div id="caption">
     <span class="ttl">影修羅伝 — KAGE SHURA DEN</span><br>
@@ -128,7 +133,35 @@ function resize(){
   if(canvas.width !== w){ canvas.width = w; canvas.height = Math.round(w * 9 / 16); }
   S = canvas.width / VW;
 }
-window.addEventListener('resize', resize);
+// ---------- 画面の向き ----------
+// 端末が自動回転するならそれに任せる。回転ロック中は、傾き（またはボタン）に合わせてゲーム側で画面ごと回す
+let rot=0, tilt=0, tiltRaw=0, tiltT=0, manual=null, vpWide=null;
+function layout(){
+  const iw=innerWidth, ih=innerHeight, wide=iw>ih, b=document.body, s=b.style, c=b.classList;
+  if(vpWide!==null && wide!==vpWide){ manual=null; tilt=tiltRaw; }
+  vpWide=wide; const r=!touchMode||wide?0:manual!==null?manual:tilt, W=r?ih:iw, H=r?iw:ih;
+  if(r!==rot){ rot=r; clearInput(); }
+  s.setProperty('--W',W+'px'); s.setProperty('--H',H+'px');
+  if(touchMode) s.transform = r===90?`translateX(${iw}px) rotate(90deg)` : r===-90?`translateY(${ih}px) rotate(-90deg)` : '';
+  c.toggle('land',W>H); c.toggle('port',W<=H); c.toggle('oswide',wide); const gw=Math.min(W,H*16/9); c.toggle('narrow',(W-gw)/2+gw*86/480<176);   // 十字キーが題名の項目に重なる幅か
+  c.toggle('tiny',W<350);
+  resize();
+}
+// 画面座標のずれを、回した後のゲーム側の向きに直す
+function unrot(x,y){ return rot===90?[y,-x]:rot===-90?[-y,x]:[x,y]; }
+addEventListener('deviceorientation', e=>{
+  if(e.beta===null||e.gamma===null) return;
+  const an=(screen.orientation&&screen.orientation.angle)??window.orientation??0, R=Math.PI/180, sx=-Math.cos(e.beta*R)*Math.sin(e.gamma*R), sy=Math.sin(e.beta*R), X=Math.abs(sx), Y=Math.abs(sy);
+  if(X>.55&&X>Y*1.4) tiltRaw=sx>0?90:-90; else if(Y>.45&&Y>X*1.4) tiltRaw=0;   // 平らに置いたとき・斜めのときは今の向きのまま
+  if(tiltRaw===tilt||an!==0){ tiltT=0; return; }
+  const n=performance.now(); if(!tiltT) tiltT=n; else if(n-tiltT>500){ tiltT=0; tilt=tiltRaw; manual=null; layout(); }   // 端末の自動回転が先に効く間を置く
+});
+function toggleRot(){
+  manual = rot ? 0 : (tiltRaw||90); layout();
+  // iPhone は傾きを読む許可が要り、指の操作の中でしか求められない
+  const D=window.DeviceOrientationEvent; if(D&&D.requestPermission&&!toggleRot.asked){ toggleRot.asked=true; D.requestPermission().catch(()=>{}); }
+}
+for(const ev of ['resize','orientationchange']) addEventListener(ev,layout);
 
 const clamp = (v,a,b)=> v<a?a : v>b?b : v;
 const lerp  = (a,b,t)=> a+(b-a)*t;
@@ -280,13 +313,14 @@ function pollPad(){
 }
 // タッチ：指の位置からその都度「押されているボタン」を求める（指を滑らせても効く）
 let touchMode=false;
-function useTouch(){ if(touchMode) return; touchMode=true; document.body.classList.add('touch'); resize(); }
+function useTouch(){ if(touchMode) return; touchMode=true; document.body.classList.add('touch'); layout(); }
 if(matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches)) useTouch();
 addEventListener('touchstart', useTouch, {passive:true});   // タッチ対応PCなどは、触れた時点で出す
-const touchUI = $('touchUI'), dpad = $('dpad');
+const touchUI = $('touchUI'), dpad = $('dpad'), tRot = $('tRot');
+tRot.addEventListener('click', toggleRot);
 // 十字キー：中心からの角度で8方向。押し始めた指を追うので、外へ滑っても効き続ける
 function dpadDirs(t,now){
-  const r=dpad.getBoundingClientRect(), dx=t.clientX-r.left-r.width/2, dy=t.clientY-r.top-r.height/2, ax=Math.abs(dx), ay=Math.abs(dy);
+  const r=dpad.getBoundingClientRect(), [dx,dy]=unrot(t.clientX-r.left-r.width/2, t.clientY-r.top-r.height/2), ax=Math.abs(dx), ay=Math.abs(dy);
   if(Math.hypot(dx,dy)<r.width*.09) return;
   if(ax>(mode==='PLAY'?ay*.45:ay)) now[dx<0?'left':'right']=true;
   if(ay>ax) now[dy<0?'up':'down']=true;
@@ -294,6 +328,7 @@ function dpadDirs(t,now){
 }
 function onTouch(e){
   e.preventDefault(); initAudio();
+  if(e.type==='touchend') for(const t of e.changedTouches) if(tRot.contains(t.target)&&tRot.contains(document.elementFromPoint(t.clientX,t.clientY))){ toggleRot(); return; }
   const now={};
   for(const t of e.touches){
     if(dpad.contains(t.target)){ dpadDirs(t,now); continue; }
@@ -310,7 +345,7 @@ for(const ev of ['touchstart','touchmove','touchend','touchcancel']) touchUI.add
 // メニューはクリック／タップでも選べる
 let hot=[];
 canvas.addEventListener('pointerdown', e=>{
-  initAudio(); const r=canvas.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*VW, y=(e.clientY-r.top)/r.height*VH;
+  initAudio(); const r=canvas.getBoundingClientRect(), [dx,dy]=unrot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2), x=(dx/(rot?r.height:r.width)+.5)*VW, y=(dy/(rot?r.width:r.height)+.5)*VH;
   const h=hot.find(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h); if(h) h.fn(); else if(mode!=='PLAY' && mode!=='TITLE' && mode!=='PAUSE') press.ok=8;
 });
 
@@ -1130,7 +1165,7 @@ function drawTitle(){
     ctx.fillStyle='rgba(6,8,22,.5)'; ctx.fillRect(0,0,VW,VH); txt('幕をえらぶ',VW/2,44,20,'#fff4dc','center',{w:700}); it.forEach((m,i)=>button(m.t,VW/2-140,76+i*36,280,28,i===menu,()=>choose(it,i),m.sub,m.off));
   } else {
     ctx.fillStyle='rgba(6,8,22,.45)'; ctx.fillRect(0,0,VW,VH); panel(36,18,408,204,.84); txt('あそびかた / How to Play',VW/2,34,14,'#ffe9b8','center',{w:700});
-    const L=touchMode?[['移動 Move','十字キー ◀ ▶'],['跳躍 Jump ×2','跳 か 十字キー ▲（空中でもう一度）'],['斬撃 Slash ×3','斬　連打で三段・敵の弾は弾き返せる'],['疾走 Dash','走　出だしは無敵。空中でも一回'],['必殺 Art','必殺　気をためて放つ（替 で技を選ぶ）'],['踏みつけ Stomp','空中から敵の頭を踏む'],['足場を降りる','十字キー ▼ ＋ 跳'],['一時停止 Pause','Ⅱ']]:[['移動 Move','← → / A D'],['跳躍 Jump ×2','SPACE / Z（空中でもう一度）'],['斬撃 Slash ×3','X / J　連打で三段・敵の弾は弾き返せる'],['疾走 Dash','SHIFT / L　出だしは無敵。空中でも一回'],['必殺 Art','C / K　気をためて放つ（1・2・3 / Q で選択）'],['踏みつけ Stomp','空中から敵の頭を踏む'],['足場を降りる','↓ ＋ 跳躍'],['一時停止・消音','ENTER / P ・ M']];
+    const L=touchMode?[['移動 Move','十字キー ◀ ▶'],['跳躍 Jump ×2','跳 か 十字キー ▲（空中でもう一度）'],['斬撃 Slash ×3','斬　連打で三段・敵の弾は弾き返せる'],['疾走 Dash','走　出だしは無敵。空中でも一回'],['必殺 Art','必殺　気をためて放つ（替 で技を選ぶ）'],['踏みつけ Stomp','空中から敵の頭を踏む'],['足場を降りる','十字キー ▼ ＋ 跳'],['一時停止・横画面','Ⅱ ・ ⟳（スマホを傾けても切り替わる）']]:[['移動 Move','← → / A D'],['跳躍 Jump ×2','SPACE / Z（空中でもう一度）'],['斬撃 Slash ×3','X / J　連打で三段・敵の弾は弾き返せる'],['疾走 Dash','SHIFT / L　出だしは無敵。空中でも一回'],['必殺 Art','C / K　気をためて放つ（1・2・3 / Q で選択）'],['踏みつけ Stomp','空中から敵の頭を踏む'],['足場を降りる','↓ ＋ 跳躍'],['一時停止・消音','ENTER / P ・ M']];
     L.forEach((l,i)=>{ const y=56+i*18.5; txt(l[0],54,y,9.5,'#ffd98a','left',{w:700,stroke:1.4}); txt(l[1],158,y,9,'#e8edfa','left',{g:1,stroke:1.2,w:500}); });
     txt('敵の頭上に「！」が出たら攻撃の合図。疾走か跳躍でかわして隙を斬る。',VW/2,209,8.6,'#bfe8ff','center',{g:1,stroke:1.2,w:500}); it.forEach((m,i)=>button(m.t,VW/2-60,232,120,24,true,()=>choose(it,i)));
   }
@@ -1170,7 +1205,7 @@ function frame(now){
   const rd=mode==='TITLE'&&menuPage==='help'; if(rd!==readOn){ readOn=rd; document.body.classList.toggle('reading',rd); }
 }
 let uiOn=null, readOn=null;
-loadStageArt(0); resize(); requestAnimationFrame(frame);
+loadStageArt(0); layout(); requestAnimationFrame(frame);
 // 自動検査用の覗き窓（検査側が window.__KAGE_TEST を立てたときだけ開く）
 if(window.__KAGE_TEST) window.KAGE={ P, STAGES, step, draw, down:a=>{src.kb[BIND[a][0]]=true;}, up:a=>{src.kb[BIND[a][0]]=false;}, press:a=>{press[a]=8;}, start:startStage, damage, get cap(){return cap;}, set arenaI(v){arenaI=v;}, end(){ mode='END'; endT=400; }, get s(){ return {mode,stageI,st,foes,shots,items,boss,arena,arenaI,goalOpen,cam,score,combo,time,loadDone,loadTotal,parts,plats,menu,menuPage,retries,result}; }, set ki(v){P.ki=v;}, set art(v){art=v;}, setMode(m){ mode=m; } };
 </script>
