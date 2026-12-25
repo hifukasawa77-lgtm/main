@@ -1959,21 +1959,21 @@
         },
         waves: [
           { x: 260, enemies: [["spike", 470], ["knife", 640], ["spike", 810], ["knife", 990]] },
-          { x: 1500, enemies: [["madDog", 1730], ["spike", 1900], ["knife", 2070]] },
+          { x: 1500, enemies: [["scrapper", 1730], ["spike", 1900], ["knife", 2070]] },
           { x: 3200, enemies: [["bulldog", 3430], ["spike", 3610], ["viper", 3790]] },
-          { x: 4200, enemies: [["knife", 4430], ["spike", 4610], ["madDog", 4790]] },
+          { x: 4200, enemies: [["knife", 4430], ["spike", 4610], ["chain", 4690]] },
           { x: 5200, enemies: [["viper", 5430], ["knife", 5610], ["spike", 5790], ["bulldog", 5970]] },
           { x: 6300, enemies: [["shieldman", 6530], ["knife", 6710], ["viper", 6890]] },
           { x: 7000, enemies: [["shieldman", 7230], ["knife", 7410], ["spike", 7590]] },
-          { x: 7600, enemies: [["viper", 7830], ["madDog", 8010], ["knife", 8190]] },
+          { x: 7600, enemies: [["viper", 7830], ["tanktop", 8010], ["knife", 8190]] },
           { x: 7800, enemies: [["driller", 8030], ["knife", 8210], ["doctor", 8390]] },
           { x: 9400, enemies: [["greenBeretMajor", 9630], ["knife", 9820], ["greenBeretMajor", 10020]] },
           { x: 10500, enemies: [["driller", 10730], ["spike", 10910], ["viper", 11090]] },
           { x: 11200, enemies: [["greenBeretMajor", 11430], ["knife", 11610], ["greenBeretMajor", 11810]] },
-          { x: 12200, enemies: [["bulldog", 12430], ["madDog", 12610], ["knife", 12790]] },
+          { x: 11920, enemies: [["bulldog", 12130], ["scrapper", 12220], ["knife", 12310]] },
           { x: 13200, enemies: [["viper", 13430], ["bulldog", 13610], ["knife", 13790]] },
           { x: 14200, enemies: [["shieldman", 14430], ["spike", 14610], ["driller", 14790]] },
-          { x: 15100, enemies: [["driller", 15330], ["madDog", 15510], ["shieldman", 15690]] },
+          { x: 15100, enemies: [["driller", 15330], ["rodman", 15510], ["shieldman", 15690]] },
           { x: 16900, enemies: [["doctor", 17130], ["viper", 17310], ["spike", 17490]] },
           { x: 18400, enemies: [["bulldog", 18630], ["knife", 18810], ["shieldman", 18990]] },
           { x: 19400, enemies: [["elekiman", 19840], ["bulldog", 19650], ["knife", 20020]] }
@@ -2760,7 +2760,9 @@
       const wave = stage.waves[state.activeWave];
       if (!wave) return;
       const mult = DIFF_MULT[state.difficulty] || DIFF_MULT.normal;
-      for (const [type, x] of wave.enemies) {
+      for (const [sourceType, x] of wave.enemies) {
+        const onFoot=stage.id==="subway" && state.subwayTransit?.phase!=="parking";
+        const type=onFoot&&enemyDefs[sourceType].bike?"scrapper":sourceType;
         const def = enemyDefs[type];
         const scaledHp = Math.round(def.hp * mult.hp);
         const seatedInTrain = stage.id === "subway" && type === "greenBeretMajor" && x >= 9 * W && x < 13 * W;
@@ -2906,6 +2908,20 @@
       }
     }
 
+    // Doors separate encounters. Do not drag delayed waves, projectiles,
+    // pickups or vehicles across the cut to another room.
+    function enterSubwaySection(stage, start){
+      while(stage.waves[state.activeWave]?.x < start)state.activeWave++;
+      state.enemies.length=0;
+      state.projectiles.length=0;
+      state.sparks.length=0;
+      state.droppedWeapons.length=0;
+      for(const p of [state.player,state.player2].filter(Boolean)){
+        if(p.mountedBike)dismountBike(p);
+        p.z=p.vz=p.bufferJ=0;
+      }
+    }
+
     function updateSubwayTransit(dt, stage) {
       const transit = state.subwayTransit;
       const config = stage.trainTransit;
@@ -2938,6 +2954,7 @@
         const liveEnemies = state.enemies.some(enemy => !enemy.dead);
         if (transit.phase === "riding" && advanceX >= insideRight && !liveEnemies &&
             !(stage.waves[state.activeWave]?.x < insideRight)) {
+          enterSubwaySection(stage,13*W);
           transit.phase = "exited";
           transit.stationSection = "nextPlatform";
           state.player.x = nextPlatformX;
@@ -2956,6 +2973,7 @@
             Math.abs(player.y - 408) < 76
           );
           if (nearEntrance && (pressedTap("ArrowUp") || pressedTap("w"))) {
+            enterSubwaySection(stage,19*W);
             transit.phase = "parking";
             transit.stationSection = "parking";
             state.player.x = parkingStartX;
@@ -3006,6 +3024,7 @@
       );
       const boardPressed = pressedTap("ArrowUp") || pressedTap("w");
       if (transit.phase === "open" && nearDoor && boardPressed) {
+        enterSubwaySection(stage,9*W);
         transit.phase = "riding";
         transit.stationSection = "train";
         transit.boarded = true;
@@ -6146,6 +6165,14 @@
         ctx.textAlign = "center";
         ctx.fillText(state.message, 480, 101, 374);
         ctx.textAlign = "left";
+      }
+      const liveTargets=state.enemies.filter(e=>!e.dead);
+      if(liveTargets.length && liveTargets.every(e=>e.x<state.camera || e.x>state.camera+W)){
+        const behind=liveTargets.some(e=>e.x<state.camera);
+        const x=behind?19:W-133;
+        ctx.save();ctx.fillStyle='#080d1de6';ctx.fillRect(x,169,114,29);
+        ctx.fillStyle='#ffda63';ctx.font='bold 14px Meiryo';
+        ctx.fillText(behind?'◀  残りの敵':'残りの敵  ▶',x+13,189);ctx.restore();
       }
       const stageProgress = state.player.x / stage.width;
       drawBar(720, 75, 210, 7, stageProgress, stage.accent);
