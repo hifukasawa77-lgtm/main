@@ -712,7 +712,7 @@
       });
     } catch (e) {
       // 取れなければ日付なし（新着順は既定の並びのまま、NEW も出さない）。偽の日付は作らない
-      $('#portal-cat-sort option[value="new"], #portal-cat-sort option[value="updated"]').forEach(option => { option.disabled = true; });
+      $$('#portal-cat-sort option[value="new"], #portal-cat-sort option[value="updated"]').forEach(option => { option.disabled = true; });
     }
     renderCardMeta();
     renderShelves();
