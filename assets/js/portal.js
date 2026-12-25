@@ -45,7 +45,7 @@
       'j-about': '👤 運営者', 'j-local': '🏙️ 地域', 'j-sports': '⚾ スポーツ', 'j-dashboard': '📊 ダッシュボード',
       'shelf-new': '🆕 新着', 'shelf-new-note': 'リポジトリへの追加日順', 'shelf-pick': '⭐ おすすめ', 'shelf-pick-note': '運営者のおすすめ',
       'cat-search-label': 'タイトル・説明で検索', 'cat-search-ph': 'タイトル・説明で絞り込み', 'cat-sort': '並べ替え',
-      'sort-default': 'おすすめ順', 'sort-new': '新着順', 'sort-name': '名前順',
+      'sort-default': 'おすすめ順', 'sort-new': '新着順', 'sort-updated': '更新日が新しい順', 'sort-name': '名前順',
       'g-all': 'すべて', 'g-board': 'ボードゲーム', 'g-puzzle': 'パズル', 'g-action': 'アクション',
       'g-sim': 'シミュレーション', 'g-card': 'カードゲーム', 'g-rpg': 'RPG', 'g-word': 'ことば・タイピング', 'g-ai': 'AI・実験',
       'cat-empty': '条件に合うゲームがありません。', 'cat-reset': '条件をクリア',
@@ -80,7 +80,7 @@
       'j-about': '👤 About', 'j-local': '🏙️ Local', 'j-sports': '⚾ Sports', 'j-dashboard': '📊 Dashboard',
       'shelf-new': '🆕 New', 'shelf-new-note': 'by date added to the repo', 'shelf-pick': '⭐ Picks', 'shelf-pick-note': "author's picks",
       'cat-search-label': 'Search by title or description', 'cat-search-ph': 'Filter by title or description', 'cat-sort': 'Sort',
-      'sort-default': 'Recommended', 'sort-new': 'Newest', 'sort-name': 'Name',
+      'sort-default': 'Recommended', 'sort-new': 'Newest', 'sort-updated': 'Recently updated', 'sort-name': 'Name',
       'g-all': 'All', 'g-board': 'Board', 'g-puzzle': 'Puzzle', 'g-action': 'Action',
       'g-sim': 'Strategy', 'g-card': 'Cards', 'g-rpg': 'RPG', 'g-word': 'Words & typing', 'g-ai': 'AI & labs',
       'cat-empty': 'No games match these filters.', 'cat-reset': 'Clear filters',
@@ -362,7 +362,7 @@
     });
 
     const saved = store.get(SORT_KEY);
-    if (saved === 'new' || saved === 'name') cat.sort = saved;
+    if (saved === 'updated' || saved === 'new' || saved === 'name') cat.sort = saved;
     const sortSel = $('#portal-cat-sort');
     if (sortSel) {
       sortSel.value = cat.sort;
@@ -464,6 +464,7 @@
     });
     const order = cat.cards.slice();
     if (cat.sort === 'new') order.sort((a, b) => (b.added || '').localeCompare(a.added || '') || a.i - b.i);
+    else if (cat.sort === 'updated') order.sort((a, b) => b.updated.localeCompare(a.updated) || a.i - b.i);
     else if (cat.sort === 'name') order.sort((a, b) => a.title.localeCompare(b.title, lang === 'ja' ? 'ja' : lang === 'zh' ? 'zh' : lang === 'ko' ? 'ko' : 'en') || a.i - b.i);
     else order.sort((a, b) => a.i - b.i);
     const frag = document.createDocumentFragment();
@@ -711,8 +712,7 @@
       });
     } catch (e) {
       // 取れなければ日付なし（新着順は既定の並びのまま、NEW も出さない）。偽の日付は作らない
-      const sel = $('#portal-cat-sort option[value="new"]');
-      if (sel) sel.disabled = true;
+      $('#portal-cat-sort option[value="new"], #portal-cat-sort option[value="updated"]').forEach(option => { option.disabled = true; });
     }
     renderCardMeta();
     renderShelves();
