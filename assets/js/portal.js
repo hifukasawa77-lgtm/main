@@ -356,8 +356,9 @@
     }));
     cat.cards.forEach(c => {
       c.text = buildIndex(c.el, 'game', c.href);
-      // 「スマホ対応」は作者自身の説明（カード文・案内データ）に書いてあるものだけ
-      c.mobile = /スマホ|スマートフォン|モバイル|タッチ操作|mobile|smartphone|touch/.test(c.text);
+      // 「スマホ対応」は、タッチで開始と基本操作を確かめて案内データに mobile:true を付けた作品だけ。
+      // 説明文の語で判定すると、表示言語で結果が変わり、誤判定も出る（#462）
+      c.mobile = !!(window.AGENT_DATA?.GAMES || []).find(x => x.href === c.href)?.mobile;
     });
 
     const saved = store.get(SORT_KEY);
