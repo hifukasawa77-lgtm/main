@@ -1155,6 +1155,12 @@
 
     const W = canvas.width;
     const H = canvas.height;
+    // World coordinates stay at 960x540. Supersample both artwork and HUD.
+    const renderScale = 2;
+    canvas.width=W*renderScale;canvas.height=H*renderScale;
+    ctx.setTransform(renderScale,0,0,renderScale,0,0);
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
     const keys = new Map();
     const keys2 = new Map();
     let _selectStep = "mode"; // "mode" | "stage" | "difficulty" | "p1" | "p2"
@@ -1334,6 +1340,7 @@
       sniper: ["B", 5],
       shieldman: ["B", 6],
       driller: ["B", 7],
+      hammer: ["B", 8],
       doctor: ["B", 9]
     };
     const shaolinMoves = [
@@ -2834,14 +2841,21 @@
         spawnWave();
       }
 
+      const prior=[player,state.player2].filter(Boolean).map(p=>({p,z:p.z,attack:p.struck}));
       updatePlayer(player, dt, stage);
       if (state.player2) {
         if (state.gameMode === "2p") updatePlayerP2(state.player2, dt, stage);
         else updateAI(state.player2, dt, stage);
       }
+      for(const {p,z,attack} of prior){
+        if(z===0 && p.z>0) Snd.motion("jump");
+        if(z>0 && p.z===0) Snd.motion("land");
+        if(p.struck!==attack && !p.attackHit && !p.mountedBike) Snd.motion("swing");
+      }
       updateSubwayStationFlow(stage);
       updateSubwayTransit(dt, stage);
       updateHqStageFlow(stage);
+      Snd.environment(stage);
       updateEnemies(dt);
       updateProjectiles(dt);
       updateProps(dt);
@@ -2870,6 +2884,8 @@
         if (message) showMessage(message, 1200);
       };
 
+      const start={concourse:W,gates:3*W,escalator:4*W,platform:7*W}[transit.stationSection];
+      if(start)for(const p of players)p.x=Math.max(start+60,p.x);
       if (transit.stationSection === "entrance" && lead >= flow.stairsExitX) {
         moveParty(flow.concourseStartX, "concourse", "地下鉄駅構内 / STATION CONCOURSE");
       } else if (transit.stationSection === "concourse" && lead >= flow.concourseExitX) {
@@ -2906,12 +2922,22 @@
         const nextPlatformX = 13 * W + 320;
         const parkingEntranceX = stage.stationFlow?.parkingEntranceX ?? 17920;
         const parkingStartX = stage.stationFlow?.parkingStartX ?? 18560;
+        if (transit.phase === "riding") {
+          for (const p of players) p.x=Math.min(p.x,insideRight);
+          for (const e of state.enemies) {
+            e.x=clamp(e.x,insideLeft,insideRight);
+            if (advanceX >= insideRight-15 && e.seated) {
+              e.seated=false; e.awakened=true;
+            }
+          }
+        }
         const minimumX = transit.phase === "parking" ? 19 * W + 60 : transit.phase === "exited" ? 13 * W + 60 : insideLeft;
         for (const player of players) {
           player.x = Math.max(player.x, minimumX);
         }
         const liveEnemies = state.enemies.some(enemy => !enemy.dead);
-        if (transit.phase === "riding" && advanceX >= insideRight && !liveEnemies) {
+        if (transit.phase === "riding" && advanceX >= insideRight && !liveEnemies &&
+            !(stage.waves[state.activeWave]?.x < insideRight)) {
           transit.phase = "exited";
           transit.stationSection = "nextPlatform";
           state.player.x = nextPlatformX;
@@ -2971,7 +2997,7 @@
       }
 
       for (const player of players) {
-        player.x = Math.min(player.x, config.gateX);
+        player.x = Math.min(player.x, config.gateX,config.boardX+70);
       }
 
       const nearDoor = players.some(player =>
@@ -3761,7 +3787,7 @@
         showMessage("カウンター", 520);
       }
       if (enemy.hp <= 0) {
-        Snd.playEnemyDead();
+        Snd.playEnemyDead(enemy.type,def);
         enemy.dead = true;
         enemy.death = 760;
         enemy.vz = 7;
@@ -4462,7 +4488,18 @@
 
     function updateCamera(stage) {
       let focusX = state.player.x;
-      if (state.player2) focusX = (state.player.x + state.player2.x) / 2;
+      if (state.player2) {
+        const p=state.player,q=state.player2;
+        const separation=W-220;
+        if(Math.abs(p.x-q.x)>separation){
+          const dir=Math.sign(q.x-p.x);
+          if(state.gameMode==="2p"){
+            const mid=(p.x+q.x)/2;
+            p.x=mid-dir*separation/2;q.x=mid+dir*separation/2;
+          }else q.x=p.x+dir*separation;
+        }
+        focusX=(p.x+q.x)/2;
+      }
       let minCamera = 0;
       let maxCamera = stage.width - W;
       if (stage.id === "subway" && state.subwayTransit) {
@@ -4493,7 +4530,9 @@
         }
       }
       const target = clamp(focusX - W * 0.42, minCamera, maxCamera);
-      state.camera += (target - state.camera) * 0.12;
+      const xs=[state.player.x,state.player2?.x??state.player.x];
+      const left=Math.max(...xs)-W+85,right=Math.min(...xs)-85;
+      state.camera=clamp(clamp(state.camera+(target-state.camera)*.12,left,right),minCamera,maxCamera);
     }
 
     function checkStageClear(dt, stage) {
@@ -4502,6 +4541,7 @@
       if (allWavesDone && !live) {
         state.stageClearDelay += dt;
         if (state.stageClearDelay === dt) {
+          Snd.motion("clear");
           showMessage(`${stage.bossName} 制圧`, 1200);
         }
         if (state.stageClearDelay > 1600) {
@@ -4540,6 +4580,7 @@
       drawBackground(stage);
       if (riding) drawTrainWindowMotion();
       lightScene(stage,t);
+      floorSheen(stage,t);
       if (state.mode === "select") {
         drawAttract();
       } else {
@@ -4711,6 +4752,7 @@
       ].sort((a, b) => drawableDepth(a) - drawableDepth(b));
 
       for (const item of drawables) {
+        if (Number.isFinite(item.x) && Math.abs(item.x-cam-W/2)>W/2+540 && item.type!=="train")continue;
         if (item.kind === "player") { drawPlayer(item); drawStrike(item); }
         else if (item.kind === "enemy") drawEnemy(item);
         else if (item._droppedWeapon) drawDroppedWeapon(item);
@@ -4882,39 +4924,15 @@
       if (options.alpha !== undefined) ctx.globalAlpha = options.alpha;
       if (options.rotation) ctx.rotate(options.rotation);
       if (options.flip) ctx.scale(-1, 1);
+      if(options.ground){
+        const gap=h*footOffset(source,sx,sy,sw,sh);
+        ctx.save();ctx.translate(0,-gap);reflectPose(source,sx,sy,sw,sh,-w/2,-h+gap,w,h);ctx.restore();
+      }
       ctx.drawImage(source, sx, sy, sw, sh, -w / 2, -h, w, h);
       ctx.restore();
       return true;
     }
 
-    function drawWalkSplitAtlasCell(img, cols, rows, cell, x, y, w, h, options = {}) {
-      const source = img.renderSource || img;
-      const imgW = source.naturalWidth || source.width || img.naturalWidth;
-      const imgH = source.naturalHeight || source.height || img.naturalHeight;
-      if ((!img.complete && !imgW) || !imgW) return false;
-      const cw = imgW / cols;
-      const ch = imgH / rows;
-      const sx = cell[0] * cw;
-      const sy = cell[1] * ch;
-      const upperRatio = options.upperRatio || 0.58;
-      const upperSourceH = ch * upperRatio;
-      const lowerSourceH = ch - upperSourceH;
-      const upperDestH = h * upperRatio;
-      const lowerDestH = h - upperDestH;
-      const frame = options.frame || 0;
-      const stride = (frame === 0 ? -1 : 1) * (options.stride || Math.max(5, w * 0.045));
-      ctx.save();
-      ctx.translate(x, y);
-      if (options.alpha !== undefined) ctx.globalAlpha = options.alpha;
-      if (options.rotation) ctx.rotate(options.rotation);
-      if (options.flip) ctx.scale(-1, 1);
-      ctx.drawImage(source, sx, sy, cw, upperSourceH, -w / 2, -h, w, upperDestH);
-      const lowerY = -h + upperDestH;
-      ctx.drawImage(source, sx, sy + upperSourceH, cw / 2, lowerSourceH, -w / 2 + stride, lowerY, w / 2, lowerDestH);
-      ctx.drawImage(source, sx + cw / 2, sy + upperSourceH, cw / 2, lowerSourceH, -stride, lowerY, w / 2, lowerDestH);
-      ctx.restore();
-      return true;
-    }
     function drawProp(prop) {
       if (prop.type === "parkedCar" || prop.type === "parkedBike") {
         if (prop.type === "parkedCar") {
@@ -5259,10 +5277,10 @@
       };
       const crops = {
         barrel: { left: 34, top: 8, right: 230, bottom: 150 },
-        crate: { left: 20, top: 24, right: 120, bottom: 125 },
-        container: { left: 10, top: 40, right: 32, bottom: 190 },
+        crate: { left: -42, top: 0, right: 98, bottom: 0 },
+        container: { left: -34, top: 0, right: 75, bottom: 0 },
         forklift: { left: 10, top: 8, right: 18, bottom: 70 },
-        crane: { left: 28, top: 0, right: 220, bottom: 20 }
+        crane: { left: 126, top: 0, right: 149, bottom: 20 }
       };
       const cell = propCells[prop.type] || propCells.barrel;
       const size = sizes[prop.type] || sizes.barrel;
@@ -5524,308 +5542,112 @@
       return "idle";
     }
 
-    function splitWalkSpriteFor(type, def) {
-      const stage3Split = {
-        shaolinFighter: { asset: "stage3ShaolinFighter", cols: 5, rows: 1, cell: [0, 0], size: 220 },
-        chineseMafiaHenchman: { asset: "stage3ChineseMafiaHenchman", cols: 3, rows: 1, cell: [0, 0], size: 196 },
-        chineseMafiaOfficer: { asset: "stage3ChineseMafiaOfficer", cols: 3, rows: 1, cell: [0, 0], size: 204 },
-        taiChiFighter: { asset: "stage3TaiChiFighter", cols: 4, rows: 1, cell: [0, 0], size: 210 },
-        chineseMafiaStaff: { asset: "stage3ChineseMafiaStaff", cols: 3, rows: 1, cell: [0, 0], size: 220 },
-        chineseMafiaKnife: { asset: "stage3ChineseMafiaKnife", cols: 3, rows: 1, cell: [0, 0], size: 202 },
-        greenBeretMajor: { asset: "stage4GreenBeretMajor", cols: 4, rows: 1, cell: [1, 0], size: 220 },
-        blackDragonMaster: { asset: "stage5BlackDragonMaster", cols: 4, rows: 2, cell: [0, 0], size: 286, height: 258, crop: { left: 10, top: 8, right: 10, bottom: 18 } },
-        haohGald: { asset: "haohGaldActions", cols: 4, rows: 2, cell: [0, 0], size: 268, height: 254 }
-      };
-      if (stage3Split[type]) return stage3Split[type];
-      const yakuzaCell = yakuzaCells[type];
-      if (yakuzaCell) return { asset: "yakuzaEnemies", cols: 2, rows: 2, cell: yakuzaCell.idle, size: type === "yakuzaKashira" ? 214 : 184 };
-      const bossCell = redrawnBossCells[type];
-      if (bossCell) return { asset: "blackFangBosses", cols: 4, rows: 2, cell: bossCell, size: def.big ? 218 : 198 };
-      const redrawnCell = redrawnEnemyCells[type];
-      if (redrawnCell) return { asset: "blackFangEnemies", cols: 5, rows: 4, cell: redrawnCell, size: def.bike ? 190 : def.big ? (def.boss ? 198 : 182) : def.boss ? 178 : 158 };
-      const extraCell = extraEnemyCells[type];
-      if (extraCell) return { asset: "extraEnemies", cols: 4, rows: 3, cell: extraCell, size: def.big ? (def.boss ? 178 : 154) : def.boss ? 146 : 126 };
-      return null;
+    // Tight source bounds measured on each original sheet (not evenly spaced).
+    const poseBounds = {
+      enemyAttacksA: [[11,113,155,149],[183,108,160,154],[359,97,168,165],[536,119,165,142],[724,109,150,155],[901,88,153,183],[1070,128,146,133],[1244,98,153,163],[1424,123,161,139],[1598,119,168,142],[11,405,148,131],[193,406,129,130],[359,405,168,106],[540,414,159,119],[716,430,161,101],[890,386,167,150],[1076,403,122,131],[1247,406,109,129],[1428,422,156,114],[1598,414,168,120],[29,618,97,178],[208,647,73,171],[362,621,127,195],[538,680,122,138],[713,653,153,165],[893,653,163,164],[1067,665,167,151],[1262,664,146,154],[1422,657,101,160],[1598,659,165,157]],
+      enemyAttacksB: [[11,96,179,167],[210,101,166,162],[396,104,189,158],[597,105,182,157],[791,92,183,170],[989,131,171,130],[1185,105,121,156],[1347,112,145,150],[1504,20,126,244],[1646,115,120,147],[36,318,110,232],[214,422,170,129],[397,325,122,204],[597,416,182,135],[805,336,128,216],[988,440,172,113],[1172,414,163,137],[1347,318,120,233],[1504,360,129,192],[1646,403,120,148],[17,652,169,166],[233,636,103,180],[418,613,124,204],[608,615,118,204],[791,662,155,155],[988,709,149,111],[1172,663,154,153],[1347,669,131,147],[1504,673,127,181],[1646,661,117,157]],
+      bossAttacks: [[32,51,297,222],[381,39,315,237],[745,46,316,230],[1074,52,360,221],[37,317,292,179],[377,337,330,192],[732,327,292,214],[1104,306,255,231],[26,559,290,224],[363,570,326,209],[719,558,307,226],[1079,577,335,208],[9,810,328,236],[351,846,354,202],[705,833,335,216],[1058,844,378,223]],
+      blackFangEnemies: [[51,34,169,225],[316,54,175,197],[583,22,235,246],[877,42,218,223],[1171,34,175,237],[22,321,248,206],[303,323,232,204],[581,304,227,223],[877,324,195,203],[1133,326,251,201],[31,583,186,224],[295,620,237,175],[590,578,210,234],[851,584,227,226],[1135,577,236,228],[23,908,247,159],[295,870,179,212],[573,882,245,198],[860,859,249,229],[1137,878,243,207]],
+      blackFangBosses: [[60,61,287,367],[407,63,328,370],[809,54,273,381],[1169,58,344,375],[68,548,250,412],[395,560,324,400],[778,537,365,423],[1152,512,384,512]],
+      bossBulldogAttacks: [[91,70,271,319],[442,119,365,268],[934,40,253,261],[51,519,403,134],[465,462,312,310],[883,398,227,376],[57,880,333,286],[479,837,279,329],[884,967,302,199]],
+      haohGaldActions: [[16,97,456,285],[534,40,264,281],[911,76,415,310],[1393,140,334,211],[69,458,296,368],[532,463,246,358],[905,605,421,217],[1368,584,365,238]],
+      haohGaldUltimates: [[16,110,584,389],[649,31,584,511],[17,633,586,542],[633,735,613,390]],
+      kingDragonPhase2Attacks: [[35,88,505,329],[576,55,447,365],[1047,37,474,412],[46,544,378,395],[611,527,300,429],[1045,518,485,500]],
+      kingDragonPhase1Attacks: [[51,108,528,398],[686,95,551,423],[41,707,535,414],[705,674,357,454]],
+      kingDragonFinalAttacks: [[80,5,433,523],[633,84,574,419],[13,655,607,402],[633,687,604,436]],
+      stage5BlackDragonMaster: [[61,49,318,328],[461,76,380,301],[863,70,427,307],[1306,82,328,295],[25,458,340,302],[449,423,402,279],[879,446,403,335],[1324,439,418,331]],
+      stage4GreenBeretMajor: [[139,157,317,455],[613,95,314,517],[1080,122,513,490],[1624,180,525,429]],
+      stage3ShaolinFighter: [[43,244,311,378],[429,197,414,256],[884,131,226,446],[1157,209,353,410],[1510,215,450,407]],
+      stage3ChineseMafiaHenchman: [[185,115,328,503],[740,120,528,498],[1412,167,553,449]],
+      stage3ChineseMafiaOfficer: [[181,58,337,735],[635,87,456,706],[1202,87,523,706]],
+      stage3TaiChiFighter: [[55,166,336,450],[452,170,428,446],[880,178,601,440],[1510,155,407,461]],
+      stage3ChineseMafiaStaff: [[129,166,393,460],[653,201,759,425],[1420,73,497,558]],
+      stage3ChineseMafiaKnife: [[127,206,381,380],[739,187,625,403],[1521,123,502,467]],
+      yakuzaEnemies: [[145,92,294,445],[724,42,384,504],[90,718,466,399],[672,679,546,452]]
+    };
+    const uniquePoses = {
+      shaolinFighter:'stage3ShaolinFighter',chineseMafiaHenchman:'stage3ChineseMafiaHenchman',
+      chineseMafiaOfficer:'stage3ChineseMafiaOfficer',taiChiFighter:'stage3TaiChiFighter',
+      chineseMafiaStaff:'stage3ChineseMafiaStaff',chineseMafiaKnife:'stage3ChineseMafiaKnife',
+      blackDragonMaster:'stage5BlackDragonMaster',bossBulldog:'bossBulldogAttacks'
+    };
+    function enemyPose(e){
+      const type=e.type, attacking=!e.dead && !e.hurt && e.attacking>0, v=e.attackVariant??0;
+      const sheet=uniquePoses[type];
+      if(sheet)return [sheet,attacking?1+v%(poseBounds[sheet].length-1):0];
+      if(type==='greenBeretMajor')return ['stage4GreenBeretMajor',e.seated?0:attacking?2+v%2:1];
+      if(type==='haohGald')return attacking&&v>=8?['haohGaldUltimates',v%4]:['haohGaldActions',attacking?v%8:0];
+      if(yakuzaCells[type])return ['yakuzaEnemies',yakuzaCells[type].idle[0]+(attacking?2:0)];
+      if(attacking){
+        const dragon=kingDragonAttackAtlases[type];
+        if(dragon)return [dragon.asset,v%dragon.cells.length];
+        if(bossAttackCells[type]!==undefined)return ['bossAttacks',bossAttackCells[type]+4*(v%4)];
+        const attack=enemyAttackCells[type];
+        if(attack)return ['enemyAttacks'+attack[0],attack[1]+10*(v%3)];
+      }
+      const boss=redrawnBossCells[type];
+      if(boss)return ['blackFangBosses',boss[1]*4+boss[0]];
+      const [x,y]=redrawnEnemyCells[type];
+      return ['blackFangEnemies',y*5+x];
     }
-    function drawEnemy(e) {
-      const def = enemyDefs[e.type];
-      const splitWalkSprite = splitWalkSpriteFor(e.type, def);
-      if (splitWalkSprite && !def.bike && e.moving && e.attacking === 0 && e.hurt === 0 && !e.dead && !e.seated) {
-        const frame = Math.floor(((e.walkClock || 0) + e.aiSeed * 80) / 190) % 2;
-        drawShadow(e.x, e.y, e.w, e.z);
-        drawWalkSplitAtlasCell(
-          assets[splitWalkSprite.asset],
-          splitWalkSprite.cols,
-          splitWalkSprite.rows,
-          splitWalkSprite.cell,
-          e.x,
-          e.y - e.z + 5,
-          splitWalkSprite.size,
-          splitWalkSprite.height || splitWalkSprite.size,
-          {
-            crop: splitWalkSprite.crop,
-            flip: e.facing < 0,
-            frame,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1
-          }
-        );
-        if (def.boss || e.hp < e.maxHp) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
+
+    // Sheet B has transparent strips from a previous grid export.
+    // Close only those seams, without sampling neighbours or the printed dividers.
+    const repairedPoses=new Map();
+    function cleanAttack(index,img,x,y,w,h){
+      if(repairedPoses.has(index))return repairedPoses.get(index);
+      const c=document.createElement('canvas');
+      c.width=w;c.height=h;
+      const g=c.getContext('2d');
+      let dest=0;
+      for(let start=x;start<x+w;){
+        const column=Math.floor(start/177);
+        const end=Math.min(x+w,column*177+172);
+        if(end>start){
+          g.drawImage(img,start,y,end-start,h,dest,0,end-start,h);
+          dest+=end-start;
         }
-        return;
+        start=(column+1)*177+6;
       }
-      const chinatownAtlas = {
-        shaolinFighter: { asset: "stage3ShaolinFighter", cols: 5, frame: e.attacking > 0 ? clamp((e.attackVariant ?? 0) + 1, 1, 4) : 0, size: 220 },
-        chineseMafiaHenchman: { asset: "stage3ChineseMafiaHenchman", cols: 3, frame: e.attacking > 0 ? 1 + ((e.attackVariant ?? 0) % 2) : 0, size: 196 },
-        chineseMafiaOfficer: { asset: "stage3ChineseMafiaOfficer", cols: 3, frame: e.attacking > 0 ? (e.attacking > 150 ? 2 : 1) : 0, size: 204 },
-        taiChiFighter: { asset: "stage3TaiChiFighter", cols: 4, frame: e.attacking > 0 ? clamp((e.attackVariant ?? 0) + 1, 1, 3) : 0, size: 210 },
-        chineseMafiaStaff: { asset: "stage3ChineseMafiaStaff", cols: 3, frame: e.attacking > 0 ? 1 + ((e.attackVariant ?? 0) % 2) : 0, size: 220 },
-        chineseMafiaKnife: { asset: "stage3ChineseMafiaKnife", cols: 3, frame: e.attacking > 0 ? 1 + ((e.attackVariant ?? 0) % 2) : 0, size: 202 }
-      }[e.type];
-      if (chinatownAtlas) {
-        drawShadow(e.x, e.y, e.w, e.z);
-        drawAtlasCell(
-          assets[chinatownAtlas.asset],
-          chinatownAtlas.cols,
-          1,
-          [chinatownAtlas.frame, 0],
-          e.x,
-          e.y - e.z + 5,
-          chinatownAtlas.size,
-          chinatownAtlas.size,
-          {
-            flip: e.facing < 0,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-            rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-          }
-        );
-        if (e.hp < e.maxHp) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
-        }
-        return;
+      repairedPoses.set(index,c);
+      return c;
+    }
+
+    function drawEnemy(e){
+      const def=enemyDefs[e.type];
+      let [sheet,index]=enemyPose(e);
+      if(!assets[sheet].naturalWidth && e.attacking){
+        [sheet,index]=enemyPose({...e,attacking:0});
       }
-      if (e.type === "greenBeretMajor") {
-        drawShadow(e.x, e.y, e.w, e.z);
-        const frame = e.seated ? 0 : e.attacking > 0 ? ((e.attackVariant || 0) % 2 ? 3 : 2) : 1;
-        drawAtlasCell(assets.stage4GreenBeretMajor, 4, 1, [frame, 0], e.x, e.y - e.z + 5, 220, 220, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-          rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-        });
-        if (e.hp < e.maxHp) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
-        }
-        return;
+      let img=assets[sheet];
+      if(!img.naturalWidth)return;
+      let [sx,sy,sw,sh]=poseBounds[sheet][index];
+      if(sheet==='enemyAttacksB'){
+        img=cleanAttack(index,img,sx,sy,sw,sh);sx=sy=0;
       }
-      if (e.type === "blackDragonMaster") {
-        drawShadow(e.x, e.y, e.w, e.z);
-        const frame = e.attacking > 0 ? clamp((e.attackVariant ?? 0) + 1, 1, 7) : 0;
-        drawAtlasCell(
-          assets.stage5BlackDragonMaster,
-          4,
-          2,
-          [frame % 4, Math.floor(frame / 4)],
-          e.x,
-          e.y - e.z + 8,
-          286,
-          258,
-          {
-            crop: { left: 10, top: 8, right: 10, bottom: 18 },
-            flip: e.facing < 0,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-            rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.06 * e.facing : 0
-          }
-        );
-        drawEnemyHp(e, def);
-        return;
-      }
-      const redrawnBossCell = redrawnBossCells[e.type];
-      const redrawnCell = redrawnEnemyCells[e.type];
-      const extraCell = extraEnemyCells[e.type];
-      const sprite = redrawnBossCell
-        ? { img: assets.blackFangBosses, cols: 4, rows: 2, cell: redrawnBossCell }
-        : redrawnCell
-        ? { img: assets.blackFangEnemies, cols: 5, rows: 4, cell: redrawnCell }
-        : extraCell
-        ? { img: assets.extraEnemies, cols: 4, rows: 3, cell: extraCell }
-        : { img: assets.actors, cols: 4, rows: 2, cell: actorCells[e.type] || actorCells.spike };
-      const size = redrawnBossCell
-        ? def.big ? 218 : 198
-        : redrawnCell
-        ? def.bike ? 190 : def.big ? (def.boss ? 198 : 182) : def.boss ? 178 : 158
-        : def.big ? (def.boss ? 178 : 154) : def.boss ? 146 : 126;
-      drawShadow(e.x, e.y, e.w, e.z);
-      const yakuzaCell = yakuzaCells[e.type];
-      if (yakuzaCell) {
-        const cell = e.attacking > 0 ? yakuzaCell.attack : yakuzaCell.idle;
-        const drawSize = e.type === "yakuzaKashira" ? 214 : 184;
-        drawAtlasCell(assets.yakuzaEnemies, 2, 2, cell, e.x, e.y - e.z + 5, drawSize, drawSize, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1
-        });
-        if (e.hp < e.maxHp) drawEnemyHp(e, def);
-        return;
-      }
-      if (e.type === "bossBulldog" && !e.dead) {
-        const variant = e.attacking > 0 ? clamp(e.attackVariant ?? 0, 0, 7) + 1 : 0;
-        const cell = [variant % 3, Math.floor(variant / 3)];
-        drawAtlasCell(assets.bossBulldogAttacks, 3, 3, cell, e.x, e.y - e.z + 8, 292, 276, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-          rotation: e.hurt > 0 ? 0.06 * e.facing : 0
-        });
-        drawEnemyHp(e, def);
-        return;
-      }
-      if (e.type === "haohGald" && !e.dead) {
-        const variant = e.attacking > 0 ? clamp(e.attackVariant ?? 0, 0, haohGaldMoves.length - 1) : 0;
-        const ultimate = variant >= 8;
-        const localVariant = ultimate ? variant - 8 : variant;
-        const cells = ultimate
-          ? [[0, 0], [1, 0], [0, 1], [1, 1]]
-          : [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]];
-        drawAtlasCell(
-          ultimate ? assets.haohGaldUltimates : assets.haohGaldActions,
-          ultimate ? 2 : 4,
-          2,
-          cells[localVariant],
-          e.x,
-          e.y - e.z + 6,
-          ultimate ? 310 : 268,
-          ultimate ? 282 : 254,
-          { flip: e.facing < 0, alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1 }
-        );
-        drawEnemyHp(e, def);
-        return;
-      }
-      const kingDragonAtlas = kingDragonAttackAtlases[e.type];
-      if (kingDragonAtlas && e.attacking > 0 && !e.dead) {
-        const variant = clamp(e.attackVariant ?? 0, 0, kingDragonAtlas.cells.length - 1);
-        const [attackW, attackH] = kingDragonAtlas.sizes[variant];
-        const drawnAttack = drawAtlasCell(
-          assets[kingDragonAtlas.asset],
-          kingDragonAtlas.cols,
-          kingDragonAtlas.rows,
-          kingDragonAtlas.cells[variant],
-          e.x,
-          e.y - e.z + 5,
-          attackW,
-          attackH,
-          {
-            flip: e.facing < 0,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1
-          }
-        );
-        if (drawnAttack) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
-          return;
-        }
-      }
-      const bossAttackCell = bossAttackCells[e.type];
-      if (bossAttackCell !== undefined && e.attacking > 0 && !e.dead) {
-        const row = clamp(e.attackVariant ?? 0, 0, 3);
-        const bossAttackSizes = {
-          tigerLee: [250, 230],
-          raven: [274, 236],
-          carmilla: [260, 230],
-          // 立ち絵（218）と同じ背丈・同じ体格に合わせて実測（他のボスのように攻撃で1.3倍に膨らませない）
-          gald: [290, 198],
-        };
-        const [attackW, attackH] = bossAttackSizes[e.type] || [250, 230];
-        const drawnBossAttack = drawAtlasCell(assets.bossAttacks, 4, 4, [bossAttackCell, row], e.x, e.y - e.z + 5, attackW, attackH, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-          rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-        });
-        if (drawnBossAttack) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
-          return;
-        }
-      }
-      const attackCell = enemyAttackCells[e.type];
-      if (attackCell && e.attacking > 0 && !e.dead) {
-        const attackAsset = attackCell[0] === "A" ? assets.enemyAttacksA : assets.enemyAttacksB;
-        const row = clamp(e.attackVariant ?? 0, 0, 2);
-        const attackW = def.bike ? 222 : def.big ? 214 : def.boss ? 202 : 184;
-        const attackH = def.bike ? 214 : def.big ? 226 : def.boss ? 218 : 206;
-        const drawnAttack = drawAtlasCell(attackAsset, 10, 3, [attackCell[1], row], e.x, e.y - e.z + 7, attackW, attackH, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-          rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-        });
-        if (drawnAttack) {
-          if (def.boss || e.hp < e.maxHp) {
-            ctx.save();
-            ctx.translate(e.x, e.y - e.z);
-            drawEnemyHp(e, def);
-            ctx.restore();
-          }
-          return;
-        }
-      }
-      if (!def.bike && e.moving && e.attacking === 0 && e.hurt === 0 && !e.dead) {
-        const frame = Math.floor(((e.walkClock || 0) + e.aiSeed * 80) / 190) % 2;
-        const walkSize = def.big ? (def.boss ? 178 : 158) : def.boss ? 148 : 130;
-        if (redrawnBossCell || redrawnCell || extraCell) {
-          drawWalkSplitAtlasCell(sprite.img, sprite.cols, sprite.rows, sprite.cell, e.x, e.y - e.z + 4, size, size, {
-            flip: e.facing < 0,
-            frame,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1
-          });
-        } else {
-          const walk = walkCells[e.type] || walkCells.bulldog;
-          drawAtlasCell(assets.walkCycle, 4, 4, walk[frame], e.x, e.y - e.z + 4, walkSize, walkSize, {
-            flip: e.facing < 0,
-            alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1
-          });
-        }
-        if (def.boss || e.hp < e.maxHp) {
-          ctx.save();
-          ctx.translate(e.x, e.y - e.z);
-          drawEnemyHp(e, def);
-          ctx.restore();
-        }
-        return;
-      }
-      const bob = (redrawnBossCell || redrawnCell || extraCell) && e.moving && !e.dead ? Math.sin((e.walkClock || 0) / 120) * 3 : 0;
-      const drawn = drawAtlasCell(sprite.img, sprite.cols, sprite.rows, sprite.cell, e.x, e.y - e.z + 4 + bob, size, size, {
-        flip: e.facing < 0,
-        alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-        rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-      });
-      if (!drawn && (redrawnBossCell || redrawnCell || extraCell)) {
-        drawAtlasCell(assets.actors, 4, 2, actorCells.spike, e.x, e.y - e.z + 4, size, size, {
-          flip: e.facing < 0,
-          alpha: e.hurt > 0 && Math.floor(now() / 60) % 2 === 0 ? 0.72 : 1,
-          rotation: e.dead ? -Math.PI / 2.8 : e.hurt > 0 ? 0.08 * e.facing : 0
-        });
-      }
-      if (e.attacking > 0) {
-        drawAtlasCell(assets.props, 4, 2, propCells.impact, e.x + e.facing * 42, e.y - e.z - 26, 70, 70, {
-          flip: e.facing < 0,
-          alpha: 0.72
-        });
-      }
-      if (def.boss || e.hp < e.maxHp) {
-        ctx.save();
-        ctx.translate(e.x, e.y - e.z);
-        drawEnemyHp(e, def);
-        ctx.restore();
+      const attack=e.attacking>0&&!e.dead&&!e.hurt;
+      const base=def.bike?112:def.big?140:def.boss?132:116;
+      const ratio=sw/sh;
+      const h=Math.min(base*(e.seated?.8:1),base*(attack?1.68:1.38)/ratio);
+      const w=h*ratio;
+      const stride=e.moving&&!attack&&!e.dead?Math.sin((e.walkClock||0)/90):0;
+      drawShadow(e.x,e.y,e.w,e.z);
+      ctx.save();
+      ctx.translate(e.x,e.y-e.z-Math.abs(stride)*3);
+      ctx.scale(e.facing,1);
+      if(e.dead){
+        ctx.globalAlpha=clamp(e.death/400,0,1);
+        ctx.rotate(-1.36*clamp((760-e.death)/310,0,1));
+      }else if(e.hurt>0){
+        ctx.rotate(-.08);
+        if(Math.floor(now()/60)%2===0)ctx.globalAlpha=.68;
+      }else ctx.rotate(stride*.027);
+      const left=-w*(attack?.395:.5);
+      if(!e.dead&&!e.z)reflectPose(img,sx,sy,sw,sh,left,-h,w,h);
+      ctx.drawImage(img,sx,sy,sw,sh,left,-h,w,h);
+      ctx.restore();
+      if(!e.dead && (def.boss||e.hp<e.maxHp)){
+        ctx.save();ctx.translate(e.x,e.y-e.z-h+e.h+24);drawEnemyHp(e,def);ctx.restore();
       }
     }
 
@@ -6141,6 +5963,33 @@
     }
 
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    function floorSheen(stage,t){
+      if(!['bronx','port','chinatown','fortress'].includes(stage.id))return;
+      const colors=['#71d7ff','#ffae51',stage.accent];
+      ctx.save();
+      ctx.globalCompositeOperation='screen';
+      for(let i=0;i<3;i++){
+        const x=((200+i*420-state.camera*.68)%1260+1260)%1260-150;
+        const glow=ctx.createLinearGradient(x-90,0,x+90,0);
+        glow.addColorStop(0,colors[i]+'00');glow.addColorStop(.5,colors[i]+'29');glow.addColorStop(1,colors[i]+'00');
+        ctx.fillStyle=glow;
+        for(let j=0;j<110;j++){
+          const z=j/110, y=356+z*185;
+          const w=(18+88*z)*(.55+.45*Math.sin(j*29.9));
+          const offset=24*Math.sin(j*72.14+i)+6*Math.sin(j*9+(reduceMotion?0:t*.002));
+          ctx.fillRect(x-w+offset,y,w*2,.45+z*1.3);
+        }
+      }
+      ctx.restore();
+    }
+
+    function reflectPose(img,sx,sy,sw,sh,dx,dy,w,h){
+      if(state.stageIndex===3)return;
+      ctx.save();ctx.globalAlpha*=state.stageIndex<2?.17:.085;
+      ctx.transform(1,0,.12,-.39,0,0);
+      ctx.drawImage(img,sx,sy,sw,sh,dx,dy,w,h);ctx.restore();
+    }
+
     function lightScene(stage,t) {
       ctx.save();
       const hue=['#27beff','#62dcff','#ff7634','#74ffd8','#ffc861','#ff4123'][state.stageIndex];
@@ -6204,6 +6053,11 @@
       ctx.save();ctx.globalCompositeOperation='lighter';
       for(const s of state.sparks){
         const a=clamp(s.life/280,0,1);
+        if(a>.68){
+          const light=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,22);
+          light.addColorStop(0,s.color);light.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.globalAlpha=.125*a;ctx.fillStyle=light;ctx.fillRect(s.x-22,s.y-22,44,44);
+        }
         ctx.globalAlpha=a*.72;ctx.strokeStyle=s.color;ctx.lineWidth=2.6*a;
         ctx.beginPath();ctx.moveTo(s.x,s.y);
         ctx.lineTo(s.x-s.vx*4*a,s.y-s.vy*4*a);ctx.stroke();
@@ -6275,7 +6129,7 @@
         ctx.fillStyle = "#4de6b0";
         ctx.font = "bold 14px Courier New";
         ctx.textAlign = "right";
-        ctx.fillText("🛡 INVINCIBLE", 932, 92);
+        ctx.fillText("無敵 ON", 931, 104);
         ctx.textAlign = "left";
       }
       if (state.heroKey === "jack") drawJackCommandPanel();
@@ -6294,14 +6148,14 @@
         ctx.textAlign = "left";
       }
       const stageProgress = state.player.x / stage.width;
-      drawBar(720, 84, 210, 7, stageProgress, stage.accent);
+      drawBar(720, 75, 210, 7, stageProgress, stage.accent);
       const boss = state.enemies.find(e => enemyDefs[e.type].boss && !e.dead);
       if (boss) {
         ctx.fillStyle = "rgba(0,0,0,0.66)";
         ctx.fillRect(230, 488, 500, 24);
         ctx.fillStyle = "#f4f0dd";
         ctx.font = "bold 14px Meiryo";
-        ctx.fillText(boss.label, 244, 505);
+        ctx.fillText(boss.label, 244, 505,108);
         drawBar(360, 495, 360, 8, boss.hp / boss.maxHp, "#e84122");
       }
       const hw = state.player.heldWeapon;
@@ -6309,17 +6163,17 @@
         const WEAPON_ICONS = { gun: '拳銃', knife: 'ナイフ', iron_pipe: '鉄パイプ', whip: 'ムチ' };
         const AMMO_COLORS = { gun: '#f6c21a', knife: '#c0c0c0', iron_pipe: '#aaaacc', whip: '#cc9944' };
         ctx.fillStyle = "rgba(0,0,0,0.72)";
-        ctx.fillRect(150, 46, 190, 24);
+        ctx.fillRect(22, 108, 190, 24);
         ctx.strokeStyle = AMMO_COLORS[hw.type];
         ctx.lineWidth = 1;
-        ctx.strokeRect(150, 46, 190, 24);
+        ctx.strokeRect(22, 108, 190, 24);
         ctx.fillStyle = AMMO_COLORS[hw.type];
         ctx.font = "bold 13px Meiryo";
         ctx.textAlign = "left";
-        ctx.fillText(`${WEAPON_ICONS[hw.type]}  ×${hw.ammo}`, 162, 63);
+        ctx.fillText(`${WEAPON_ICONS[hw.type]}  ×${hw.ammo}`, 34, 125);
         ctx.fillStyle = "rgba(255,255,255,0.55)";
         ctx.font = "11px Meiryo";
-        ctx.fillText("J で使用", 300, 63);
+        ctx.fillText("J で使用", 172, 125);
       }
     }
 
@@ -6336,6 +6190,12 @@
     }
 
     function drawHeroCommandPanel(title, list, stroke, x, y, w) {
+      const busy=state.enemies.some(e=>!e.dead) || state.hqTransit || state.subwayTransit;
+      if(busy && !state.paused && !pressed("h")){
+        ctx.save();ctx.fillStyle="#091021d9";ctx.fillRect(789,115,141,23);
+        ctx.font="bold 12px Meiryo";ctx.fillStyle="#ffe8a3";ctx.fillText("H 長押し  技一覧",806,131);
+        ctx.restore();return;
+      }
       const split = Math.ceil(list.length / 2);
       const rows = Math.max(split, list.length - split);
       const rowHeight = 19;
@@ -6511,7 +6371,7 @@
       _aiThinkTimer = Math.max(0, _aiThinkTimer - dt);
       if (_aiThinkTimer === 0) {
         _aiThinkTimer = 180 + Math.random() * 280;
-        if (enemies.length === 0) {
+        if (enemies.length === 0 || Math.abs(p1.x-player.x)>400) {
           // 敵がいないとき: 1Pについていく（1Pより前に出ない）
           const dx = p1.x - player.x;
           const dy = p1.y - player.y;
@@ -6529,7 +6389,8 @@
           const dx = nearest.x - player.x;
           const dy = nearest.y - player.y;
           const reach = (heroDef.reach || 68) + 22;
-          if (nearestDist < reach) {
+          if (nearestDist < reach && Math.abs(dy)<39) {
+            if(!player.attacking && dx) player.facing=Math.sign(dx);
             _aiInputs = {
               mx: 0, my: 0,
               attack: player.attacking === 0,
@@ -6958,6 +6819,7 @@
         }
       }
       function stopBGM(){
+        stopScene();
         clearInterval(_tid);_tid=null;_seq=null;
         if(_bgmOut && _ctx){
           const t=_ctx.currentTime;
@@ -7063,10 +6925,106 @@
         noize(base * 2.5, t, dur * 0.55, p.v * 0.25, 'bandpass');
       }
 
-      function playEnemyDead() {
-        const t = ac().currentTime;
-        noize(280, t, 0.10, 0.48, 'lowpass');
-        tone('sawtooth', 90 + Math.random() * 60, t, 0.14, 0.28);
+      let lastCry=-1, scene='', bed, nextSound=0, beat=0;
+      function playEnemyDead(type,def){
+        const c=ac(),t=c.currentTime;
+        if(t-lastCry<.15 && !def.boss)return;
+        lastCry=t;
+        const high=['viper','carmilla'].includes(type);
+        const pitch=(high?310:def.big?128:188)*(.88+Math.random()*.26);
+        const len=def.boss?.78:.33+Math.random()*.19;
+        const o=c.createOscillator(),g=c.createGain();
+        o.type='sawtooth';
+        o.frequency.setValueAtTime(pitch*.78,t);
+        o.frequency.exponentialRampToValueAtTime(pitch*1.33,t+.055);
+        for(let i=1;i<=13;i++)o.frequency.linearRampToValueAtTime(pitch*(1.3-i*.058+Math.sin(i*2.5)*.045),t+.055+(len-.055)*i/13);
+        // Moving vowel resonances and a breathy tail for a short arcade KO cry.
+        for(const [hz,q,vol] of [[750,5,.36],[1210,7,.29],[2640,9,.15]]){
+          const f=c.createBiquadFilter(),a=c.createGain();
+          f.type='bandpass';f.Q.value=q;
+          f.frequency.setValueAtTime(hz*(high?1.16:1),t);
+          f.frequency.linearRampToValueAtTime(hz*.67,t+len);
+          a.gain.value=vol;o.connect(f);f.connect(a);a.connect(g);
+        }
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.86,t+.026);
+        g.gain.linearRampToValueAtTime(.55,t+len*.55);g.gain.exponentialRampToValueAtTime(.001,t+len);
+        g.connect(c.destination);o.start(t);o.stop(t+len+.01);
+        noize(1500,t+.03,len,.092,'bandpass');noize(250,t,.16,.4,'lowpass');
+      }
+      function motion(kind){
+        const t=ac().currentTime;
+        if(kind==='land'){tone('sine',82,t,.14,.19);noize(460,t,.12,.29,'lowpass')}
+        if(kind==='jump'){noize(1350,t,.15,.12,'bandpass');tone('triangle',187,t,.085,.065)}
+        if(kind==='swing'){noize(920,t,.11,.22,'bandpass');noize(2400,t+.023,.078,.08,'bandpass')}
+        if(kind==='clear'){[390,585,780].forEach((hz,i)=>tone('triangle',hz,t+i*.1,.4,.2))}
+      }
+      function stopScene(){
+        if(bed){
+          const old=bed;old.gain.setTargetAtTime(0,_ctx.currentTime,.055);
+          for(const node of old.sources)node.stop(_ctx.currentTime+.32);
+          setTimeout(()=>old.disconnect(),400);
+        }
+        bed=null;scene='';
+      }
+      function environment(stage){
+        if(state.mode!=='play'||pausedMusic)return;
+        const c=_ctx,t=c.currentTime;
+        const key=stage.id==='subway'?state.subwayTransit.phase:
+          stage.id==='hq'?currentHqArea(stage)?.id:stage.id;
+        const train=key==='riding',rain=key==='bronx'||key==='port';
+        if(scene!==key){
+          const previous=scene;stopScene();scene=key;nextSound=t;beat=0;
+          bed=c.createGain();bed.sources=[];bed.connect(c.destination);
+          bed.gain.setValueAtTime(.001,t);bed.gain.linearRampToValueAtTime(.55,t+.32);
+          const buf=c.createBuffer(1,Math.ceil(c.sampleRate*2.7),c.sampleRate),samples=buf.getChannelData(0);
+          for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+          const noise=c.createBufferSource();noise.buffer=buf;noise.loop=true;
+          const low=c.createBiquadFilter();low.type='lowpass';
+          low.frequency.value=train?360:rain?5100:key==='arriving'?1100:540;
+          const amp=c.createGain();amp.gain.value=train?.48:rain?.065:.095;
+          noise.connect(low);low.connect(amp);amp.connect(bed);noise.start(t);bed.sources.push(noise);
+          if(previous && (stage.id==='hq'||key==='open'||train||key==='exited')){
+            tone('sine',932,t,.41,.16);tone('sine',698,t+.17,.48,.14);
+            noize(1750,t+.14,.64,.2,'bandpass');
+          }
+          if(train||key==='arriving'||key==='parking'||key==='fortress'){
+            for(const hz of [55,109,166]){
+              const motor=c.createOscillator(),v=c.createGain();motor.type='triangle';
+              motor.frequency.setValueAtTime(hz*(train?.58:1),t);
+              motor.frequency.linearRampToValueAtTime(hz*(key==='arriving'?.5:1),t+2.4);
+              v.gain.value=train?.068:.028;motor.connect(v);v.connect(bed);
+              motor.start(t);bed.sources.push(motor);
+            }
+          }
+        }
+        if(t<nextSound)return;
+        beat++;
+        if(train){
+          const gap=Math.max(.48,.88-beat*.055);
+          for(const offset of [0,gap*.28]){
+            tone('triangle',offset?114:88,t+offset,.19,.29,bed);
+            noize(640,t+offset,.15,.56,'lowpass',bed);
+            noize(2600,t+offset,.095,.115,'bandpass',bed);
+          }
+          if(beat%11===0)tone('sine',1570,t,.62,.03,bed);
+          nextSound=t+gap;
+        }else{
+          nextSound=t+2.1+Math.random()*2.2;
+          if(key==='port'){
+            noize(940,t,2.1,.4,'lowpass',bed);
+            if(beat%3===1)for(const hz of [110,146])tone('triangle',hz,t,1.9,.13,bed);
+          }else if(key==='bronx'||key==='chinatown'){
+            noize(700,t,1.55,.26,'bandpass',bed);
+            if(beat%3===2)for(const hz of [340,430])tone('triangle',hz,t,.32,.065,bed);
+          }else if(key==='casino'){
+            for(let i=0;i<4;i++)tone('sine',1010+Math.random()*800,t+i*.075,.19,.084,bed);
+          }else if(key==='arriving'||key==='stopped'){
+            noize(2600,t,1.3,.14,'bandpass',bed);tone('sine',1290,t,1.1,.05,bed);
+          }else{
+            tone('triangle',key==='fortress'?59:97,t,1.4,.08,bed);
+            noize(410,t,.48,.24,'lowpass',bed);
+          }
+        }
       }
 
       return {
@@ -7075,7 +7033,7 @@
         resumeBGM() { pausedMusic=false; if (_ctx?.state === 'suspended') _ctx.resume();  },
         stageId:    i => STAGE_BGM[i] || 'bronx',
         playHit, playSwing, playMetalDrop, playBreak, playPickup,
-        playVoice, playEnemyDead,
+        playVoice, playEnemyDead, motion, environment,
         playStageClear() { stopBGM(); startBGM('stageclear'); },
         playGameOver()   { stopBGM(); startBGM('gameover');   },
       };
