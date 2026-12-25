@@ -1,0 +1,54 @@
+name: Asset format
+# 画像は原則WebP（CLAUDE.md「画像アセットの方針」）。2026-08 にWebP化した3週間後に
+# PNGが235枚・384MB戻っていた（例外もエラーも出ないので誰も気づかなかった）。
+# 直し方: python3 scripts/optimize-assets.py --dir assets/<game>
+on:
+  push:
+    paths:
+      - 'assets/**'
+      - 'scripts/verify-asset-format.mjs'
+      - '.github/workflows/asset-format.yml'
+  pull_request:
+    paths:
+      - 'assets/**'
+      - 'scripts/verify-asset-format.mjs'
+      - '.github/workflows/asset-format.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  asset-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /assets/
+            /scripts/verify-asset-format.mjs
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+      # assets/ を取り込めていないと、検査は「対象なし」で合格してしまう
+      - name: assets を取り込めていることを確認
+        run: |
+          n=$(find assets -type f | wc -l)
+          echo "assets のファイル数: $n"
+          [ "$n" -ge 1000 ]
+      - run: node scripts/verify-asset-format.mjs
+      # 故障の注入: 200KB の偽の PNG / JPG を置くと、検査が失敗すること
+      - name: PNG と JPG を足すと赤くなることを確認
+        run: |
+          for ext in png jpg; do
+            f="assets/__inject__.$ext"
+            truncate -s 200K "$f"
+            if node scripts/verify-asset-format.mjs > /dev/null; then
+              echo "::error::偽の $ext を検出できませんでした"
+              rm -f "$f"
+              exit 1
+            fi
+            rm -f "$f"
+            echo "偽の $ext を検出"
+          done
