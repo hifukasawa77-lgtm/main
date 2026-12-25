@@ -88,7 +88,7 @@ self.addEventListener('fetch', event => {
   //   respondWith に渡した約束が拒否で終わると、ページ側に届くのは理由の消えた
   //   `TypeError: Failed to fetch` だけになる。Cache Storage は端末によっては
   //   （容量枯渇・シークレットタブ・破損）使えないことがあり、caches.match 自体が落ちる。
-  if (isHTML) {
+  if (isHTML || url.pathname.endsWith('/data/catalog-meta.json')) {
     // network-first: 最新のページを取得し、成功時はキャッシュも更新。
     // オフライン時はキャッシュ→トップにフォールバック。
     event.respondWith((async () => {

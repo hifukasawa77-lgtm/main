@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  const META_URL = 'data/catalog-meta.json?v=20261114';
+  const META_URL = 'data/catalog-meta.json?v=20261225';
   const NEW_DAYS = 45;          // 公開からこの日数以内なら NEW 印
   const SORT_KEY = 'portal-cat-sort';
 
@@ -50,7 +50,7 @@
       'g-sim': 'シミュレーション', 'g-card': 'カードゲーム', 'g-rpg': 'RPG', 'g-word': 'ことば・タイピング', 'g-ai': 'AI・実験',
       'cat-empty': '条件に合うゲームがありません。', 'cat-reset': '条件をクリア',
       count: (n, t) => `${t}作品中 ${n}作品を表示`,
-      'new-badge': 'NEW', 'mobile-badge': '📱 スマホ対応', added: d => `公開 ${d}`,
+      'new-badge': 'NEW', 'mobile-badge': '📱 スマホ対応', updated: d => `更新 ${d}`, added: d => `公開 ${d}`,
       more: '詳しく ▾', less: '閉じる ▴', 'to-top': 'ページの先頭へ',
       'res-game': 'ゲーム', 'res-tool': 'ツール', 'res-section': 'セクション',
       'res-none': '見つかりませんでした。別のことばで試してください。', 'res-count': n => `${n}件`,
@@ -85,7 +85,7 @@
       'g-sim': 'Strategy', 'g-card': 'Cards', 'g-rpg': 'RPG', 'g-word': 'Words & typing', 'g-ai': 'AI & labs',
       'cat-empty': 'No games match these filters.', 'cat-reset': 'Clear filters',
       count: (n, t) => `Showing ${n} of ${t} games`,
-      'new-badge': 'NEW', 'mobile-badge': '📱 Mobile OK', added: d => `Added ${d}`,
+      'new-badge': 'NEW', 'mobile-badge': '📱 Mobile OK', updated: d => `Updated ${d}`, added: d => `Added ${d}`,
       more: 'More ▾', less: 'Less ▴', 'to-top': 'Back to top',
       'res-game': 'Game', 'res-tool': 'Tool', 'res-section': 'Section',
       'res-none': 'Nothing found. Try another word.', 'res-count': n => `${n} results`,
@@ -352,7 +352,7 @@
     if (!cat.grid) return;
     cat.cards = $$('.work-card', cat.grid).map((el, i) => ({
       el, i, href: cardHref(el), title: cardTitle(el), genre: el.dataset.category || 'other',
-      text: '', mobile: false, added: '',
+      text: '', mobile: false, added: '', updated: '',
     }));
     cat.cards.forEach(c => {
       c.text = buildIndex(c.el, 'game', c.href);
@@ -431,6 +431,13 @@
           const b = document.createElement('span'); b.className = 'portal-badge portal-badge-new'; b.textContent = t('new-badge'); meta.appendChild(b);
         }
         const d = document.createElement('span'); d.className = 'portal-badge portal-badge-date'; d.textContent = t('added', c.added); meta.appendChild(d);
+        if (c.updated) {
+          const u = document.createElement('time');
+          u.className = 'portal-badge portal-badge-updated';
+          u.dateTime = c.updated;
+          u.textContent = t('updated', c.updated);
+          meta.appendChild(u);
+        }
       }
       if (c.mobile) {
         const m = document.createElement('span'); m.className = 'portal-badge'; m.textContent = t('mobile-badge'); meta.appendChild(m);
@@ -498,7 +505,8 @@
     h.textContent = c.title;
     body.append(k, h);
     if (c.added) {
-      const d = document.createElement('span'); d.className = 'portal-mini-date'; d.textContent = t('added', c.added); body.appendChild(d);
+      const d = document.createElement('span'); d.className = 'portal-mini-date'; d.textContent = t('added', c.added); if (c.updated) d.textContent += ' · ' + t('updated', c.updated);
+      body.appendChild(d);
     }
     a.appendChild(body);
     return a;
@@ -698,6 +706,8 @@
       cat.cards.forEach(c => {
         const a = items[c.href] && items[c.href].added;
         c.added = (typeof a === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a)) ? a : '';
+        const u = items[c.href]?.updated;
+        c.updated = /^\d{4}-\d{2}-\d{2}$/.test(u) ? u : '';
       });
     } catch (e) {
       // 取れなければ日付なし（新着順は既定の並びのまま、NEW も出さない）。偽の日付は作らない
@@ -744,7 +754,7 @@
     if (window.__PORTAL_TEST) {
       window.PORTAL_DEBUG = {
         state: () => ({ q: cat.q, genre: cat.genre, sort: cat.sort, shown: cat.cards.filter(c => !c.el.classList.contains('hidden')).length, total: cat.cards.length }),
-        dates: () => cat.cards.map(c => ({ href: c.href, added: c.added })),
+        dates: () => cat.cards.map(c => ({ href: c.href, added: c.added, updated: c.updated })),
         openSearch: () => search.open && search.open(),
         lang: () => lang,
       };
