@@ -8,7 +8,7 @@
   const errors = [], bufs = {}, asked = {}, last = {}, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const set = (() => { const d = { bgm: 0.55, sfx: 0.85, muted: false }; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); ['bgm', 'sfx'].forEach((k) => { if (typeof o[k] === 'number' && o[k] >= 0 && o[k] <= 1) d[k] = o[k]; }); d.muted = o.muted === true; } catch (e) { /* 保存が使えない端末は既定のまま */ } return d; })();
   /* できている音だけを並べる（sfx = 効果音の束、あとは曲の名）。ここに無いものは取りに行かない（404を出さない） */
-  const READY = new Set([]);
+  const READY = new Set(['sfx', 'theme', 'map', 'battle']);
   let ac = null, master, busB, busS, tap, meta = null, metaP = null, sfxBuf = null, sfxP = null, off = 0, cur = null, want = null, prev = null, duck = 1, unlocked = false, played = 0;
   const fail = (w, e) => { if (errors.length < 30) errors.push(w + ': ' + ((e && e.message) || e)); };
   const ctx = () => {
