@@ -21,7 +21,7 @@ const arg = (k, d) => {
 };
 const SCENE = arg('scene', 'map');   // 姉妹作（sengoku/genpei/sanguo）に合わせて地図画面を既定にする
 const OUT = path.resolve(ROOT, arg('out', 'assets/og/taihei.jpg'));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.webp': 'image/webp' };
 
 const server = http.createServer((req, res) => {
@@ -38,38 +38,32 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH
     || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
 });
-const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage({ viewport: { width: 1200, height: 675 }, deviceScaleFactor: 1.5 });
+await page.route((u) => !u.href.startsWith('http://127.0.0.1'), (r) => r.abort()); // 外部フォントは使わず、手元の字形で撮る
 await page.goto(`http://127.0.0.1:${server.address().port}/taihei.html`);
-await page.waitForFunction(() => window.TAIHEI_DEBUG && window.TAIHEI_DEBUG.game.scene
-  && window.TAIHEI_DEBUG.game.scene.constructor.name === 'TitleScene', null, { timeout: 30000 });
+await page.waitForFunction(() => window.TAIHEI_DEBUG, null, { timeout: 30000 });
 if (SCENE === 'map') {
   await page.evaluate(() => {
-    const D = window.TAIHEI_DEBUG;
-    const state = D.Rule.buildState({ playerCamp: 'ashikaga' });
-    D.game.changeScene(new D.MapScene(state));
+    const { App, Rule } = window.TAIHEI_DEBUG;
+    localStorage.setItem('gamekit:taihei:seenHelp2', 'true');
+    App.setPref('movie', false);
+    App.enter(Rule.buildState({ playerCamp: 'ashikaga', scenarioId: 'nanboku', seed: 3 }));
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    App.select(null, true); App.map.pad = { l: 0, r: 0, t: 0, b: 0 };
+    for (const id of ['cmd', 'zoom', 'advice', 'top']) document.getElementById(id).style.display = 'none';
+    document.querySelector('.history-music')?.remove();
+    const t = document.createElement('div'); t.style.cssText = 'position:fixed;left:44px;top:26px;z-index:99;font:400 88px/1.15 "Yuji Boku","Hiragino Mincho ProN",serif;color:#fbf3df;text-shadow:0 3px 18px #000,0 0 6px #000';
+    t.textContent = '太平風雲記'; const s = document.createElement('div'); s.style.cssText = 'font:600 24px system-ui,sans-serif;color:#e8c887'; s.textContent = '南北朝の天下を争う歴史シミュレーション'; t.append(s); document.body.append(t);
+    App.map.flyTo(1790, 1120, 0.6);
   });
 }
-// 地図・肖像は後読みなので、描画が落ち着くまで数フレーム待つ
-await page.waitForTimeout(4000);
-
-const shots = await page.evaluate(() => {
-  const src = document.querySelector('canvas');
-  // OGP は 1200×630（1.905:1）。ゲーム画面は 16:9 なので縦を切る。
-  // ★上端から切る（中央基準にすると最下段のコマンドバーが途中で切れて欠けた絵に見える）。
-  const W = 1200, H = 630;
-  const out = document.createElement('canvas');
-  out.width = W; out.height = H;
-  const g = out.getContext('2d');
-  const sw = src.width, sh = Math.round(src.width * H / W);
-  g.drawImage(src, 0, 0, sw, sh, 0, 0, W, H);
-
-  // 作品カード用サムネイル。画面全体を 16:9 のまま縮小する（切らない）。
-  const T = document.createElement('canvas');
-  T.width = 960; T.height = 540;
-  T.getContext('2d').drawImage(src, 0, 0, src.width, src.height, 0, 0, T.width, T.height);
-
-  return { og: out.toDataURL('image/jpeg', 0.88), thumb: T.toDataURL('image/webp', 0.9) };
-});
+await page.waitForTimeout(3500); // 地図の高精細タイルが届くまで待つ
+const jpg = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 1200, height: 675 } });
+const shots = await page.evaluate(async (b64) => {
+  const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
+  const cut = (w, h, type, q) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const sh = Math.min(im.height, im.width * h / w); g.drawImage(im, 0, 0, im.width, sh, 0, 0, w, h); return c.toDataURL(type, q); };
+  return { og: cut(1200, 630, 'image/jpeg', 0.84), thumb: cut(960, 540, 'image/webp', 0.86) };
+}, jpg.toString('base64'));
 
 await browser.close();
 server.close();

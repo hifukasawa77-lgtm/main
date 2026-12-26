@@ -7,6 +7,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `index.html` — メインポートフォリオページ（シングルページ）
 - `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG。中身は `assets/fahren/js/`、詳細は `assets/fahren/README.md`）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
+- `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
@@ -163,6 +164,10 @@ node scripts/verify-castle-layouts.mjs # 攻城レイアウト24城
 node scripts/verify-map-assets.mjs     # マップアイコンが実際に絵として描かれるか（アセットを差し替えたら必須）
 node scripts/verify-force-list.mjs     # force_list.csv の全行がゲーム内マーカーと一致するか
 node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行）で停止・例外・勢力淘汰の破綻がないか
+node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
+node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
+node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
+node scripts/check-castle-provinces.mjs # 城の国名と地図上の位置が合うか（--inject で故障注入7件。CI castle-provinces.yml でも自動実行）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
 node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）
 node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・全曲と全効果音の実音・動く絵巻・献策（--inject あり）
@@ -235,6 +240,27 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   代わりに `portraitKind`（`ninja`/`monk`/`shinto`/`naval`/`kokujin`）で `drawProceduralPortrait()` の手描き風肖像に落ちる
 - **マーカーと勢力の対応はID照合**。マーカーIDは `<勢力ID>_marker` / `_pirates` / `_ninja_marker` の規約。
   名前一致に頼ると勢力名の改称で対応が無言で切れる（軒猿→軒猿衆の改称で実際に切れていた）
+
+## 太平風雲記の必須チェック（taihei.html / assets/taihei/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-taihei-boot.mjs            # 実クリックで開始→内政→月送り／札／国の位置／合戦／効果音／保存／かんたん・名将録／手ほどき・計略・短編・実績／映像／390px／全時代（75項目・約40秒）
+node scripts/verify-taihei-boot.mjs --inject   # 故障を16種仕込んで、狙った検査が ✗ になることを確認
+node scripts/verify-taihei-balance.mjs         # 最終年まで進めて停止・膠着・一強がないか
+python3 scripts/build-taihei-map.py --cache <作業フォルダ>  # 地図の作り直し（標高を取得・約80秒）→ gen-taihei-provinces.mjs → gen-taihei-embed.mjs の順に続ける
+node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用の画像を撮り直し、目で見る
+```
+
+- 中身は `assets/taihei/js/`（data＝データ／rules＝規則／battle＝合戦／map＝全国地図／sfx＝効果音／app＝画面と進行）。変えたら `taihei.html` の `?v=` を上げる（sw.js は cache-first）
+- **地図画像・国の形・国の札の位置は同じスクリプトから出る**。画像だけ差し替えると札が海に落ちる（例外は出ない）。配色は戦国風雲記の全国地図に合わせてある
+- **描画の例外は `MapView.errors` / `BattleView.errors` に溜まる**（ループは止まらない）。`pageerror` だけ見る検査は素通りする
+- **効果音は音声ファイルを使わずその場で合成**。つなぎ間違えても無音になるだけなので、足したら `SOUNDS` と、必要なら `GAIN`（大きさの釣り合い）に入れる。検査が全部を書き出して大きさを見る
+- **表の検索に利用者の保存データをそのまま使わない**。`FACILITIES['constructor']` は真になり、壊れた保存で起動ごと落ちた。`migrateState()` で表の prototype を外している
+- **標準は「かんたん」（`prefs.simple`・`st.simple`）**。命令は 育てる／兵を集める／兵を移す／攻める の4つで、恩賞・治安・普請・朝廷は `stewardTurn()`・`grow()` が片づける。設定で「くわしい」に切り替わる。命令や札を足すときは両方の表示を確かめる
+- **名将録（`gamekit:taihei:meisho`）は周回をまたいで残る**。`MEISHO` の並びは変えてよいが id は消さない。読むときは必ず `App.heroes()` を通す（知らない id を捨てる）
+- **出来事の映像は動画ファイルではない**（`js/movie.js`。絵を材料に30秒ぶんをその場で描く）。`drawFrame(g, W, H, t)` は時刻だけで絵が決まる作りを崩さない（検査と書き出しが同じ関数を使う）
+- **計略は `PLANS`（出陣前に選ぶ）と `BT.tactics`（盤の上）で同じ id**。勝ち目への効きは `planMul()`、盤の効きは `BattleModel.tactic()`。**規則や難しさを変えたら `node scripts/gen-taihei-short-goals.mjs` で短編の目標を測り直す**（手で決めた目標は「初月で達成」か「届かない」に偏った）
+- 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
 
 ## 幕末風雲記の必須チェック（bakumatsu.html / game.js / bakumatsu.css を触ったら必ず実行）
 
