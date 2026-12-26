@@ -27,6 +27,7 @@
     shirakawa: { a: [7, 11], d: [3, 7], m: ['---------hh---', '----fffWWWWfff', 'twwfx.....xxff', 'tbxWW.....tWxf', 't.bb..WWGWWxxt', '...wwwwbxxxwwt', 'tt.t.....wwwwf', 't.t.tf...ft...', 'tttttss.ttttt.'] },
     toba: { a: [6, 2], d: [4, 8], m: ['--------------', 'twb.....fffttf', 'twtff...ff.fft', 'twwtt.f.......', 'ttwwww....f...', 'tttfbbb.......', 't....fwwww....', '.ttttttwwwwf.t', 'ttttttttffwwwt'] },
     ueno: { a: [7, 10], d: [2, 8], m: ['ttttttftfhhhff', 'f...tftf.hhfff', 'ff....ff..fftf', 'wf..f....ffftt', 'wwwwff..f.ffft', 'wwwwwf..WWGW.f', 'btbwwwf...WGWW', 'wwbwwwwf....WW', 'wwwwwwwww.t...'] },
+    umi: { sea: true, a: [5, 1], d: [5, 12], m: ['--------------', '--------------', 'wwwwwwwwwwwwww', 'wwwwwwwwxxwwww', 'wwwwwwwwwwwwww', 'wwwxxxwwwwwwww', 'wwwwwwwwwwwwww', 'wwwwwwwwwwxxww', 'wwwwwwwwwwwwww'] }, /* 海戦専用。x は岩礁（scripts/bake-bakumatsu-sea.py と対） */
     utsunomiya: { a: [6, 4], d: [2, 7], m: ['fff.ttttffttwt', 'ffwWWWWWWWWwtt', 'tbwW.f....WWwt', '..wWWWWWGWWwwt', '..wwwwwwwbww.t', '.ff.....t.tt.t', '.f.....f.tt.tt', 'ff.f.ft..ttt.t', '...f.....t.tt.'] },
   };
   /* 地形: pass=侵入の可否（open/breakable/blocked）cost=移動に使う足 cover=受ける損害の倍率 hp=壁の堅さ */

@@ -56,3 +56,4 @@
 
 ## 進み具合
 - 12/27 04時: 引き継ぎ
+- クラウド 1: 海戦の盤（umi）・背景（scripts/bake-bakumatsu-sea.py）・風上の規則、志士291人の people.js を追加（肖像の依頼文は scripts/bakumatsu-media/portrait-prompts.json へ移した）

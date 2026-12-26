@@ -29,8 +29,9 @@
   const foe = (s) => (s === 'atk' ? 'def' : 'atk');
 
   K.create = (q) => {
-    const f = B.FIELDS[q.field] || B.FIELDS.campaign, sea = !!(f.sea && q.atk.foreign), base = !f.sea || sea ? f : f.land;
+    const f = B.FIELDS[q.field] || B.FIELDS.campaign, sea = !!(f.sea && q.atk.foreign), base = q.kind === 'naval' || !f.sea || sea ? f : f.land || f;
     const naval = q.kind === 'naval', G = { q, field: q.field, sea: sea || naval, naval, map: f.m.map((x) => x.split('')), wall: {}, start: base, goal: { r: base.d[0], c: base.d[1] }, units: [], turn: 1, max: q.big ? 16 : 14, side: 'atk', weather: q.weather || 'clear', night: !!q.night, points: {}, allyUsed: false, seed: (q.seed || 1) >>> 0, over: null, first: {} };
+    if (naval) G.wind = rnd(G) < 0.58 ? 'atk' : 'def'; /* 風上の艦隊は足 +1・砲撃 +12% */
     G.map.forEach((row, r) => row.forEach((t, c) => { if (T[t].hp) G.wall[key(r, c)] = T[t].hp; }));
     ['atk', 'def'].forEach((side) => {
       const a = q[side], land = !naval && (side === 'def' || !sea), L = []; if (naval) return fleet(G, side, a, base[side === 'atk' ? 'a' : 'd']);
@@ -50,7 +51,7 @@
   const spread = (G, side, [r, c], n, sea) => { const u = { side, kind: sea ? 'ship' : 'rifle' }, q = [[r, c]], seen = new Set([key(r, c)]), out = []; for (const p of q) { if (at(G, ...p) !== 'G') out.push(p); if (out.length >= n) break; near(...p).forEach((x) => { if (!seen.has(key(...x)) && canEnter(G, u, ...x)) { seen.add(key(...x)); q.push(x); } }); } return out; };
 
   const side = (G, u) => G.q[u.side], form = (u) => B.FORMATIONS[u.form] || {};
-  K.moveLeft = (G, u) => (u.moved || u.acted ? 0 : (u.speed || KIND[u.kind].move) + perk(u, 'move') + (form(u).move || 0) - (G.weather === 'snow' && u.kind !== 'ship' && KIND[u.kind].move > 2 ? 1 : 0));
+  K.moveLeft = (G, u) => (u.moved || u.acted ? 0 : (u.speed || KIND[u.kind].move) + perk(u, 'move') + (form(u).move || 0) + (G.wind === u.side ? 1 : 0) - (G.weather === 'snow' && u.kind !== 'ship' && KIND[u.kind].move > 2 ? 1 : 0));
   /* 動ける範囲: 敵に隣り合うマスで止まる。味方は通り抜けられるが重なれない */
   K.moves = (G, u) => {
     const max = K.moveLeft(G, u), best = new Map([[key(u.r, u.c), { r: u.r, c: u.c, cost: 0, from: null }]]), q = [best.get(key(u.r, u.c))]; if (!max) return new Map();
@@ -86,7 +87,7 @@
     const s = side(G, u), k = KIND[u.kind], P = o.pos || u, d = dist(P, v), w = armOf(G, u), base = Math.pow(u.men, 0.86) * 1.45 * drill(G, u) * spirit(u) * lead(G, u), cv = cover(G, v); let x = 0;
     if (how === 'shoot') x = base * 0.2 * (k.shoot || 0.6) * w.power * wet(G, w) * (KIND[v.kind].shoot && B.WEAPONS[side(G, v).weapon].prone && v.kind !== 'gatling' ? 0.88 : 1) * (1.12 - d * 0.12) * (form(u).shoot || 1) * cv * (form(v).evade || 1) * (G.night && !perk(u, 'night') ? 0.65 : 1) * (G.weather === 'fog' && d > 1 ? 0.75 : 1) * pw(u, 'shoot');
     if (how === 'melee') x = base * 0.24 * (G.naval ? 0.95 : k.melee) * pw(u, 'melee') * (G.night && perk(u, 'night') ? 1.2 : 1) * (form(u).melee || 1) * (form(v).brace || 1) * (0.45 + 0.55 * cv) * (v.kind === 'gun' ? 1.7 : 1) * (1 + 0.14 * (near(v.r, v.c).filter(([r, c]) => { const w = unitAt(G, r, c); return w && w.side === u.side && w !== u; }).length));
-    if (how === 'shell') x = Math.pow(u.men, 0.86) * (G.naval ? 0.5 : 0.62 * k.shell) * pw(u, 'shell') * w.power * wet(G, w) * (0.75 + s.modern / 200) * drill(G, u) * spirit(u) * (w.arc + (1 - w.arc) * cv) * (d >= w.range ? 0.85 : 1) * (form(v).evade || 1) * (form(v).shell || 1) * (G.weather === 'fog' ? 0.75 : 1);
+    if (how === 'shell') x = Math.pow(u.men, 0.86) * (G.naval ? (G.wind === u.side ? 0.39 : 0.35) : 0.62 * k.shell) * pw(u, 'shell') * w.power * wet(G, w) * (0.75 + s.modern / 200) * drill(G, u) * spirit(u) * (w.arc + (1 - w.arc) * cv) * (d >= w.range ? 0.85 : 1) * (form(v).evade || 1) * (form(v).shell || 1) * (G.weather === 'fog' ? 0.75 : 1);
     x *= (1 - perk(v, 'guard')) * (1 - (v.armor || 0) * (how === 'melee' ? 0.4 : 1));
     if (o.tac === 'volley' && how === 'shoot') x *= 1.6; if (o.tac === 'charge' && how === 'melee') x *= 1.6; if (o.tac === 'raid' && how === 'melee') x *= 1.8; if (o.tac === 'barrage' && how === 'shell') x *= 1.5;
     return Math.max(1, x);
@@ -136,7 +137,7 @@
     ['atk', 'def'].forEach((s) => { const l = live(G, s), k = menOf(G, s) / G.first[s]; if (!l.length) lose(s, '全隊が崩れた'); else if (k < 0.3) lose(s, G.naval ? '艦隊が打ち砕かれた' : '兵の七割を失い、軍が崩れた'); else if (G.naval && k < 0.55 && !l.some((u) => u.flag)) lose(s, '旗艦を失い、艦隊が散った'); else if (!l.some((u) => u.kind === 'hq') && G.units.some((u) => u.side === s && u.kind === 'hq') && k < 0.5) lose(s, '本陣が落ち、軍が崩れた'); });
     if (G.sea && !G.naval && !live(G, 'def').some((u) => u.kind === 'gun')) lose('def', '台場の大砲がすべて沈黙した');
   };
-  K.held = (G) => { const u = unitAt(G, G.goal.r, G.goal.c); return !!u && u.side === 'atk'; };
+  K.held = (G) => { if (G.naval) return false; const u = unitAt(G, G.goal.r, G.goal.c); return !!u && u.side === 'atk'; };
   K.endTurn = (G) => {
     if (G.over) return []; const ev = [];
     if (G.side === 'atk' && K.held(G)) { G.over = { winner: 'atk', why: '敵の本陣を占領した' }; ev.push({ t: 'over', winner: 'atk', why: G.over.why }); return ev; }
@@ -161,6 +162,7 @@
       const from = { r: p.r, c: p.c }; let act = null, as = 0;
       K.targets(G, u, from).forEach((x) => { let tac = null; const P = G.points[u.side]; if (P >= 3) tac = x.how === 'shoot' ? 'volley' : x.how === 'shell' ? 'barrage' : (G.night || G.weather === 'fog') && K.TACTICS.raid.kinds.includes(u.kind) && P >= 4 ? 'raid' : 'charge'; if (tac && !K.TACTICS[tac].kinds.includes(u.kind)) tac = null; const g = K.estimate(G, u, x.v, x.how, { pos: from, tac }), kill = g > x.v.men * 0.8; let v = 30 * g / Math.max(60, x.v.max) * (x.v.kind === 'hq' ? 1.5 : x.v.kind === 'gun' ? 1.4 : 1) + g / 14 + (kill ? 22 : 0); if (x.how === 'melee') { v -= K.estimate(G, x.v, u, 'melee') / 16 + (fires(G, x.v) && tac !== 'raid' ? K.estimate(G, x.v, u, 'shoot') / 20 : 0); if (u.kind === 'hq') v -= 18; } if (v > as) { as = v; act = { x, tac }; } });
       if (u.side === 'atk' && !G.sea) K.breakables(G, u, from).forEach((w) => { const v = 13 - dg(w.r, w.c) * 0.7 + (G.map[w.r][w.c] === 'G' ? 6 : 0) + (KIND[u.kind].shell ? 7 : 0); if (v > as) { as = v; act = { w, tac: !KIND[u.kind].shell && G.points.atk >= 3 && K.TACTICS.breach.kinds.includes(u.kind) ? 'breach' : null }; } });
+      if (G.naval && !act && G.turn < 7 && enemies.some((e) => dist(p, e) <= 8)) s -= 40; /* 撃てないまま敵の間合いへ入らない＝風上が先手を取る */
       s += as + rnd(G) * 1.5; if (!best || s > best.s) best = { s, p, act };
     });
     if (!best.p.stay) ev.push(...K.move(G, u, best.p.r, best.p.c)); if (best.act && !u.out) ev.push(...(best.act.w ? K.breakWall(G, u, best.act.w.r, best.act.w.c, best.act.tac) : K.attack(G, u, best.act.x.v, best.act.x.how, best.act.tac))); u.moved = u.acted = true; return ev;
