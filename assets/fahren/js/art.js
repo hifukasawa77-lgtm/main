@@ -8,13 +8,13 @@
   const PEOPLE = { hero: { w: 232, h: 284, cx: 116, by: 266, k: .137 }, man: { w: 200, h: 264, cx: 100, by: 250, k: .142 }, woman: { w: 200, h: 264, cx: 100, by: 250, k: .142 }, merchant: { w: 200, h: 264, cx: 100, by: 250, k: .142 } };
   const MON = ['ash_gargoyle', 'bat', 'boar', 'bog_witch', 'cactus_mimic', 'crystal_golem', 'desert_scarab', 'dune_serpent', 'dust_skull', 'forest_wisp', 'goblin_spear', 'goblin_warrior', 'lava_sprite', 'leaf_beetle', 'magma_hound', 'river_toad', 'sand_bandit', 'scorpion', 'slime', 'spider', 'stone_shooter', 'swamp_leech', 'worm', 'worm_hidden', 'dog', 'chicken'];
   const BOSS = ['boss_forest', 'boss_desert', 'boss_lake', 'boss_swamp', 'boss_mountain', 'boss_volcano', 'boss_sanctuary', 'boss_gran'];
-  const CORE = ['ground', 'objects', 'items', 'arm', 'hero_left', 'hero_down', 'hero_up', 'man_left', 'man_down', 'man_up', 'woman_left', 'woman_down', 'woman_up', 'merchant_down', ...MON];
+  const CORE = ['ground', 'objects', 'castle', 'items', 'arm', 'hero_left', 'hero_down', 'hero_up', 'man_left', 'man_down', 'man_up', 'woman_left', 'woman_down', 'woman_up', 'merchant_down', ...MON];
   const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const loadOne = n => new Promise((ok, ng) => { const i = new Image(); i.onload = () => { IMG[n] = i; ok(); }; i.onerror = () => ng(new Error('画像を読み込めません: ' + n + '.webp')); i.src = DIR + n + '.webp'; });
   const load1 = n => IMG[n] ? Promise.resolve() : loadOne(n).catch(() => new Promise(r => setTimeout(r, 900)).then(() => loadOne(n)));
   async function load(progress) {
     let done = 0; const q = CORE.slice(); const work = async () => { while (q.length) { await load1(q.shift()); progress(++done / CORE.length); } };
-    await Promise.all(Array.from({ length: 6 }, work)); makeTextures(); BOSS.reduce((p, b) => p.then(() => load1(b)), Promise.resolve()).catch(() => { });
+    await Promise.all(Array.from({ length: 6 }, work)); makeTextures(); makeIndoor(); BOSS.reduce((p, b) => p.then(() => load1(b)), Promise.resolve()).catch(() => { });
   }
 
   // ---- 地面の模様（素材を色調整して 15 種へ増やす） ----
@@ -31,6 +31,13 @@
     const v = cv(TS, TS), x = v.getContext('2d'); x.translate(TS, 0); x.rotate(Math.PI / 2); x.drawImage(g[6], 0, 0); T[G.PLANKV] = v;
     T.lava = ramp(g[2], l => { const t = 1 - l; return t > .55 ? [255, 120 + (t - .55) * 280, 20 + (t - .55) * 160] : [70 + t * 330, 18 + t * 150, 10 + t * 14]; });
   }
+  // 城の床石・壁石、家の漆喰壁（継ぎ目が絵の端と一致するので並べても線が出ない）
+  function makeIndoor() {
+    const T = TEX, S2 = TS / 2, stone = tint(tint(TEX.rock, '#808080', 'saturation', .85), '#ffffff', 'source-over', .62);
+    { const c = cv(TS, TS), x = c.getContext('2d'); for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const a = i * S2, b = j * S2; x.drawImage(stone, a, b, S2, S2, a, b, S2, S2); x.globalCompositeOperation = 'multiply'; x.fillStyle = (i + j) % 2 ? '#a99fb8' : '#f6ecdc'; x.fillRect(a, b, S2, S2); x.globalCompositeOperation = 'source-over'; x.save(); x.beginPath(); x.rect(a, b, S2, S2); x.clip(); for (let k = 0; k < 5; k++) { x.strokeStyle = (i + j) % 2 ? 'rgba(235,228,250,.22)' : 'rgba(120,100,110,.2)'; x.lineWidth = 1 + hash(k, i, j) * 2.4; x.beginPath(); let px = a + hash(k, i + 2, j) * S2, py = b; x.moveTo(px, py); while (py < b + S2) { px += (hash(k, py, i + j * 2) - .5) * 46; py += 22; x.lineTo(px, py); } x.stroke(); } const g = x.createLinearGradient(a, b, a + S2, b + S2); g.addColorStop(0, 'rgba(255,255,255,.26)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(40,24,50,.16)'); x.fillStyle = g; x.fillRect(a, b, S2, S2); x.restore(); x.strokeStyle = 'rgba(60,44,64,.5)'; x.lineWidth = 3; x.strokeRect(a, b, S2, S2); } T.marble = c; }
+    const wall = (tone, brick) => { const c = cv(TS, TS), x = c.getContext('2d'); x.drawImage(stone, 0, 0); x.globalCompositeOperation = 'multiply'; x.fillStyle = tone; x.fillRect(0, 0, TS, TS); x.globalCompositeOperation = 'source-over'; if (brick) for (let r = 0; r < 6; r++) for (let q = -1; q < 4; q++) { const a = q * 96 + (r % 2 ? 48 : 0), b = r * 64; x.fillStyle = `rgba(${hash((q + 4) % 4, r, 12) < .5 ? '255,246,230' : '70,54,66'},${.05 + hash((q + 4) % 4, r, 13) * .13})`; x.fillRect(a, b, 96, 64); x.strokeStyle = 'rgba(60,46,56,.55)'; x.lineWidth = 3; x.strokeRect(a, b, 96, 64); x.fillStyle = 'rgba(255,250,240,.4)'; x.fillRect(a + 2, b + 2, 92, 2.4); } return c; };
+    T.ashlar = wall('#e8dccb', true); T.plaster = wall('#f0dfbd', false);
+  }
   const U = { [G.PLANKH]: 64, [G.PLANKV]: 64, [G.COBBLE]: 96, [G.FLOOR]: 96 }; // 模様1枚が何uぶんか（指定なしは112）
   const ORDER = [G.WET, G.MUD, G.SAND, G.ROCK, G.ASH, G.SNOW, G.GRASS, G.FOREST, G.DIRT, G.COBBLE, G.FLOOR, G.PLANKH, G.PLANKV];
   const RANK = []; ORDER.forEach((t, i) => RANK[t] = i);
@@ -40,7 +47,7 @@
   function patternFill(x, tex, ox, oy, u, S) { const p = x.createPattern(tex, 'repeat'), k = u * CR / TS; p.setTransform(new DOMMatrix([k, 0, 0, k, -((ox % u + u) % u) * CR, -((oy % u + u) % u) * CR])); x.fillStyle = p; x.fillRect(0, 0, S, S); }
   function bake(sc, cx, cy) {
     const S = CU * CR, c = cv(S, S), x = c.getContext('2d'), ox = cx * CU, oy = cy * CU; if (!tmpA || tmpA.width !== S) { tmpA = cv(S, S); tmpB = cv(S, S); }
-    const rank = new Int8Array(MS * MS), seen = new Set(), dun = sc.dungeon;
+    const rank = new Int8Array(MS * MS), seen = new Set(), dun = sc.dungeon || sc.hall;
     for (let j = 0; j < MS; j++) for (let i = 0; i < MS; i++) {
       const wx = cx * CH + (i - MP + .5) / MR, wy = cy * CH + (j - MP + .5) / MR;
       let tx = Math.floor(wx), ty = Math.floor(wy), g = sc.ground(Math.max(0, Math.min(sc.W - 1, tx)), Math.max(0, Math.min(sc.H - 1, ty)));
@@ -55,8 +62,8 @@
     const kM = CR * TILE / MR, off = -MP * kM, sz = MS * kM; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     const a = tmpA.getContext('2d'), b = tmpB.getContext('2d'); a.imageSmoothingQuality = 'high'; const list = [...seen].sort((p, q) => p - q);
     list.forEach((r, n) => {
-      const t = ORDER[r]; setMask(r); a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, S, S); patternFill(a, TEX[t], ox, oy, U[t] || 112, S);
-      if (dun && t === G.FLOOR) { a.globalCompositeOperation = 'multiply'; a.fillStyle = dun.id === 'D3' ? '#a9c4d6' : dun.id === 'D7' ? '#dcd4ea' : dun.id === 'D8' ? '#9a7f90' : dun.id === 'D6' ? '#c49a8c' : dun.id === 'D1' ? '#a9bf9c' : dun.id === 'D4' ? '#a596b0' : '#cbbda8'; a.fillRect(0, 0, S, S); }
+      const t = ORDER[r]; setMask(r); a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, S, S); patternFill(a, sc.hall && t === G.FLOOR ? TEX.marble : TEX[t], ox, oy, sc.hall && t === G.FLOOR ? 64 : U[t] || 112, S);
+      if (sc.dungeon && t === G.FLOOR) { a.globalCompositeOperation = 'multiply'; a.fillStyle = dun.id === 'D3' ? '#a9c4d6' : dun.id === 'D7' ? '#dcd4ea' : dun.id === 'D8' ? '#9a7f90' : dun.id === 'D6' ? '#c49a8c' : dun.id === 'D1' ? '#a9bf9c' : dun.id === 'D4' ? '#a596b0' : '#cbbda8'; a.fillRect(0, 0, S, S); }
       a.globalCompositeOperation = 'destination-in'; a.drawImage(mask, off, off, sz, sz);
       const lo = n === 0 && rank.includes(-1);
       // 岸の段差（下の面へ落ちる影と、水際の白い泡）
@@ -76,17 +83,17 @@
       const g = sc.ground(i, j); if (g !== G.GRASS && g !== G.FOREST && g !== G.WET) continue;
       for (let n = 0; n < 3; n++) { if (hash(i, j, 40 + n) > .55) continue; const px = (i + hash(i, j, 50 + n)) * TILE, py = (j + hash(i, j, 60 + n)) * TILE, h = 2.6 + hash(i, j, 70 + n) * 3; x.lineWidth = .55; for (let k = -2; k <= 2; k++) { x.strokeStyle = g === G.WET ? (k & 1 ? '#6f7a48' : '#42502f') : k & 1 ? '#86b04c' : '#3f6a2c'; x.globalAlpha = .75; x.beginPath(); x.moveTo(px + k * .5, py); x.quadraticCurveTo(px + k * .8, py - h * .6, px + k * 1.5, py - h + Math.abs(k) * .7); x.stroke(); } }
     }
-    x.globalAlpha = 1;
+    x.globalAlpha = 1; if (sc.hall) paintFloor(x, sc);
     // 接地影と平たい飾り
     const obs = [...sc.objects(ox - 80, oy - 60, ox + CU + 80, oy + CU + 60)];
     for (const o of obs) if (o.K.flat) sprite(x, o.k, o.x, o.y, o.w, o.flip);
     for (const o of obs) if (o.K.decal && !o.K.flat) sprite(x, o.k, o.x, o.y, o.w, o.flip);
     for (const o of obs) if (!o.K.decal) { const w = o.w * (o.k === 'tree' ? .42 : o.K.foot ? .46 : .34), h = Math.min(11, w * .34), s = x.createRadialGradient(0, 0, 0, 0, 0, 1); s.addColorStop(0, 'rgba(8,10,20,.52)'); s.addColorStop(.6, 'rgba(8,10,20,.32)'); s.addColorStop(1, 'rgba(8,10,20,0)'); x.save(); x.translate(o.x + w * .12, o.y - 1); x.scale(w * 1.15, h); x.fillStyle = s; x.fillRect(-1, -1, 2, 2); x.restore(); }
-    x.globalCompositeOperation = 'source-over'; if (dun) bakeWalls(sc, x, cx, cy);
+    x.globalCompositeOperation = 'source-over'; if (dun) bakeWalls(sc, x, cx, cy); if (sc.hall) paintWall(x, sc);
     return c;
   }
   function bakeWalls(sc, x, cx, cy) {
-    const col = sc.dungeon.color, p = x.createPattern(TEX[G.COBBLE], 'repeat'); p.setTransform(new DOMMatrix([.21, 0, 0, .21, 0, 0]));
+    const hall = sc.hall, col = (sc.dungeon || hall).color, p = x.createPattern(hall ? hall.house ? TEX.plaster : TEX.ashlar : TEX[G.COBBLE], 'repeat'), pk = hall ? .125 : .21; p.setTransform(new DOMMatrix([pk, 0, 0, pk, 0, 0]));
     const W = (i, j) => sc.ground(i, j) === G.WALL, X0 = cx * CH - 1, Y0 = cy * CH - 2;
     for (let j = Y0; j < Y0 + CH + 5; j++) for (let i = X0; i < X0 + CH + 3; i++) {
       const px = i * TILE, py = j * TILE; if (!W(i, j)) { if (W(i, j - 1)) { const s = x.createLinearGradient(0, py, 0, py + 12); s.addColorStop(0, 'rgba(0,0,0,.55)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = s; x.fillRect(px, py, TILE + .3, 12); } for (const [d, a] of [[-1, 0], [1, 0]]) if (W(i + d, j)) { const s = x.createLinearGradient(d < 0 ? px : px + TILE, 0, d < 0 ? px + 7 : px + TILE - 7, 0); s.addColorStop(0, 'rgba(0,0,0,.42)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = s; x.fillRect(px, py, TILE, TILE + .3); } continue; }
@@ -94,12 +101,28 @@
     }
     for (let j = Y0; j < Y0 + CH + 5; j++) for (let i = X0; i < X0 + CH + 3; i++) {
       if (!W(i, j)) continue; const px = i * TILE, py = j * TILE;
-      if (!W(i, j + 1)) { const h = 30, t = py + TILE - h; x.fillStyle = p; x.fillRect(px - .1, t, TILE + .2, h); const s = x.createLinearGradient(0, t, 0, t + h); s.addColorStop(0, 'rgba(20,16,30,.15)'); s.addColorStop(.5, 'rgba(12,10,20,.5)'); s.addColorStop(1, 'rgba(6,5,12,.86)'); x.fillStyle = s; x.fillRect(px - .1, t, TILE + .2, h); x.globalAlpha = .75; x.fillStyle = '#b9b0a4'; x.fillRect(px - .1, t, TILE + .2, 1.4); x.globalAlpha = .4; x.fillStyle = col; x.fillRect(px - .1, t + 4.5, TILE + .2, 1); x.globalAlpha = 1; }
+      if (hall && !W(i, j + 1)) { const h = hall.house ? 38 : 48, t = py + TILE - h; x.fillStyle = p; x.fillRect(px - .1, t, TILE + .2, h); const s = x.createLinearGradient(0, t, 0, t + h); s.addColorStop(0, 'rgba(30,18,30,.42)'); s.addColorStop(.3, 'rgba(30,18,30,.06)'); s.addColorStop(1, 'rgba(24,14,26,.46)'); x.fillStyle = s; x.fillRect(px - .1, t, TILE + .2, h); if (hall.house) { x.fillStyle = '#6b452a'; x.fillRect(px - .1, t, TILE + .2, 4); x.fillRect(px - .1, t + h - 5, TILE + .2, 5); if (i % 4 === 1) x.fillRect(px + 13, t, 5, h); x.fillStyle = 'rgba(255,220,160,.28)'; x.fillRect(px - .1, t + .4, TILE + .2, .8); } else { x.fillStyle = '#7c6a66'; x.fillRect(px - .1, t, TILE + .2, 4); x.fillStyle = col; x.fillRect(px - .1, t + 4, TILE + .2, 1.3); x.fillStyle = 'rgba(66,46,60,.85)'; x.fillRect(px - .1, t + h - 6, TILE + .2, 6); x.fillStyle = col; x.fillRect(px - .1, t + h - 7, TILE + .2, .9); } }
+      else if (!W(i, j + 1)) { const h = 30, t = py + TILE - h; x.fillStyle = p; x.fillRect(px - .1, t, TILE + .2, h); const s = x.createLinearGradient(0, t, 0, t + h); s.addColorStop(0, 'rgba(20,16,30,.15)'); s.addColorStop(.5, 'rgba(12,10,20,.5)'); s.addColorStop(1, 'rgba(6,5,12,.86)'); x.fillStyle = s; x.fillRect(px - .1, t, TILE + .2, h); x.globalAlpha = .75; x.fillStyle = '#b9b0a4'; x.fillRect(px - .1, t, TILE + .2, 1.4); x.globalAlpha = .4; x.fillStyle = col; x.fillRect(px - .1, t + 4.5, TILE + .2, 1); x.globalAlpha = 1; }
       else for (const d of [-1, 1]) if (!W(i + d, j)) { x.fillStyle = 'rgba(150,140,140,.5)'; x.fillRect(d < 0 ? px : px + TILE - 1.4, py - .2, 1.4, TILE + .4); }
       if (!W(i, j - 1)) { x.fillStyle = 'rgba(170,160,150,.55)'; x.fillRect(px - .1, py, TILE + .2, 1.4); }
     }
   }
-  function sprite(x, k, px, py, w, flip) { const a = FQ_ATLAS.objects[k === 'wallv' ? 'wall' : k]; if (!a) return; if (k === 'wallv') { x.drawImage(IMG.objects, a[0] + 112, a[1], 76, a[3], px - 8.3, py - 30, 16.6, 32); return; } const h = w * a[3] / a[2]; if (flip) { x.save(); x.translate(px, 0); x.scale(-1, 1); x.drawImage(IMG.objects, a[0], a[1], a[2], a[3], -w / 2, py - h + 2, w, h); x.restore(); } else x.drawImage(IMG.objects, a[0], a[1], a[2], a[3], px - w / 2, py - h + 2, w, h); }
+  // 室内の敷物・段・光（世界座標で描くので区画をまたいでもずれない）
+  const RUGS = [['#7a2230', '#d8a94e', '#a83a44'], ['#2d4a72', '#d9bf7a', '#466c9c'], ['#3d5a34', '#d8b765', '#5d8150']];
+  function paintFloor(x, sc) {
+    if (sc.hall.house) { const [a, b, d] = RUGS[sc.hall.rug], X = sc.mid - 40, Y = 11 * TILE - 2; x.fillStyle = 'rgba(20,10,6,.35)'; x.fillRect(X + 1, Y + 1.4, 80, 34); x.fillStyle = a; x.fillRect(X, Y, 80, 34); x.strokeStyle = b; x.lineWidth = 1.4; x.strokeRect(X + 3, Y + 3, 74, 28); x.fillStyle = d; x.fillRect(X + 6, Y + 6, 68, 22); x.strokeStyle = b; x.lineWidth = .8; for (let i = 0; i < 5; i++) { const px = X + 14 + i * 13; x.beginPath(); x.moveTo(px, Y + 8); x.lineTo(px + 6, Y + 17); x.lineTo(px, Y + 26); x.lineTo(px - 6, Y + 17); x.closePath(); x.stroke(); } for (let i = 0; i < 17; i++) for (const q of [-2, 80]) { x.fillStyle = '#e0c58c'; x.fillRect(X + q, Y + 1 + i * 2, 2, .8); } return; }
+    const M = sc.mid, dais = (w, y0, y1, f) => { x.fillStyle = 'rgba(255,248,236,.32)'; x.fillRect(M - w, y0, w * 2, y1 - y0); const g = x.createLinearGradient(0, y1, 0, y1 + f); g.addColorStop(0, '#a08c92'); g.addColorStop(1, '#5d4a5c'); x.fillStyle = g; x.fillRect(M - w, y1, w * 2, f); x.fillStyle = '#d9b060'; x.fillRect(M - w, y1 - 1, w * 2, 1.4); for (const s of [-1, 1]) { x.fillStyle = 'rgba(30,16,36,.3)'; x.fillRect(s < 0 ? M - w - 3 : M + w, y0, 3, y1 - y0 + f); } };
+    dais(104, 8 * TILE, 13 * TILE + 14, 6); dais(92, 8 * TILE, 12 * TILE + 14, 6);
+    const w = 27, y0 = 12 * TILE + 2, y1 = 47 * TILE; const g = x.createLinearGradient(M - w, 0, M + w, 0); g.addColorStop(0, '#6d1220'); g.addColorStop(.5, '#a5263a'); g.addColorStop(1, '#651020'); x.fillStyle = 'rgba(20,8,20,.4)'; x.fillRect(M - w - 1, y0, w * 2 + 3, y1 - y0 + 2); x.fillStyle = g; x.fillRect(M - w, y0, w * 2, y1 - y0);
+    for (const [y, a] of [[12 * TILE + 14, .34], [13 * TILE + 14, .34]]) { x.fillStyle = `rgba(20,4,12,${a})`; x.fillRect(M - w, y, w * 2, 6); }
+    x.fillStyle = '#d8a94e'; for (const s of [-1, 1]) { x.fillRect(M + s * (w - 3) - .8, y0, 1.6, y1 - y0); x.globalAlpha = .7; x.fillRect(M + s * (w - 6) - .3, y0, .6, y1 - y0); x.globalAlpha = 1; } x.strokeStyle = 'rgba(230,184,90,.55)'; x.lineWidth = .9; for (let y = 15 * TILE; y < y1 - 12; y += 26) { x.beginPath(); x.moveTo(M, y - 9); x.lineTo(M + 8, y); x.lineTo(M, y + 9); x.lineTo(M - 8, y); x.closePath(); x.stroke(); x.fillStyle = 'rgba(230,184,90,.5)'; x.beginPath(); x.arc(M, y, 1.7, 0, 7); x.fill(); }
+    x.globalCompositeOperation = 'lighter'; const C = ['#4a86d8', '#c9a04a', '#b44a78', '#5ab08a']; for (const [k, y, cs] of [[9.6, 8, 0], [14.2, 8, 1], [25.8, 8, 2], [30.4, 8, 3], [13, 34, 1], [27, 34, 0]]) { const X = k * TILE, Y = y * TILE, l = x.createLinearGradient(0, Y, 0, Y + 92); l.addColorStop(0, C[cs]); l.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = .26; x.fillStyle = l; x.beginPath(); x.moveTo(X - 7, Y); x.lineTo(X + 7, Y); x.lineTo(X + 24, Y + 92); x.lineTo(X - 2, Y + 92); x.closePath(); x.fill(); } x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  }
+  function paintWall(x, sc) {
+    if (sc.hall.house) { const X = sc.hall.win * TILE, Y = 5 * TILE - 29; x.fillStyle = '#5a3820'; x.fillRect(X - 10, Y - 2, 20, 21); const g = x.createLinearGradient(0, Y, 0, Y + 17); g.addColorStop(0, '#bfe4ff'); g.addColorStop(1, '#f7f0c8'); x.fillStyle = g; x.fillRect(X - 8, Y, 16, 17); x.fillStyle = '#5a3820'; x.fillRect(X - .8, Y, 1.6, 17); x.fillRect(X - 8, Y + 7.6, 16, 1.6); x.fillStyle = '#8a5a34'; x.fillRect(X - 12, Y + 18, 24, 2.6); return; }
+    for (const k of [9.6, 14.2, 25.8, 30.4]) sprite(x, 'window', k * TILE, 8 * TILE - 9, 17); for (const k of [11.9, 16.4, 23.6, 28.1]) sprite(x, 'drape', k * TILE, 8 * TILE - 8, 12.5); for (const k of [13, 27]) sprite(x, 'window', k * TILE, 34 * TILE - 9, 17); for (const k of [15.4, 24.6]) sprite(x, 'drape', k * TILE, 34 * TILE - 8, 12.5);
+  }
+  function sprite(x, k, px, py, w, flip) { const a = FQ_ATLAS.objects[k === 'wallv' ? 'wall' : k]; if (!a) return; if (k === 'wallv') { x.drawImage(IMG.objects, a[0] + 112, a[1], 76, a[3], px - 8.3, py - 30, 16.6, 32); return; } const h = w * a[3] / a[2], im = IMG[a[4] || 'objects']; if (flip) { x.save(); x.translate(px, 0); x.scale(-1, 1); x.drawImage(im, a[0], a[1], a[2], a[3], -w / 2, py - h + 2, w, h); x.restore(); } else x.drawImage(im, a[0], a[1], a[2], a[3], px - w / 2, py - h + 2, w, h); }
   function chunk(sc, cx, cy, force) { const k = sc.id + ':' + cx + ',' + cy, ver = sc.version[cy * sc.cw + cx]; let e = cache.get(k); if (e && e.ver === ver) { e.t = tick; return e.c; } if (!force) return e ? e.c : null; e = { c: bake(sc, cx, cy), t: tick, ver }; cache.set(k, e); const LIM = innerWidth < 900 ? 16 : 26; if (cache.size > LIM) { const o = [...cache].sort((a, b) => a[1].t - b[1].t); for (let i = 0; i < cache.size - LIM; i++) if (o[i][1].t < tick - 2) { o[i][1].c.width = 1; cache.delete(o[i][0]); } } return e.c; }
   function drawGround(ctx, sc, cam, t) {
     tick++; const z = cam.z, L = cam.x - cam.w / 2, T = cam.y - cam.h / 2, W = cam.w * z, H = cam.h * z;
@@ -148,6 +171,6 @@
 
   // ---- 全体地図 ----
   const MC = { [G.GRASS]: [104, 148, 74], [G.FOREST]: [52, 98, 58], [G.SAND]: [214, 186, 122], [G.ROCK]: [142, 132, 122], [G.WET]: [96, 104, 74], [G.MUD]: [92, 74, 98], [G.WATER]: [52, 116, 168], [G.ASH]: [92, 66, 62], [G.SNOW]: [226, 234, 242], [G.DIRT]: [186, 150, 104], [G.COBBLE]: [186, 178, 166], [G.PLANKV]: [150, 108, 66], [G.PLANKH]: [150, 108, 66], [G.LAVA]: [232, 104, 36], [G.FLOOR]: [150, 142, 150], [G.WALL]: [16, 15, 24] };
-  function mapImage(sc) { const c = cv(sc.W * 2, sc.H * 2), x = c.getContext('2d'), d = x.createImageData(sc.W * 2, sc.H * 2); for (let y = 0; y < sc.H * 2; y++) for (let X = 0; X < sc.W * 2; X++) { const m = MC[sc.ground(X >> 1, y >> 1)], n = .9 + hash(X, y, 3) * .14 + (fbm(X * .03, y * .03, 333) - .5) * .4, i = (y * sc.W * 2 + X) * 4; d.data[i] = m[0] * n; d.data[i + 1] = m[1] * n; d.data[i + 2] = m[2] * n; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); for (const b of sc.buckets) for (const o of b) { if (!o.K.foot && o.k !== 'reeds') continue; const c1 = o.k === 'tree' ? '#2f5a34' : o.k === 'pine' ? '#6d8f95' : o.k === 'house' ? '#a8503c' : /wall|tower|gate/.test(o.k) ? '#6a6670' : o.k === 'peak' ? '#8b8179' : null; if (!c1) continue; x.fillStyle = c1; if (o.K.foot && o.K.foot[0] > 1) x.fillRect(o.tx * 2, (o.ty - o.K.foot[1] + 1) * 2, o.K.foot[0] * 2, o.K.foot[1] * 2); else { x.beginPath(); x.arc(o.x / 8, o.y / 8 - 1, 1.7, 0, 7); x.fill(); } } return c; }
+  function mapImage(sc) { const c = cv(sc.W * 2, sc.H * 2), x = c.getContext('2d'), d = x.createImageData(sc.W * 2, sc.H * 2); for (let y = 0; y < sc.H * 2; y++) for (let X = 0; X < sc.W * 2; X++) { const m = MC[sc.ground(X >> 1, y >> 1)], n = .9 + hash(X, y, 3) * .14 + (fbm(X * .03, y * .03, 333) - .5) * .4, i = (y * sc.W * 2 + X) * 4; d.data[i] = m[0] * n; d.data[i + 1] = m[1] * n; d.data[i + 2] = m[2] * n; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); for (const b of sc.buckets) for (const o of b) { if (!o.K.foot && o.k !== 'reeds') continue; const c1 = o.k === 'tree' ? '#2f5a34' : o.k === 'pine' ? '#6d8f95' : o.k === 'house' ? '#a8503c' : o.k === 'castle' ? '#8c3346' : /wall|tower|gate/.test(o.k) ? '#6a6670' : o.k === 'peak' ? '#8b8179' : null; if (!c1) continue; x.fillStyle = c1; if (o.K.foot && o.K.foot[0] > 1) x.fillRect(o.tx * 2, (o.ty - o.K.foot[1] + 1) * 2, o.K.foot[0] * 2, o.K.foot[1] * 2); else { x.beginPath(); x.arc(o.x / 8, o.y / 8 - 1, 1.7, 0, 7); x.fill(); } } return c; }
   FQ.Art = { IMG, load, load1, BOSS, drawGround, drawObject, sprite, shadow, person, monster, item, swordArm, lighting, vignette, clouds, mapImage, chunk, TEX, cache, setRes(z) { const n = z > 3.1 ? 4 : z > 2.1 ? 3 : 2; if (n !== CR) { CR = n; cache.clear(); } }, get CR() { return CR; } };
 })();

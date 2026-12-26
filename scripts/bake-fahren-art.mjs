@@ -257,4 +257,6 @@ if (want('objects')) jobs.push(async () => { const p = await newPage(['objects',
 if (want('items')) jobs.push(async () => { const p = await newPage(['items']); const r = await p.evaluate(c => bakeAtlas(c, 128, 900), cutCells('items', 6, 4, 1536, 1024, [0, .25684, .5, .75, 1], ['heart', 'heart_half', 'heart_empty', 'coin', 'bomb', 'bow', 'arrow_up', 'arrow_down', 'arrow_left', 'arrow_right', 'potion', 'candle', 'shield', 'clothes', 'armor', 'key', 'sword', 'sword_down', 'sword_left', 'sword_right', 'fire', 'rock', 'fallrock', 'boom'])); put('items', r.url); maps.items = r.map; await p.close(); });
 await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) await jobs.shift()(); }));
 await browser.close();
-if (maps.objects && maps.items) fs.writeFileSync(path.join(ROOT, 'assets/fahren/js/atlas.js'), '// scripts/bake-fahren-art.mjs が生成。手で直さない\nwindow.FQ_ATLAS = ' + JSON.stringify(maps) + ';\n');
+if (maps.objects && maps.items) { // 城と家具（bake-fahren-castle.mjs の分）は残す
+  const f = path.join(ROOT, 'assets/fahren/js/atlas.js'), t = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; if (t) for (const [k, v] of Object.entries(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)).objects)) if (v[4] === 'castle') maps.objects[k] = v;
+  fs.writeFileSync(f, '// scripts/bake-fahren-art.mjs と bake-fahren-castle.mjs が生成。手で直さない\nwindow.FQ_ATLAS = ' + JSON.stringify(maps) + ';\n'); }

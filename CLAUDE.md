@@ -556,13 +556,16 @@ HandLandmarker）／判定層（`GestureEngine`・純粋ロジック）／作用
 node scripts/verify-fahren-quest.mjs           # 世界の到達性→地面の継ぎ目→歩行→戦闘→迷宮→依頼→セーブ互換→転移→XSS→操作と画面幅（約20秒）
 node scripts/verify-fahren-quest.mjs --inject  # 故障を仕込んで検出できるか
 node scripts/bake-fahren-art.mjs [名前]        # 原画（assets/zelda-like/hd/*.svg）を変えたら焼き直す
+node scripts/bake-fahren-castle.mjs            # 城・玉座・王女・家具（img/castle.webp と atlas.js の該当分）を焼き直す
 ```
 
 - **地面は区画（チャンク）ごとに焼く。模様・ノイズは必ず世界座標で決め、影は「余白つきマスク」をずらして描く**。
   切り取った後の絵をずらすと、区画の上端だけ影が欠けて水際に段差が出る（例外は出ない。2026-12-26 に踏んだ）
 - **格子に詰めた模様画像は、圧縮で隣のマスの色が端に滲む**。繰り返すと細い線に見えるので `heal()` で端をつなぐ
 - `assets/fahren/js/*.js` を変えたら `fahren_quest.html` の `?v=` を上げる（sw.js は cache-first）
-- セーブは v3。旧版 v1/v2 も読める（`parse()`）。読み込みは必ず `parse()` を通す
+- セーブは v4。旧版 v1〜v3 も読める（`parse()`）。読み込みは必ず `parse()` を通す
+- **世界の広さや王都の配置を変えたら、保存済みの位置を必ず移す**（`fromOld()` と `reachable()`）。忘れても例外は出ず、
+  岩や水に囲まれた場所で再開して**出られなくなる**だけ（2026-12-26、400×275 → 640×432 に広げたとき実際に1か所あった）。検査は旧世界を9マスおきに総当たりする
 
 ## Web Audio ページの必須チェック（synth-eq.html を触ったら必ず実行）
 
