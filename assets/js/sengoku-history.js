@@ -186,9 +186,12 @@ function claim(st,pid){
   (byCastle[pid]||[]).forEach(e=>{ if (e.at>=start && e.at<=t && e.clan!==c.clan) c={clan:e.clan, kind:e.kind, prev:c.clan}; });
   return c;
 }
+/* この月すでに防衛戦が決まった城。もう一軍を重ねると、二戦目が落城前の守備兵のまま行われてしまう */
+const underSiege=(st,pid)=>(st.pendingDefenses||[]).some(c=>c.dstId===pid);
 /* 年表の月を過ぎた後のAIの出兵先。史実で自家の城のはずなのに他家が持っている城だけを取り返しに行く */
 function mayAttack(st,did,pid){
   if (!on(st)) return true;
+  if (underSiege(st,pid)) return false;
   const c=claim(st,pid); if (c.clan!==did) return false;
   // 国替え・相続で受け継ぐはずだった城を、元の持ち主のプレイヤーから力ずくでは奪わない
   return !(st.provinces[pid].owner===st.playerDaimyo && c.kind && c.kind!=='w' && c.prev===st.playerDaimyo);
@@ -258,6 +261,7 @@ function muster(st,did,pid){
   let send=0;
   const draw=(p,rate)=>{ const n=Math.max(0,Math.round((men(p)-300)*rate)); st.provinces[p].soldiers-=n; send+=n; };
   draw(src,0.7);
+  st.provinces[src].hasActed=true; // 年表の出陣をした城は、この月はもう動かない
   own.filter(p=>p!==src).sort((a,b)=>men(b)-men(a)).slice(0,2).forEach(p=>draw(p,0.35));
   const gens=st.provinces[src].generals.filter(g=>st.generals[g] && st.generals[g].alive);
   st.provinces[src].generals=st.provinces[src].generals.filter(g=>!gens.includes(g));
@@ -314,6 +318,7 @@ function month(st,log){
         return;
       }
       if (mine){
+        if (underSiege(st,pid)) return;
         if (treaty(st,e.clan)){ lines.push('【史実】'+who()+'家は盟約を守り、'+castle(pid)+'攻めを見送った  /  '+nameEnOf(st,e.clan)+' honours your treaty and calls off its historical invasion'); return; }
         const m=muster(st,e.clan,pid); if (!m) return;
         const ctx=battleContext(st,e.clan,pid,m); ctx.attackerNameJP=who(); ctx.attackerNameEN=nameEnOf(st,e.clan); ctx.historical=e.label;
@@ -398,8 +403,10 @@ function wrapDaimyoOf(base){
   return function(st){
     const list=base(st); if (!on(st)) return list;
     const extra=(st.history && st.history.clans)||{}, key=now(st)+'|'+Object.keys(extra).length+'|'+list.length, hit=listCache.get(st);
-    if (hit && hit.key===key && hit.list===list) return hit.out;
-    const alive=(gid,did)=>{ const g=st.generals && st.generals[gid]; return !!(g && g.alive && g.daimyo===did); }, heirs=st.lordHeirs||{};
+    const alive=(gid,did)=>{ const g=st.generals && st.generals[gid]; return !!(g && g.alive && g.daimyo===did); };
+    // 月の途中で当主が没したり家を離れたりしたら、その場で選び直す
+    if (hit && hit.key===key && hit.list===list && hit.out.every((d,i)=>alive(d.lord,d.id)===hit.ok[i])) return hit.out;
+    const heirs=st.lordHeirs||{};
     const all=list.concat(Object.keys(extra).filter(id=>!list.some(d=>d.id===id)).map(id=>heirs[id]?Object.assign({},extra[id],{lord:heirs[id]}):extra[id]));
     const out=all.map(d=>{
       const era=DATA.scenarios.filter(s=>s.year<=st.year && s.year>st.scenarioId).sort((a,b)=>b.year-a.year).map(s=>s.daimyo.find(x=>x.id===d.id)).find(Boolean);
@@ -408,7 +415,7 @@ function wrapDaimyoOf(base){
       if (!alive(lord,d.id)) lord=successor(st,d)||lord;
       return Object.assign({},d,{lord},era && !mine ? {nameJP:era.nameJP,nameEN:era.nameEN} : null);
     });
-    listCache.set(st,{key,list,out}); return out;
+    listCache.set(st,{key,list,out,ok:out.map(d=>alive(d.lord,d.id))}); return out;
   };
 }
 

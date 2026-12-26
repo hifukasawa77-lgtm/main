@@ -26,8 +26,11 @@ const FAULTS = [
   ['年表の侵攻が起きない', HTML, 'SengokuHistory.month(st, aiLog);', '', 4],
   ['途中の家が興らない', JS, "|| !found(st,e.clan)) return;", '|| true) return;', 5],
   ['興った家に家臣が来ない', JS, 'risen.forEach((parents,did)=>gather(st,did,parents));', '', 5],
-  ['プレイヤーの城を戦わずに奪う', JS, '      if (mine){\n        if (treaty', '      if (false){\n        if (treaty', 6],
+  ['プレイヤーの城を戦わずに奪う', JS, '      if (mine){\n        if (underSiege', '      if (false){\n        if (underSiege', 6],
   ['同盟していても攻めてくる', JS, 'if (treaty(st,e.clan)){', 'if (false){', 7],
+  ['同じ城へ二軍が重なる', JS, 'if (underSiege(st,pid)) return false;', '', 10],
+  ['年表の出陣をした城が続けて動く', JS, 'st.provinces[src].hasActed=true;', '', 10],
+  ['当主の死が月末まで伝わらない', JS, ' && hit.out.every((d,i)=>alive(d.lord,d.id)===hit.ok[i])', '', 11],
   ['通常モードにも年表が効く', JS, 'const on=st=>!!(st && st.historical);', 'const on=st=>true;', 8],
 ];
 
@@ -115,6 +118,15 @@ async function run(patch, quiet, shot) {
 
     const free = await p.evaluate(() => { const st = buildGameState(1560, 'imagawa', 'normal'), before = JSON.stringify(st), log = []; st.month = 6; SengokuHistory.month(st, log); st.month = 1; return { same: before === JSON.stringify(st), log: log.length, list: daimyoOf(st) === DATA.scenarios.find(s => s.id === 1560).daimyo, may: SengokuHistory.mayAttack(st, 'hojo', 'kai') }; });
     say(8, free.same && !free.log && free.list && free.may, '通常モードには何の影響も無い', free);
+
+    // 年表の侵攻に続けてAIの番を回す。尾張の城には十分な兵を置き、続けて攻められる状態にしておく
+    const twice = await p.evaluate(() => { let most = 0, moved = 0; for (let i = 0; i < 30; i++) { const st = begin(1560, 'imagawa'); st.month = 6; st.pendingDefenses = []; ownedProvinces(st, 'oda').forEach(q => { st.provinces[q].soldiers = 20000; });
+        SengokuHistory.month(st, []); const c = st.pendingDefenses[0]; if (!c || !st.provinces[c.srcId].hasActed) moved++; runStrategicAI(st, daimyoDef(st, 'oda'), []); most = Math.max(most, st.pendingDefenses.filter(c => c.dstId === 'siro_ichi_9cf4_6d77_57ce').length); } return { most, moved }; });
+    say(10, twice.most === 1 && !twice.moved, '年表の侵攻を受けた城へ、同じ月に二軍目が来ない', twice);
+
+    const heir = await p.evaluate(() => { const st = begin(1560, 'oda'), out = {}; for (const id of ['oda', 'takeda']) { const a = daimyoDef(st, id).lord, g = st.generals[a]; g.alive = false; g.daimyo = null; const b = daimyoDef(st, id).lord, h = st.generals[b]; out[id] = { a, b, ok: a !== b && h.alive && h.daimyo === id }; }
+      const same = daimyoOf(st) === daimyoOf(st); return { ...out, guard: isPlayerLord(st, out.oda.b), same, reload: daimyoDef(JSON.parse(JSON.stringify(st)), 'oda').lord === out.oda.b }; });
+    say(11, heir.oda.ok && heir.takeda.ok && heir.guard && heir.same && heir.reload, '月の途中で当主が没すると、すぐ跡継ぎが当主になり、読み直しても同じ人になる', heir);
 
     const errs = await p.evaluate(() => (game.errors || []).map(e => e.key + ': ' + e.message));
     say(9, !errs.length && !pageErrors.length, '例外が出ていない', { errs, pageErrors });
