@@ -31,6 +31,8 @@ const FAULTS = [
   ['同じ城へ二軍が重なる', JS, 'if (underSiege(st,pid)) return false;', '', 10],
   ['年表の出陣をした城が続けて動く', JS, 'st.provinces[src].hasActed=true;', '', 10],
   ['当主の死が月末まで伝わらない', JS, ' && hit.out.every((d,i)=>alive(d.lord,d.id)===hit.ok[i])', '', 11],
+  ['他家へ移った当主が戻らない', JS, 'const recall=gid===lord && ', 'const recall=false && ', 12],
+  ['プレイヤーの家臣まで当主として連れ去る', JS, "const recall=gid===lord && g.daimyo!==st.playerDaimyo && ", 'if (gid===lord) g.daimyo=null; const recall=', 12],
   ['通常モードにも年表が効く', JS, 'const on=st=>!!(st && st.historical);', 'const on=st=>true;', 8],
 ];
 
@@ -127,6 +129,12 @@ async function run(patch, quiet, shot) {
     const heir = await p.evaluate(() => { const st = begin(1560, 'oda'), out = {}; for (const id of ['oda', 'takeda']) { const a = daimyoDef(st, id).lord, g = st.generals[a]; g.alive = false; g.daimyo = null; const b = daimyoDef(st, id).lord, h = st.generals[b]; out[id] = { a, b, ok: a !== b && h.alive && h.daimyo === id }; }
       const same = daimyoOf(st) === daimyoOf(st); return { ...out, guard: isPlayerLord(st, out.oda.b), same, reload: daimyoDef(JSON.parse(JSON.stringify(st)), 'oda').lord === out.oda.b }; });
     say(11, heir.oda.ok && heir.takeda.ok && heir.guard && heir.same && heir.reload, '月の途中で当主が没すると、すぐ跡継ぎが当主になり、読み直しても同じ人になる', heir);
+
+    // 武田の滅亡で、真田昌幸が徳川へ移った／プレイヤーに仕えた、の二通りを作ってから、真田家が興る月を迎える
+    const lords = await p.evaluate(() => { const at = (me, did, pid) => { const st = begin(1582, me), id = 'sanada_masayuki'; st.pendingDefenses = []; for (let m = 1; m <= 7; m++) { st.month = m; st.pendingDefenses = []; if (m === 7) { Object.values(st.provinces).forEach(q => { q.generals = q.generals.filter(x => x !== id); }); const g = st.generals[id]; g.alive = true; g.daimyo = did; g.location = pid(st); st.provinces[g.location].generals.push(id); } SengokuHistory.month(st, []); }
+        const g = st.generals[id], d = daimyoDef(st, 'sanada'); return { lord: d && d.lord, serves: g.daimyo, seats: Object.keys(st.provinces).filter(q => st.provinces[q].generals.includes(id)).length, own: st.provinces[g.location] && st.provinces[g.location].owner }; };
+      const home = did => st => ownedProvinces(st, did)[0]; return { back: at('matsuura', 'tokugawa', home('tokugawa')), stay: at('matsuura', 'matsuura', home('matsuura')) }; });
+    say(12, lords.back.lord === 'sanada_masayuki' && lords.back.serves === 'sanada' && lords.back.own === 'sanada' && lords.back.seats === 1 && lords.stay.serves === 'matsuura' && lords.stay.seats === 1 && lords.stay.lord !== 'sanada_masayuki', '他家へ移っていた当主は家が興ると戻り、プレイヤーに仕えていれば残る', lords);
 
     const errs = await p.evaluate(() => (game.errors || []).map(e => e.key + ': ' + e.message));
     say(9, !errs.length && !pageErrors.length, '例外が出ていない', { errs, pageErrors });
