@@ -168,6 +168,8 @@ node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保�
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入13件）
 node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
+node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）
+node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・全曲と全効果音の実音・動く絵巻・献策（--inject あり）
 ```
 
 - **タイトル画面が出た＝起動成功ではない**。描画ループの例外は「背景画像だけ残してUIが出ない」形で現れ、タイトルは無事に出る。必ず `verify-sengoku-boot.mjs` でマップ画面まで入って確かめること（2026-08-02: `_drawRoads` の `preview is not defined` を「アセット読込が重い」「roundRect非対応」と誤診して3コミット費やした）
@@ -178,7 +180,18 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
 - 地図画像は絵地図で `geoToScreen` の緯度経度換算と一致しない（九州はx方向に約380pxずれる）。**新しい城の座標は近傍城のCSV値から局所アフィン内挿で起こす**。城どうしの最短間隔は11px程度が下限
 - **アセットを縮小・再エンコードするときは、そのアセットを切り出して使っている箇所を必ず洗う**。`drawImage` の source-rect を画素値で直書きしていると、縮小した瞬間に矩形が画像外へ出て絵が消える。読み込みは成功するので404もエラーも出ず、無言で絵だけが消える（2026-08-02: 1254px→256px でマーカー4種が塗り面積0〜3.5%に）。矩形は「測った原寸サイズ」と対で持ち、描画時に実解像度へスケールする（`scaleSrcRect`）
 - **アセットは全てWebP**（2026-08-02に PNG 660MB → WebP q90 89MB へ再エンコード）。追加・差し替えは `python3 scripts/optimize-sengoku-assets.py` を通す。**解像度は変えない**（上記の source-rect が壊れるため）。PNGを直接足すと容量が跳ねるので置かないこと
-- **日本地図だけは高精細版（2倍）を併せ持つ**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
+- **城主を「いまのゲームの状態」から保存しない**。旧版は城一覧の確定が、プレイ中の城主を全シナリオの初期城主として端末に
+  保存していた（2026-12-26「米沢城の伊達家が最上家の家臣団になっている」の原因。例外は出ない）。変えた城・そのシナリオだけを保存する。
+  端末の控えを直すときは**控えにも書き戻す**（メモリだけ直すと次の起動で汚れた値が戻る）
+- **日本地図は WebGL（`assets/js/sengoku-map-gl.js`）で拡大率に合わせて細部を描き足す**。素材は `assets/sengoku/map/terrain-*.webp`
+  （`node scripts/bake-sengoku-map.mjs`。`terrain-field` は海岸からの距離などを色に詰めた**データ画像**で、見た目の絵ではない）。
+  川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`）。**城の位置か原画を変えたら両方焼き直す**。
+  拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は城だけでなく岬・湾・湖の `LANDMARKS` も基準にする——
+  城だけだと津軽・九州南端などで外れ、**例外も出ずに**湊が山奥・水軍が海の上に置かれていた（2026-12-26）。動かしたら `MOVED_MARKER_OLD_POS` に前の座標を足す（端末の保存に古い位置が残る）。
+  WebGL が使えない端末は下の高精細版へ静かに戻る（だから「絵が出た」では確かめたことにならない）
+- **音は `sengoku-audio.js`、合戦の演出は `sengoku-battle-fx.js`、出来事の動く絵巻は `sengoku-cinema.js`**。変えたら sengoku.html の `?v=` を上げる。
+  `prefers-reduced-motion` では絵巻を流さない。絵巻の実体は overlay に列挙不可で持たせる（保存データへ混ぜない）
+- **日本地図の高精細版（2倍）は、WebGL が使えない端末の控え**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
   拡大率100%で既に約5.3倍、200%で約10.5倍、325%で約17倍に引き伸ばされる（＝高ズームで必ずぼやける）。
   そこで `sengoku-japan-map-user-v2-detail.webp`（3344×1882・Lanczos 2倍・**アンシャープ無し**・q92）を
   `python3 scripts/build-map-detail.py` で焼き、`mapDetail` として後読みし背景ソースを差し替えている。
@@ -202,6 +215,14 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
   元服13歳・没年の判定は既存実装が持っており、シナリオごとの登場可否は自動で決まる
 - **一度に全部を要求しない**。後読みは同時4枚まで＋1枚60秒上限（`DEFERRED_LOAD_CONCURRENCY` / `DEFERRED_LOAD_TIMEOUT_MS`）。`ASSETS.img` は Proxy で、描画側が未ロードのキーに触れた瞬間そのアセットをキューの最優先へ引き上げる（先読み順の決め打ちに頼らない）
 - **施設・城グラフィックには未ロード時のフォールバック描画がある**（仮のベクター図形＝白い箱）。読み込みが遅いとこれが長時間表示され「画像が壊れている」ように見える。アイコンの不具合を調べるときは、primary が生きていると再現しないので `ASSETS.img` から該当キーを消してフォールバック経路を直接確かめること
+- **曲は「主題＋編成＋太鼓」の表 `SONGS` から組み立てる**（大河ドラマ風の合奏。音源ファイルは無い）。合奏音・太鼓・勝鬨の声は初回に作るので、`warm()` が奏者ひとりぶんずつ区切って用意し（一度に作ると画面が0.1秒単位で止まる）、`BGM.ready` まで曲の頭を待つ。検査も `ready` を待ってから測る
+- **海の波（`sengoku-map-gl.js` の `drawWaves`）と日本海の航路・船（`bake-sengoku-network.mjs` の `SEA`）**は「動きを減らす」で止まる。航路の湊を変えたら焼き直す（陸を通ると検査10が落ちる）
+- **出陣は確定した瞬間に兵が城を出て、`state.marching` の駒が街道を進む**（`sengoku-march.js`。着いてから戦の方式を選ぶ）。敵城の迎撃（`sallies`）は、打って出た瞬間に城の兵から引き、`settleSallies()` か `applyInterceptResult()` で必ず戻す（忘れると例外も出ずに兵が消える。検査12が総数を数える）。道中の野戦 `ctx.intercept` と一揆 `ctx.uprising` は**城の持ち主を変えない**ので `applyBattleResult` の先頭で分ける。行軍中の武将は `generalsInTransit()` に入れる（入れないと所属の後始末が浪人にする）
+- **一揆は自家の城だけ `state.uprisings` に駒として出す**（民忠35未満。`_maybeUprise`→`_askUprising`）。他家は従来どおり数値だけ。**風聞・道普請・家臣の願いは `sengoku-tales.js`**（`state.rumors` / `province.road` / `state.wishes`。無くても動くので古いセーブも読める）。合戦の結果を増やしたら `SengokuTales.afterBattle` も呼ぶ
+- **囲炉裏ばなし（家臣が考えを持ち寄る）は `sengoku-hearth.js`**（`state.hearth` 今月の札／`hearthJobs` 進行中／`hearthRec` 当たり外れ）。札の種類は `KIND` に足すだけで、条件・費用・当たり・外れ・記録まで検査15が全種類を通す。窓の用語や進め方は既存の戦国ゲームに似せない（2026-12-26 深澤指示）。`W`・`H` は本体が後で決めるので、別ファイルの先頭で使わない（読み込み時に落ちる）
+- **特産品と産地は `sengoku-bounty.js` の `GOODS`**（1行1品。`SPECIALTY_PRODUCTS` へ起動時に載るので、収入・交易にも自動で出る）。産地の x,y は**実際に描いた城の札の画素を避けて**置いた値。足すときは海・札・ほかの産地との重なりを検査16で見る。段階は `province.craft`（0〜3。無い古い保存は0）
+- **合戦の計略は `sengoku-keiryaku.js`**（状態は `scene.kei` だけ。セーブに入らない）。城攻めの謀略（`_siegeAttackPloys`）とは別物。`BattleScene` は `changeScene` で入り直すと盤が作り直されるので、検査で同じ場面へ戻らない。状態異常は敵の番の最初に1減るので、自軍がかけるときは2、敵がかけるときは1にする（同じ値だと片方は効く前に消え、例外も出ない）。検査17
+- **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁
 

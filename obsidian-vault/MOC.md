@@ -85,6 +85,7 @@ hide_0001 Portfolio プロジェクトの記憶ハブ。Claude Codeはセッシ�
 - [[claim-needs-evidence-before-reporting]] — 報告・コメントに書く「事実」は書く前に確かめる（PRの「入っていそう」・偽の根拠コメント・pkill -f の自爆）
 - [[ui-path-hides-what-unit-tests-pass]] — 単体検査とサーバ直叩きが緑でも画面の経路で壊れる（答えの点検・熟考の口・声の振り分け・起動直後の露出）
 - [[brute-force-finds-meaning-in-noise]] — 総当たりは、でたらめの中にも意味を見つける（解読・照合は「読めなかった」と言える関門と誤り率の測定が要る）
+- [[repair-must-write-back]] — 直した値は、読んだ場所へ書き戻す（途中経過を初期設定として保存しない・検査は再読み込みをまたぐ）
 
 ## 🔗 関連
 - リポジトリルートの `CLAUDE.md` — プロジェクト全体ルール
