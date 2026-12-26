@@ -7,6 +7,7 @@ const INJECT = [
   ['相撲の相性が逆', FE, 'if (d===0) r=1; else if (d===2) r=-1;', 'if (d===0) r=-1; else if (d===2) r=1;', 3], ['見せかけを知らせない', FE, 'v.real=v.feint?(v.show+1)%3:v.show;', 'v.real=(v.show+1)%3;', 3], ['好みと噂がずれる', FE, 'SET[k].say[want[i]]', 'SET[k].say[(want[i]+1)%3]', 4],
   ['鷹が必ず外れる', FE, 'hit=d<.05||', 'hit=false&&', 5], ['見張りが効かない', TW, '>st.turn?.35:0', '>st.turn?0:0', 5], ['メニューに出ない', HT, "{jp:'催し', en:'Festivities'", "{jp:'別', en:'Festivities'", 6],
   ['召し抱えても金が減らない', FE, 'D(st).gold-=100; seatGeneral', 'seatGeneral', 2], ['優勝者が決まらない', FE, 'v.pair=null; v.champ=v.L[win];', 'v.pair=null; v.champ=v.L[(win+1)%8];', 2],  ['贔屓なしでも贔屓が勝つ', FE, 'if (v.fav&&c.gid===v.fav){', 'if (c.gid===v.fav){', 2], ['描画につながない', HT, "else if (ov.type==='fete') SengokuFete.draw(ctx, this);", '', 6],
+  ['勝っても負けの絵が出る', FE, '(won?2:3)', '(won?3:2)', 7], ['席を変えても茶室が同じ', FE, "scene(ctx,'tea'+(c.room??0)", "scene(ctx,'tea0'", 7], ['絵のファイルが無い', FE, 'fete/tea-nodate.webp', 'fete/none.webp', 7],
 ];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.csv': 'text/csv', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
 const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(ROOT)) { r.writeHead(403); return r.end(); } fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); }).listen(0, '127.0.0.1');
@@ -39,11 +40,19 @@ async function run(inj) {
     for (const k of Object.keys(F.KIND)) { st.fete = { salt: 3 }; st.daimyo.oda.gold = 3000; s.overlay = { type: 'fete' }; s._fete = { step: 'hub', now: 0 }; s.draw(cx); F.setup(s, k); s.draw(cx); tap('begin'); s.draw(cx); let n = 0; while (s._fete.step === 'play' && n++ < 400) { const v = s._fete; if (k === 'bugei') tap('fight') || tap('award'); else if (k === 'sumo') tap('next') || tap('tech' + v.real); else if (k === 'tea') { v.sel = { room: 0, bowl: 1, flower: 2 }; tap('serve'); } else { s.t += .1; if (!v.fly && v.now > v.prey.t0 + .8) tap('release'); d0(cx, s); } } s.draw(cx); o.end.push(s._fete.step === 'end' && s._fete.out.length > 0); } o.drew = drew; F.draw = d0;
     // 城が無くても壊れない
     Object.values(st.provinces).forEach(q => { if (q.owner === 'oda') q.owner = 'imagawa'; }); s._fete = { step: 'hub', now: 0 }; F.draw(cx, s); o.none = F.why(st, 'sumo'); return o;
-  }); } catch (e) { r = { error: String(e.message).slice(0, 400) }; }
+  });
+    // 7 相撲と茶会の絵: 場面に合った絵が届いて描かれる
+    r.pics = await p.evaluate(async () => {
+      const F = SengokuFete, s = game.scene, cx = document.createElement('canvas').getContext('2d'), di = CanvasRenderingContext2D.prototype.drawImage; let seen = []; CanvasRenderingContext2D.prototype.drawImage = function (im, ...a) { const m = /gpt\/(?:fete|merchants)\/([\w-]+)\.webp/.exec(im && im.src || ''); if (m) seen.push(m[1]); return di.call(this, im, ...a); };
+      const L = { r: 1, d: 0, t: 0, at: 0 }, S = { kind: 'sumo', step: 'play', bout: 0, wins: 0, who: null, res: [], show: 0, real: 0, push: 0, now: 9 }, T = (room, guest) => ({ kind: 'tea', step: 'play', now: 9, guest, sel: { room, bowl: 0, flower: 0 }, ware: null }), G = { type: 'gen', id: 'x', jp: '客', face: null }, M = { type: 'mer', id: 'kamiya_sotan', jp: '神屋宗湛', face: null };
+      const V = [['sumo-tachiai', S], ['sumo-kumi', { ...S, push: 1, last: L }], ['sumo-win', { ...S, push: 2, done: true, last: L }], ['sumo-lose', { ...S, push: -2, done: true, last: { ...L, r: -1 } }], ['tea-soan', T(0, G)], ['tea-shoin', T(1, G)], ['tea-nodate', T(2, G)], ['kamiya-sotan', T(0, M)]], out = [];
+      for (const [want, v] of V) { let hit = false; for (let n = 0; n < 60 && !hit; n++) { seen = []; s._fete = { ...v }; F.draw(cx, s); const f = seen.filter(k => /^(sumo|tea)-/.test(k)); hit = /^(sumo|tea)-/.test(want) ? f.length === 1 && f[0] === want : seen.includes(want); if (!hit) await new Promise(q => setTimeout(q, 50)); } if (!hit) out.push(want + '←' + seen.join()); }
+      CanvasRenderingContext2D.prototype.drawImage = di; return out;
+    }); } catch (e) { r = { error: String(e.message).slice(0, 400) }; }
   const j = JSON.stringify(r), res = [], say = (n, f, t) => { let ok = false; try { ok = !!f(); } catch (_) { } res.push({ n, ok, t, j }); };
   say(1, () => r.hub === 4 && r.cost === 80 && r.month && /か月待つ/.test(r.wait) && !r.other && !r.free && r.poor === '金が足りない' && r.save, '費用を払い、月にひとつ、同じ催しは三か月おき'); say(2, () => r.champ && r.nofav && r.sz && r.odds && r.hire[0] && r.hire[1] === 100 && r.hire[2] === 'oda' && r.hire[3] && !r.hire[4], '武芸大会は八人・七番で優勝が決まり、武芸者を召し抱えられる');
   say(3, () => r.sumo[0] === 200 && r.sumo[1] === 200 && r.sumo[2] && r.more, '相撲は構えと技の相性どおりに決まり、勝つほど得'); say(4, () => r.kinds === 3 && r.hint && r.tea, '茶会の噂は客の好みを指し、当てるほど効く'); say(5, () => r.hawk[0] === 60 && r.hawk[1] === 0 && r.watch[1] > r.watch[0] + .2 && r.watch[2] > 80 && r.watch[3], '鷹は間合いで決まり、見張りで間者を捕らえやすくなる');
-  say(6, () => r.menu && r.open === 'fete' && r.end.length === 4 && r.end.every(Boolean) && r.drew > 10 && r.off === 0 && r.none === '開く城がない' && !errs.length, 'メニューから開け、四つとも最後まで進む ' + errs.slice(0, 2).join('/')); await p.close(); return res;
+  say(6, () => r.menu && r.open === 'fete' && r.end.length === 4 && r.end.every(Boolean) && r.drew > 10 && r.off === 0 && r.none === '開く城がない' && !errs.length, 'メニューから開け、四つとも最後まで進む ' + errs.slice(0, 2).join('/')); say(7, () => r.pics.length === 0, '相撲の立合い・組み合い・勝ち負け、三つの茶室、豪商の顔の絵が場面どおりに出る'); await p.close(); return res;
 }
 let bad = 0;
 if (process.argv.includes('--inject')) for (let i = 0; i < INJECT.length; i += 3) await Promise.all(INJECT.slice(i, i + 3).map(async v => { const hit = (await run(v)).filter(x => !x.ok).map(x => x.n), ok = hit.includes(v[4]); if (!ok) bad++; console.log((ok ? '✓ 検出 ' : '✗ 見逃し ') + v[0] + '（検査' + hit.join() + '）'); }));
