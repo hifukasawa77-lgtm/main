@@ -957,7 +957,7 @@ Free in your browser, no install required.
 ```
 🀄 三国志・天下三分
 
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -969,7 +969,7 @@ Free in your browser, no install required.
 ```
 🀄 Sanguo: Three Kingdoms
 
-Three Kingdoms strategy sim: 8 scenarios, 10 factions, hex battles
+Three Kingdoms strategy sim: 8 eras, 49 cities, 23 factions, hex battles
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -980,7 +980,7 @@ Free in your browser, no install required.
 ### game-sanguo-bsky-ja
 ```
 🀄 三国志・天下三分
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
 #ブラウザゲーム #個人開発 #シミュレーションゲーム

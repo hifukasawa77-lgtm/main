@@ -11,7 +11,7 @@
  *   1. 起動〜シナリオ選択〜ストーリー〜勢力選択〜マップ到達
  *   2. 60ターン自動進行で pageerror / console.error / 404 が0件
  *   3. P8 増援：送り元−n・送り先+n・金と兵糧の減少・1巡1回・上限クランプ
- *   4. P11 政務：開始時 apMax=5、消費で減る、残0で各コマンドが塞がる、恩賞のみ通る、
+ *   4. P11 政務：開始時 apMax=4、消費で減る、残0で各コマンドが塞がる、恩賞のみ通る、
  *      ターン終了で満タンへ戻る（繰り越さない）
  *   5. P9 肖像：名鑑194枚・スロット解決・一騎打ちの名乗りが例外なく描ける
  *   6. P10 AI：占領時に出撃元の武将が全滅しない／増援と目標保持が働く
@@ -96,30 +96,31 @@ async function run(port) {
     && !document.getElementById('gameScreen').classList.contains('hidden'));
   check('1. 起動〜マップ画面へ到達', onMap, onMap ? '' : 'マップ画面に入れていない');
 
-  // --- 4a. 政務ポイントの初期値（190年 魏＝2都市・曹操 統96 → 5） ---
+  // --- 4a. 政務ポイントの初期値（190年 曹操軍＝陳留の1都市・曹操 統96 → 4） ---
   const ap0 = await page.evaluate(() => {
     const S = window.SANGUO_DEBUG.state;
     return { ap: S.ap, apMax: S.apMax, hud: document.getElementById('apText').textContent };
   });
-  check('4a. 政務ポイントの初期値が 5/5', ap0.apMax === 5 && ap0.ap === 5 && ap0.hud === '5/5',
+  check('4a. 政務ポイントの初期値が 4/4', ap0.apMax === 4 && ap0.ap === 4 && ap0.hud === '4/4',
     JSON.stringify(ap0));
 
   // --- 3. 増援 ---
   const reinf = await page.evaluate(() => {
     const D = window.SANGUO_DEBUG, S = D.state, out = {};
-    S.selectedCity = 'xu_chang'; D.updateUI();
-    const from = D.cityById['xu_chang'], to = D.cityById['he_fei'];
+    D.cityById['xu_chang'].owner = 'wei';                 // 陳留だけでは送り先が無いので、隣の許昌を持たせる
+    S.selectedCity = 'chen_liu'; D.updateUI();
+    const from = D.cityById['chen_liu'], to = D.cityById['xu_chang'];
     const b = { from: from.garrison, to: to.garrison, gold: S.gold, food: S.food, ap: S.ap };
-    D.doReinforce('xu_chang', 'he_fei', 20);
+    D.doReinforce('chen_liu', 'xu_chang', 20);
     out.moved = { dFrom: from.garrison - b.from, dTo: to.garrison - b.to,
                   dGold: S.gold - b.gold, dFood: S.food - b.food, dAp: S.ap - b.ap };
     // 同一巡の2回目は拒否される
     const g2 = from.garrison;
-    D.doReinforce('xu_chang', 'he_fei', 20);
+    D.doReinforce('chen_liu', 'xu_chang', 20);
     out.secondBlocked = (from.garrison === g2);
     // 上限クランプ：送り先を上限直下にして大量に送っても溢れない
     from.reinforceTurn = 0; from.garrison = 200; to.garrison = 145;
-    D.doReinforce('xu_chang', 'he_fei', 100);
+    D.doReinforce('chen_liu', 'xu_chang', 100);
     out.capped = to.garrison;
     return out;
   });
@@ -133,13 +134,13 @@ async function run(port) {
   const apGate = await page.evaluate(() => {
     const D = window.SANGUO_DEBUG, S = D.state, out = {};
     S.gold = 9999; S.food = 9999; S.ap = 0;             // AP だけが理由になる状態にする
-    S.selectedCity = 'xu_chang'; D.updateUI();
+    S.selectedCity = 'chen_liu'; D.updateUI();
     const dis = s => { const e = document.querySelector(s); return e ? e.disabled : null; };
     out.blocked = { agri: dis('[data-policy="agri"]'), grain: dis('[data-buygrain]'),
                     scout: dis('[data-action="scout"]'), reinforce: dis('[data-reinf]'),
                     march: dis('[data-target]') };
     out.rewardEnabled = dis('[data-reward]') === false;
-    const gen = D.cityById['xu_chang'].generals[0], before = D.loyOf(gen);
+    const gen = D.cityById['chen_liu'].generals[0], before = D.loyOf(gen);
     D.rewardGeneral(gen, 100);
     out.rewardWorks = D.loyOf(gen) > before;            // 恩賞は AP 0 でも通る
     out.reason = document.querySelector('[data-policy="agri"]').title;
@@ -168,7 +169,7 @@ async function run(port) {
   // 一騎打ちの名乗りが例外なく描けること（描画は rAF ではなくこの場で直接叩く）
   const duel = await page.evaluate(() => {
     const D = window.SANGUO_DEBUG, S = D.state;
-    D.startBattle(D.cityById['xu_chang'], D.cityById['luo_yang']);
+    D.startBattle(D.cityById['chen_liu'], D.cityById['luo_yang']);
     const B = S.battle;
     const a = B.stacks.find(s => s.side === B.playerSide && s.gen);
     const d = B.stacks.find(s => s.side !== B.playerSide && s.gen);
@@ -187,7 +188,7 @@ async function run(port) {
   // --- 5c. 攻城戦の開幕カット（P14）。城郭画が実在し、野戦では出ず、必ず閉じられること ---
   const cut = await page.evaluate(async () => {
     const D = window.SANGUO_DEBUG, out = {};
-    D.startBattle(D.cityById['xu_chang'], D.cityById['luo_yang']);   // 洛陽は prosperity>=60 で攻城戦
+    D.startBattle(D.cityById['chen_liu'], D.cityById['luo_yang']);   // 洛陽は prosperity>=60 で攻城戦
     const el = document.getElementById('siegeCut'), im = document.getElementById('siegeCutArt');
     out.siegeShown = !el.classList.contains('hidden');
     await new Promise(r => { if (im.complete && im.naturalWidth) return r(); im.onload = r; im.onerror = r; });
@@ -197,10 +198,10 @@ async function run(port) {
     D.bBackToMap();
     // 野戦（prosperity<60）ではカットを出さない
     D.cityById['ping_yuan'].prosperity = 20;
-    D.startBattle(D.cityById['xu_chang'], D.cityById['ping_yuan']);
+    D.startBattle(D.cityById['chen_liu'], D.cityById['ping_yuan']);
     out.fieldHidden = el.classList.contains('hidden');
     D.bBackToMap();
-    // 全20都市に割り当てが解決すること（絵は6枚しかないので代用を含む）
+    // 全49都市に割り当てが解決すること（絵は6枚しかないので代用を含む）
     out.unresolved = D.CITIES.filter(c => { const a = D.siegeArtFor(c.id, 'grassland'); return !a || !a.file; }).length;
     return out;
   });
@@ -229,17 +230,17 @@ async function run(port) {
       if (Object.keys(S.aiGoal || {}).length) goalTurns++;
       if (S.over) break;
     }
-    const cnt = {}; D.CITIES.forEach(c => cnt[c.owner] = (cnt[c.owner] || 0) + 1);
+    const cnt = {}; D.CITIES.filter(c => !D.FACTIONS.find(f => f.id === c.owner).passive).forEach(c => cnt[c.owner] = (cnt[c.owner] || 0) + 1);
     const top = Math.max(...Object.values(cnt));
     return { drained, reinforceLogs, goalTurns, top };
   });
   check('6. 占領しても出撃元の武将が全滅しない', ai.drained === 0, `空になった都市=${ai.drained}`);
   check('6b. AIが増援を送る', ai.reinforceLogs > 0, `増援ログのあった巡=${ai.reinforceLogs}`);
   check('6c. AIが攻撃目標を保持する', ai.goalTurns > 0, `目標を持っていた巡=${ai.goalTurns}`);
-  // 乱数の種を固定していないので、最大勢力の到達点は試行ごとに 7〜11 都市の幅で揺れる。
+  // 乱数の種を固定していないので、最大勢力の到達点は試行ごとに揺れる（攻めない「諸郡太守」は数えない）。
   // ここは「盟主が現れる（＝勢力図が拡散したままにならない）」ことだけを保証し、
   // 具体的な到達点はバランス調整の実測（別途トライアルを回す）で見る。
-  check(`6d. 50巡で盟主が現れる（実測 ${ai.top}/20 都市）`, ai.top >= 5, `最大勢力=${ai.top}都市`);
+  check(`6d. 50巡で盟主が現れる（実測 ${ai.top}/49 都市）`, ai.top >= 5, `最大勢力=${ai.top}都市`);
 
   // --- 7. セーブ v2 互換 ---
   const save = await page.evaluate(() => {

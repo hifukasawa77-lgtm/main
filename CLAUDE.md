@@ -142,9 +142,15 @@ node scripts/verify-castle-layouts.mjs                      # 全24城を機械�
 ```bash
 node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（19項目）
 node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入15種、--part=1/3 で分割）
+node scripts/verify-sanguo-history.mjs # 49都市×8時代の勢力図（持ち主・史実の要所・街道の往復・陸の上か・没年・呼び名・旧セーブ・初巡で終わらないか。--inject で故障注入11種）
 node scripts/verify-known-bug-patterns.mjs # GENERAL_IDSの末尾追加チェック含む（横断・全ゲーム共通）
 ```
 
+- **城は49・勢力は23。時代ごとの持ち主と呼び名の正本は `assets/js/sanguo-scenarios.js`**（`own` に49都市を必ず1回ずつ、`names` で「魏→曹操軍」等に差し替え、没年・生年は `DIED`/`BORN`）。
+  都市を足す・動かしたら `sanguo.html` の `CITIES` を直し（街道は往復で書く）、`python scripts/build-sanguo-art.py prov` で州境を焼き直す（番号は×5で詰めてあり51都市まで）。
+  呼び名は `nameFactions()` が差し替えるので、新しい盤面を始める経路・読み込む経路では必ず通す（忘れると190年に「魏」が出る）。旧20都市のセーブは `fillNewCities()` が埋める
+- **`han`（諸郡太守）は184年以外 `passive`＝攻めない**。最初の4巡はAIがプレイヤーを攻めず、最後の1都市は背水で固い（`GRACE_TURNS`/`LAST_STAND`）。外すと1都市の君主が初巡で滅ぶ。勝利の都市数は開始領地＋8を下回らない（`goalCities`）
+- **絵巻の語りは VOICEVOX:青山龍星**。表記（`SanguoMovies.NARRATOR`）は利用条件なので消さない。作り方は `scripts/sanguo-media/narration/`
 - **2026-12 の大改修で5つの部品に分けた**: `assets/js/sanguo-audio.js`（音）/ `-gfx.js`（描画。規則に触らない）/ `-movies.js`（絵巻の再生）/ `-systems.js`（国策・決断・成長・戦法・陣形）/ `-duel.js`（一騎打ち）。
   規則の補正は `sanguo.html` から `SYS.◯◯` で呼ぶ。変えたら `sanguo.html` の `?v=` を上げる（sw.js は cache-first）。素材の出どころは `assets/sanguo/README.md`
 - **地図の座標は `GFX.MW`/`MH`（1774×887）基準**。絵（`art/map-hd.webp`）の実寸で計算しない。`art/provinces.webp` は州番号を色に詰めた**データ画像**なので、可逆のまま扱う（再圧縮すると州境が崩れる）

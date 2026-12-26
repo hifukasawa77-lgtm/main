@@ -5,7 +5,7 @@
  * どれも壊れても例外を出さない。曲は無音に、動画は黒い画面に、地形はただの塗りに、国策は「買えるが効かない」になる。
  * だから「呼べた」ではなく、鳴った大きさ・描かれた画素・増えた数字を見る。
  *
- * 使い方: node scripts/verify-sanguo-plus.mjs [--inject]
+ * 使い方: node scripts/verify-sanguo-plus.mjs [--inject] [--part=1/3] [--only=sound,movie]
  *   CHROMIUM_PATH でブラウザを指定できる（無ければ同梱 Chromium → Chrome）。
  *   動画と音は H.264 / AAC なので、同梱 Chromium では再生できず「再生」の検査だけ △ で飛ばす。
  */
@@ -72,7 +72,9 @@ const GROUPS = {
     out.push(['決断と8つのシナリオの全部に絵巻が対応する', !ls.ev && !ls.sc.length, ls.sc.join()]);
     if (!ls.h264) return out.concat([['絵巻の再生', null, 'このブラウザは H.264 を再生できない']]);
     out.push(['絵巻10本がすべて15秒', ls.r.length === 10 && ls.r.every(x => Math.abs(x[1] - 15) < .1), JSON.stringify(ls.r.filter(x => Math.abs(x[1] - 15) >= .1))]);
-    await p.click('#titleGallery'); await p.click('[data-movie="redcliffs"]');
+    await p.click('#titleGallery');
+    const cr = () => p.evaluate(() => [...document.querySelectorAll('.mvCredit')].some(e => e.offsetParent && /VOICEVOX:青山龍星/.test(e.textContent))), c0 = await cr();
+    await p.click('[data-movie="redcliffs"]'); out.push(['語りの声の表記が、一覧と再生中に出ている（利用条件）', c0 && await p.evaluate(() => /VOICEVOX:青山龍星/.test(document.querySelector('.mvBox').textContent)), '']);
     await p.waitForFunction(() => SanguoMovies.video() && SanguoMovies.video().currentTime > 1.2, null, { timeout: 15000 });
     const px = await p.evaluate(() => { const v = SanguoMovies.video(), c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d'); g.drawImage(v, 0, 0, 64, 36); const d = g.getImageData(0, 0, 64, 36).data; let a = 0, b = 255; for (let i = 0; i < d.length; i += 4) { a = Math.max(a, d[i + 2]); b = Math.min(b, d[i + 2]); } return { r: a - b, duck: SanguoAudio.debug().duck }; });
     out.push(['一覧から押すと絵が動き、曲は下がる', px.r > 20 && px.duck < .2, JSON.stringify(px)]);
@@ -98,7 +100,7 @@ const GROUPS = {
     out.push(['城の持ち主が変わると、州の色が変わる', m.prov && m.diff > 12, JSON.stringify(m)]);
     const r = await p.evaluate(async () => {
       const D = SANGUO_DEBUG, bad = [], tex = []; let mn = 99;
-      D.startBattle(D.cityById.xu_chang, D.CITIES.find(c => c.owner !== 'wei')); const B = D.state.battle;
+      D.startBattle(D.cityById.xu_chang, D.CITIES.find(c => c.owner !== 'wei')); const B = D.state.battle; B.weather = 'clear';   // 霧の日は全体が白み、模様の測定値が下がる
       for (const k of ['grassland', 'riverbank', 'wetland', 'mountains', 'desert', 'guandu', 'red_cliffs', 'yiling', 'changban', 'wuzhang', 'tong_pass', 'jieting']) {
         const n0 = D.GFX.errors.length; B.bgKey = k; D.GFX.preload(k); const cs = 11, rs = 8, T = ['forest', 'river', 'mountain', 'plain'];
         for (let i = 0; i < cs * rs; i++) B.terrain[(i % cs) + ',' + (i / cs | 0)] = T[(i % cs) >> 1 & 3];
@@ -147,7 +149,7 @@ const GROUPS = {
       // 成長
       fresh(); const b0 = D.effStat('zhang_liao').bu; Y.gainExp(['zhang_liao'], 20, 'wei'); ok('経験で位階が上がり、能力が伸びる', Y.level('zhang_liao') > 3 && D.effStat('zhang_liao').bu === b0 + Y.level('zhang_liao') - 1, [b0, D.effStat('zhang_liao').bu]);
       // 位
-      ok('領地が増えると位が上がり、政務の手数が増える', (() => { const r0 = Y.rankOf('wei'), a0 = Y.apBonus(); D.CITIES.forEach((c, i) => { if (i < 15) c.owner = 'wei'; }); return Y.rankOf('wei') === 5 && Y.rankOf('wei') > r0 && Y.apBonus() === 3 && Y.apBonus() >= a0; })());
+      ok('領地が増えると位が上がり、政務の手数が増える', (() => { const r0 = Y.rankOf('wei'), a0 = Y.apBonus(); D.CITIES.forEach((c, i) => { if (i < 27) c.owner = 'wei'; }); return Y.rankOf('wei') === 5 && Y.rankOf('wei') > r0 && Y.apBonus() === 3 && Y.apBonus() >= a0; })());
 
       // ---- 合戦 ----
       const war = gens => { fresh(); S.weather = 'clear'; const a = D.cityById.xu_chang, d = D.cityById.xiang_yang; if (d.owner === 'wei') d.owner = 'shu'; a.garrison = 140; d.garrison = 110; a.generals = gens; d.generals = ['zhang_fei', 'cao_ren', 'yan_liang', 'wen_chou']; D.startBattle(a, d); D.hideSiegeCut(); const B = S.battle; Object.keys(B.terrain).forEach(k => B.terrain[k] = 'plain'); B.weather = 'clear';
@@ -219,6 +221,8 @@ const GROUPS = {
   }
 };
 
+// --part=1/3 … 通常の検査は組ごと、--inject は故障ごとに分けて流せる
+const part = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7).split('/').map(Number), PART = part[1] && !process.argv.includes('--inject') ? part : null;
 async function check(browser, patch, only) {
   const { s, base } = await serve(patch), errs = [];
   const open = async (viewport = { width: 1440, height: 900 }) => {
@@ -228,7 +232,7 @@ async function check(browser, patch, only) {
     await p.addInitScript(() => { window.__SANGUO_TEST = true; try { localStorage.setItem('sanguoTutorialSeen', '1'); } catch (e) {} });
     await p.goto(base); await p.waitForFunction(() => !!window.SANGUO_DEBUG, null, { timeout: 30000 }); return p;
   };
-  const res = (await Promise.all(Object.entries(GROUPS).filter(([k]) => !only || only === k).map(async ([k, f]) => { try { return await f(open); } catch (e) { return [[`${k} の検査が走る`, false, String(e.message || e).slice(0, 260)]]; } }))).flat();
+  const res = (await Promise.all(Object.entries(GROUPS).filter(([k], i) => (!only || only.split(',').includes(k)) && (!PART || i % PART[1] === PART[0] - 1)).map(async ([k, f]) => { try { return await f(open); } catch (e) { return [[`${k} の検査が走る`, false, String(e.message || e).slice(0, 260)]]; } }))).flat();
   await Promise.all(browser.contexts().map(c => 0)); s.close(); s.closeAllConnections && s.closeAllConnections();
   return res.concat([['例外・404が出ない', !errs.length, [...new Set(errs)].slice(0, 3).join(' / ')]]);
 }
@@ -253,7 +257,7 @@ const J = 'assets/js/sanguo-', FAULTS = [   // [名前, 組, 落ちるべき検�
 const browser = await launch(); let fail = 0;
 if (process.argv.includes('--inject')) {
   const one = async ([n, grp, want, file, a, b]) => { const src = read(file).replace(/\r\n/g, '\n'); if (src.split(a).length !== 2) return [n, false, '置換箇所が見つからない']; const bad = (await check(browser, { [file]: src.replace(a, () => b) }, grp)).filter(r => r[1] === false); return [n, bad.some(r => r[0].includes(want)), bad.map(r => r[0]).slice(0, 3).join('、')]; };
-  const part = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7).split('/').map(Number), LIST = part[1] ? FAULTS.filter((_, i) => i % part[1] === part[0] - 1) : FAULTS;   // --part=1/2 で分けて流せる
+  const LIST = part[1] ? FAULTS.filter((_, i) => i % part[1] === part[0] - 1) : FAULTS;   // --part=1/2 で分けて流せる
   for (let i = 0; i < LIST.length; i += 5) for (const [n, ok, d] of await Promise.all(LIST.slice(i, i + 5).map(one))) { console.log(`${ok ? '✅ 検出' : '❌ すり抜け'} ${n} — ${d}`); if (!ok) fail++; }
 } else {
   const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7) || null;
