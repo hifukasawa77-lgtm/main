@@ -58,3 +58,4 @@
 - 12/27 04時: 引き継ぎ
 - クラウド 1: 海戦の盤（umi）・背景（scripts/bake-bakumatsu-sea.py）・風上の規則、志士291人の people.js を追加（肖像の依頼文は scripts/bakumatsu-media/portrait-prompts.json へ移した）
 - クラウド2: `desk.js`（命令・帳面・小窓・名鑑）と `app.js`（進行）を新規に書き、`bakumatsu.css` を書き直した。画面のボタンだけで3局（390px・1440px）を結末まで通し、例外0・横はみ出し0。動画は `movies.js` の `READY`、音は `audio.js` の `READY` に名前を足したものだけ取りに行く。残り: 見た目の仕上げ → 音 → 動画 → 検査
+- クラウド3: 効果音31種と曲3本（numpy の合成）、歴史絵巻29本（30秒・語りは未収録）、規則の微調整、検査2本（verify-bakumatsu-map の作り直し・verify-bakumatsu-plus 新規、どちらも --inject つき）、文書の更新まで完了。残りは手元のPCでしか作れないもの: 肖像290人（scripts/bakumatsu-media/portrait-prompts.json）と語りの収録（scripts/bakumatsu-media/say.py）
