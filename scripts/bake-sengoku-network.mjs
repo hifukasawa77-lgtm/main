@@ -298,6 +298,8 @@ function seaPath(a, b) {
     const x = i % W, y = i / W | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if ((!dx && !dy) || nx < 6 || ny < 6 || nx >= W - 6 || ny >= H - 6) continue; const j = ny * W + nx, d = -sdf(nx, ny); if (d < .12 || sdf(x + dx / 2, y + dy / 2) > -.1) continue; /* 関門や来島のような狭い瀬戸も通す */ const c = D[i] + Math.hypot(dx, dy) * (d < .6 ? 5 : d < 3 ? 4 : d < 7 ? 2.2 : d < 12 ? 1.3 : 1); if (c < D[j]) { D[j] = c; F[j] = i; const k = Math.floor(c * 2); (B[k] ||= []).push(j); } }
   } return null;
 }
+/* 噴火の舞台になる実在の火の山（経度,緯度） */
+const peaks = '岩木山140.30,40.66 鳥海山140.05,39.10 磐梯山140.07,37.60 那須岳139.96,37.12 浅間山138.52,36.41 焼岳137.59,36.23 白山136.77,36.16 富士山138.73,35.36 雲仙岳130.30,32.76 阿蘇山131.10,32.88 桜島130.66,31.59'.split(' ').map(q => { const m = q.match(/^(.+?)([\d.]+),([\d.]+)$/); return { ja: m[1], p: r1([toLand(map(+m[2], +m[3]), 3)])[0] }; });
 const toSea = p => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < -1.2) { z = d; b = q; } } return b; };
 const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), site = G.sites.find(s => s.n === m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
   let P = [ports[0].at]; const idx = [0], bad = [];
@@ -312,7 +314,7 @@ const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'),
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し
    sea=海の航路（ports: 湊の名, 点の番号, 1=地図に拠点がある） */
-window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea })};\n`);
+window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea, peaks })};\n`);
 const wetRoad = roads.filter(r => r.k !== 9).map(r => [r.ja, r.p.filter(p => sdf(...p) < 0).length]).filter(x => x[1]);
 const hop = [...roads.filter(r => r.k !== 9), ...rivers].map(r => [r.ja, r.p.slice(1, r.k ? undefined : -6).filter((p, i) => crosses(r.p[i], p, -.3)).length]).filter(x => x[1]);
 const dry = rivers.filter(r => !/渡良瀬|鬼怒|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);

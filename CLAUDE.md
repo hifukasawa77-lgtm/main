@@ -218,6 +218,8 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **囲炉裏ばなし（家臣が考えを持ち寄る）は `sengoku-hearth.js`**（`state.hearth` 今月の札／`hearthJobs` 進行中／`hearthRec` 当たり外れ）。札の種類は `KIND` に足すだけで、条件・費用・当たり・外れ・記録まで検査15が全種類を通す。窓の用語や進め方は既存の戦国ゲームに似せない（2026-12-26 深澤指示）。`W`・`H` は本体が後で決めるので、別ファイルの先頭で使わない（読み込み時に落ちる）
 - **特産品と産地は `sengoku-bounty.js` の `GOODS`**（1行1品。`SPECIALTY_PRODUCTS` へ起動時に載るので、収入・交易にも自動で出る）。産地の x,y は**実際に描いた城の札の画素を避けて**置いた値。足すときは海・札・ほかの産地との重なりを検査16で見る。段階は `province.craft`（0〜3。無い古い保存は0）
 - **合戦の計略は `sengoku-keiryaku.js`**（状態は `scene.kei` だけ。セーブに入らない）。城攻めの謀略（`_siegeAttackPloys`）とは別物。`BattleScene` は `changeScene` で入り直すと盤が作り直されるので、検査で同じ場面へ戻らない。状態異常は敵の番の最初に1減るので、自軍がかけるときは2、敵がかけるときは1にする（同じ値だと片方は効く前に消え、例外も出ない）。検査17
+- **豊作・飢饉・地震・噴火・洪水などは `sengoku-omen.js`**（`state.omens`、城ごとの `dike`/`granary`/`brace`）。敵味方の別なく降りかかる。火山の位置は `bake-sengoku-network.mjs` の `peaks`。備えの札は囲炉裏ばなしの `KIND` へ足してある
+- **産地と出来事の絵は `node scripts/bake-sengoku-scenes.mjs [名前]` で焼く**（立体を影つきで重ねる。GPUが要る。`--quick` で試し焼き）。**Canvas に図形を塗り重ねた絵へ戻さない**——写実の地図の上で「漫画っぽい」（2026-12-26 深澤指摘）。焼き直したら `sengoku-bounty.js` の `scene()` の `?v=` を上げる
 - **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁

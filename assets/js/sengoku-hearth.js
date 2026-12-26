@@ -58,6 +58,7 @@ function riceGain(st,m){ return Math.max(1,Math.round(riceConsumptionOf(st,st.pl
 /* 本当の見込み。言葉での見立てはこれに人柄の偏りが乗る */
 const chance=(g,k)=>clamp(.12+DATA.genById[g].stats[KIND[k].key]/100*.66,.25,.85);
 const CLAIM=[[.86,'十に九つは','Nine in ten'],[.72,'七分どおり','Most likely'],[.56,'五分より上','Fair odds'],[.42,'五分五分','Even odds'],[0,'三分の望み','A slim hope']];
+const title=(st,c)=>(KIND[c.kind].name&&KIND[c.kind].name(st,c.pid))||KIND[c.kind]; // 土地によって名の変わる札（甲斐なら信玄堤）
 const claim=c=>CLAIM.find(x=>chance(c.gid,c.kind)+TEMPER[temper(c.gid)].off>=x[0])||CLAIM[4];
 
 /* 今月の札を作る */
@@ -85,7 +86,7 @@ function monthly(st,isFoe){
     const K=KIND[j.kind], g=st.generals[j.gid], p=st.provinces[j.pid]; if (!K||!g||!g.alive||g.daimyo!==me||!p||p.owner!==me||(j.to&&!st.provinces[j.to])) return false; // 城や人を失えば流れる
     const early=K.won&&K.won(st,j); if (!early&&st.turn<j.until) return true; if (K.far&&!K.won&&!isFoe(st.provinces[j.to].owner)) return false;
     const ok=K.won?early:srand(st)<chance(j.gid,j.kind), big=j.kind==='dare', loy=ok?(big?10:4):(big?-6:-2), text=K[ok?'hit':'miss'](st,p,j); rec(st,j.gid)[ok?'hit':'miss']++;
-    add(g,'loyalty',loy,0,100,60); if (ok) retHonors(g).merit+=big?18:6; log.push('【囲炉裏】'+nameOf(j.gid)+'の「'+K.jp+'」'+(ok?'当たり':'外れ')+'。'+text+'（'+nameOf(j.gid)+'の忠誠'+(loy>0?'+':'')+loy+'）'); return false; });
+    add(g,'loyalty',loy,0,100,60); if (ok) retHonors(g).merit+=big?18:6; log.push('【囲炉裏】'+nameOf(j.gid)+'の「'+title(st,j).jp+'」'+(ok?'当たり':'外れ')+'。'+text+'（'+nameOf(j.gid)+'の忠誠'+(loy>0?'+':'')+loy+'）'); return false; });
   if (st.hearthNext==null||st.turn>=st.hearthNext){ if (gather(st,isFoe)) st.hearthNext=st.turn+2; } else st.hearth=null;
   return log;
 }
@@ -125,11 +126,11 @@ function draw(ctx,scene){
     wrap(ctx,'「'+opening(c.gid,m,i)+K.say(castle(c.pid),c.to?castle(c.to):'',c.who?nameOf(c.who):'')+'」',x0,CY+246,CW-68,39,{size:28,color:'#f5e6cf'});
     // 木札
     const y=CY+452; ctx.save(); const w=ctx.createLinearGradient(x0,y,x0,y+264); w.addColorStop(0,'#d9b27c'); w.addColorStop(1,'#b98a52'); ctx.fillStyle=w; ctx.beginPath(); ctx.moveTo(x0+26,y); ctx.lineTo(x+CW-60,y); ctx.lineTo(x+CW-34,y+26); ctx.lineTo(x+CW-34,y+264); ctx.lineTo(x0,y+264); ctx.lineTo(x0,y+26); ctx.closePath(); ctx.fill(); ctx.strokeStyle='rgba(92,56,24,.13)'; ctx.lineWidth=3; for (let k=0;k<5;k++){ ctx.beginPath(); ctx.moveTo(x0+4,y+48+k*46); ctx.bezierCurveTo(x0+180,y+40+k*46+(k%2)*14,x0+360,y+60+k*46,x+CW-38,y+46+k*46); ctx.stroke(); } ctx.fillStyle='#3a2412'; ctx.beginPath(); ctx.arc(x+CW/2,y+18,8,0,Math.PI*2); ctx.fill(); ctx.restore();
-    T(ctx,K.jp,x+CW/2,y+34,{size:40,weight:'bold',color:'#2c1809',align:'center'}); T(ctx,K.en,x+CW/2,y+84,{size:22,weight:'bold',color:'#5b3a1c',align:'center'}); wrap(ctx,'当たれば: '+K.gain,x0+24,y+122,CW-116,34,{size:26,weight:'bold',color:'#2c1809'});
+    T(ctx,title(st,c).jp,x+CW/2,y+34,{size:40,weight:'bold',color:'#2c1809',align:'center'}); T(ctx,title(st,c).en,x+CW/2,y+84,{size:22,weight:'bold',color:'#5b3a1c',align:'center'}); wrap(ctx,'当たれば: '+K.gain,x0+24,y+122,CW-116,34,{size:26,weight:'bold',color:'#2c1809'});
     T(ctx,'本人の見立て「'+q[1]+'」 / '+q[2],x0+24,y+194,{size:25,weight:'bold',color:'#6b1f12'}); T(ctx,K.mo+'か月 / '+K.mo+' mo.',x0+24,y+230,{size:22,weight:'bold',color:'#5b3a1c'});
   });
   if (!cards.length) T(ctx,'今夜は誰も札を出していない / No tags tonight',W/2,H/2-120,{size:34,color:'#cdb89c',align:'center'});
-  const J=jobs(st), y=B.y+B.h-196; fire(ctx,W/2,B.y+B.h-100,scene.t,still); T(ctx,'任せている仕事 '+J.length+' / '+MAX_JOBS,B.x+60,y+28,{size:27,weight:'bold',color:'#f3cf9a'}); J.forEach((j,i)=>T(ctx,nameOf(j.gid)+'「'+KIND[j.kind].jp+'」あと'+Math.max(0,j.until-st.turn)+'か月',B.x+60,y+70+i*36,{size:25,color:'#e6d3b6'}));
+  const J=jobs(st), y=B.y+B.h-196; fire(ctx,W/2,B.y+B.h-100,scene.t,still); T(ctx,'任せている仕事 '+J.length+' / '+MAX_JOBS,B.x+60,y+28,{size:27,weight:'bold',color:'#f3cf9a'}); J.forEach((j,i)=>T(ctx,nameOf(j.gid)+'「'+title(st,j).jp+'」あと'+Math.max(0,j.until-st.turn)+'か月',B.x+60,y+70+i*36,{size:25,color:'#e6d3b6'}));
 }
-window.SengokuHearth={KIND,TEMPER,temper,chance,claim,gather,why,take,monthly,buttons,draw,jobs,rec,MAX_JOBS};
+window.SengokuHearth={KIND,title,TEMPER,temper,chance,claim,gather,why,take,monthly,buttons,draw,jobs,rec,MAX_JOBS};
 })();
