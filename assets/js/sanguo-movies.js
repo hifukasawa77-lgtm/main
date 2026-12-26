@@ -5,7 +5,7 @@
  */
 window.SanguoMovies=(()=>{
   'use strict';
-  const DIR='assets/sanguo/movies/',V='?v=1';
+  const DIR='assets/sanguo/movies/',V='?v=2',NARRATOR='語り / NARRATION　VOICEVOX:青山龍星';
   const LIST=[
     ['oath',184,'桃園の誓い','The Oath of the Peach Garden','黄巾の乱に揺れる天下で、劉備・関羽・張飛は桃の花の下に義兄弟の契りを結んだ。'],
     ['hulao',191,'虎牢関の戦い','The Battle of Hulao Pass','反董卓連合軍の前に、赤兎馬を駆る呂布が立ちはだかる。'],
@@ -28,6 +28,7 @@ window.SanguoMovies=(()=>{
 .mvBox.hidden{display:none}.mvStage{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;background:#000 center/cover no-repeat}
 .mvStage video{width:100%;height:100%;display:block;object-fit:contain}
 .mvSkip{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:14px;z-index:2;background:rgba(10,8,6,.72);border-color:rgba(228,194,123,.6);color:#f6e4b8;min-height:44px}
+.mvCredit{position:absolute;left:12px;top:9px;font-size:10.5px;letter-spacing:.04em;color:rgba(255,246,226,.72);text-shadow:0 1px 3px #000;pointer-events:none}.mvGrid .mvCredit{position:static;grid-column:1/-1;font-size:12px;text-shadow:none;color:var(--muted)}
 .mvBar{position:absolute;left:0;bottom:0;height:3px;width:0;background:#e4c27b}
 .mvText{position:absolute;inset:auto 0 0 0;padding:60px 26px 26px;background:linear-gradient(transparent,rgba(0,0,0,.88));color:#f5efe3;line-height:1.8}
 .mvText h2{margin:0;font-family:"Yu Mincho","Hiragino Mincho ProN",serif;color:#e4c27b;font-size:clamp(20px,3.4vw,38px)}.mvText p{margin:4px 0 0;max-width:62em}
@@ -63,7 +64,7 @@ window.SanguoMovies=(()=>{
     box.setAttribute('aria-label',`歴史絵巻：${m.jp} / ${m.en}`);
     const st=el('div','mvStage'),sk=el('button','mvSkip','飛ばす / SKIP ▶▶'),bar=el('div','mvBar');st.style.backgroundImage=`url(${DIR}${m.id}.webp${V})`;
     const still=()=>{if(vid){vid.remove();vid=null;}if(st.querySelector('.mvText'))return;const t=el('div','mvText');t.append(el('h2','',m.jp+' / '+m.en),el('p','',`${m.year}年　${m.text}`));st.appendChild(t);sk.textContent='進む / CONTINUE';if(A())A().duck(1);};
-    st.appendChild(bar);box.append(st,sk);box.classList.remove('hidden');sk.onclick=()=>finish('skip');sk.focus({preventScroll:true});
+    st.append(bar,el('small','mvCredit',NARRATOR));box.append(st,sk);box.classList.remove('hidden');sk.onclick=()=>finish('skip');sk.focus({preventScroll:true});
     const go=()=>{if(A())A().duck(0);vid=video(m,finish,still);vid.ontimeupdate=()=>{if(vid&&vid.duration)bar.style.width=vid.currentTime/vid.duration*100+'%';};st.insertBefore(vid,bar);start(vid,ask);};
     const ask=()=>{if(st.querySelector('.mvPlay'))return;const p=el('button','mvPlay','▶');p.setAttribute('aria-label','再生 / Play');p.onclick=()=>{p.remove();if(vid)start(vid,still);else go();};st.appendChild(p);p.focus({preventScroll:true});};
     if(reduce)ask();else go();       // 動きを減らす設定の人には、自分で押したときだけ流す
@@ -73,11 +74,11 @@ window.SanguoMovies=(()=>{
     const m=byId[id];if(!m)return false;stopInline();host.className='mvInline';host.replaceChildren();
     const again=el('button','mvAgain','⛶ 全画面で観る / FULL');again.onclick=()=>{stopInline();play(id);};
     const v=video(m,()=>{if(A())A().duck(1);},()=>{const i=el('img');i.src=DIR+id+'.webp'+V;i.alt=m.jp;i.style.cssText='width:100%;height:100%;object-fit:cover';v.replaceWith(i);if(A())A().duck(1);});
-    v.controls=reduce;host.append(v,again);live.push(v);
+    v.controls=reduce;host.append(v,again,el('small','mvCredit',NARRATOR));live.push(v);
     if(!reduce){if(A())A().duck(0);start(v,()=>{v.controls=true;if(A())A().duck(1);});}
     return true;
   }
   function stopInline(){live.forEach(v=>{try{v.onended=v.onerror=null;v.pause();v.removeAttribute('src');v.load();}catch(e){}});live=[];if(A())A().duck(1);}
-  function gallery(host){host.className='mvGrid';host.replaceChildren(...LIST.map(m=>{const b=el('button','mvCard'),i=el('img'),s=el('span');i.src=DIR+m.id+'.webp'+V;i.alt='';i.loading='lazy';i.width=640;i.height=360;s.append(el('small','',m.year+'年 / A.D. '+m.year),el('b','',m.jp),el('small','',m.en));b.append(i,s);b.dataset.movie=m.id;b.onclick=()=>play(m.id);return b;}));}
-  return {LIST,byId,SCENARIO,DIR,V,play,inline,stopInline,gallery,errors,isOpen:()=>!!(box&&!box.classList.contains('hidden')),skip:()=>finish('skip'),setMuted(m){muted=!!m;if(vid)vid.muted=muted;live.forEach(v=>v.muted=muted);},setVolume(){if(vid)vid.volume=vol();live.forEach(v=>v.volume=vol());},video:()=>vid};
+  function gallery(host){host.className='mvGrid';host.replaceChildren(...LIST.map(m=>{const b=el('button','mvCard'),i=el('img'),s=el('span');i.src=DIR+m.id+'.webp'+V;i.alt='';i.loading='lazy';i.width=640;i.height=360;s.append(el('small','',m.year+'年 / A.D. '+m.year),el('b','',m.jp),el('small','',m.en));b.append(i,s);b.dataset.movie=m.id;b.onclick=()=>play(m.id);return b;}),el('small','mvCredit',NARRATOR));}
+  return {LIST,byId,NARRATOR,SCENARIO,DIR,V,play,inline,stopInline,gallery,errors,isOpen:()=>!!(box&&!box.classList.contains('hidden')),skip:()=>finish('skip'),setMuted(m){muted=!!m;if(vid)vid.muted=muted;live.forEach(v=>v.muted=muted);},setVolume(){if(vid)vid.volume=vol();live.forEach(v=>v.volume=vol());},video:()=>vid};
 })();

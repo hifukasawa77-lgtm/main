@@ -5,7 +5,7 @@
 
   map   gpt/sanguo-china-satellite-map.webp を2倍にし、同じ場所の細部を半分の大きさで
         描き足す（引き伸ばしただけのぼやけを防ぐ）→ art/map-hd.webp
-  prov  20都市の勢力圏（州境）を1枚に焼く。R=都市の番号+1（0=海・圏外）→ art/provinces.webp（可逆）
+  prov  全都市の勢力圏（州境）を1枚に焼く。R=(都市の番号+1)×5（0=海・圏外）→ art/provinces.webp（可逆）
   terr  戦場の絵から、森・水面の布地と岩山を切り出す → art/terr-*.webp
 
 都市の座標は sanguo.html の CITIES から読む（二重に持たない）。都市を動かしたら prov を焼き直す。
@@ -64,13 +64,13 @@ def cities():
 
 def bake_prov():
     im = np.asarray(Image.open(SRC).convert('RGB')); h, w = im.shape[:2]
-    land = ~sea_mask(im); cs = cities(); assert len(cs) == 20
+    land = ~sea_mask(im); cs = cities(); assert 20 <= len(cs) <= 51
     o = im.astype(float); sat = nd.gaussian_filter((o.max(2)-o.min(2)), 6)
     yy, xx = np.mgrid[0:h, 0:w].astype(float)
     n1, n2 = noise(h, w, 60)*26+noise(h, w, 18)*9, noise(h, w, 60)*26+noise(h, w, 18)*9
     D = np.stack([np.hypot(xx+n1-x*w, (yy+n2-y*h)*1.12) for _, x, y in cs])
     idx = D.argmin(0); d = D.min(0)
-    lim = 205+noise(h, w, 90)*28
+    lim = 175+noise(h, w, 90)*28
     out = np.where(land & (d < lim), idx+1, 0).astype(np.uint8)
     # 小さな飛び地を消す: 都市を含む連結成分と、広い陸だけ残す
     keep = np.zeros_like(out)
@@ -81,7 +81,7 @@ def bake_prov():
         ok = {int(np.bincount(ids).argmax())} if ids.size else set()
         ok |= {j+1 for j, s in enumerate(nd.sum(m, lab, range(1, _n+1))) if s > 2500}
         keep[np.isin(lab, list(ok))] = i+1
-    s = Image.fromarray(np.dstack([keep*10]*3))
+    s = Image.fromarray(np.dstack([keep*5]*3))
     s.save(A/'provinces.webp', lossless=True, quality=100, method=6)
     print({c[0]: int((keep == i+1).sum()) for i, c in enumerate(cs)})
 
