@@ -1623,6 +1623,8 @@
 <script src="assets/js/sengoku-map-gl.js?v=1"></script>
 <script src="assets/js/sengoku-map-network.js?v=1"></script>
 <script src="assets/js/sengoku-audio.js?v=1"></script>
+<script src="assets/js/sengoku-battle-fx.js?v=1"></script>
+<script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
 <script src="assets/sengoku/general_chronicles_researched.js"></script>
 <script src="achievements/sengoku-achievements.js"></script>
@@ -6205,7 +6207,7 @@ function T(ctx, str, x, y, opts={}){
   // UI_SCALEは既定では適用しない。固定座標で密に積まれた行が拡大時に重なるため、
   // 個々に安全確認済みの箇所（drawButton内のボタンラベル等）だけが明示的にscale:trueで拾う。
   const sz = Math.round((opts.size||14) * (opts.scale ? UI_SCALE : 1));
-  ctx.font = (opts.weight?opts.weight+' ':'') + sz + 'px "Hiragino Sans","Yu Gothic","Segoe UI",sans-serif';
+  ctx.font = (opts.weight?opts.weight+' ':'') + sz + (opts.serif?'px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif':'px "Hiragino Sans","Yu Gothic","Segoe UI",sans-serif');
   ctx.fillStyle = opts.color || '#e2e8f0';
   ctx.textAlign = opts.align || 'left';
   ctx.textBaseline = opts.baseline || 'top';
@@ -10683,7 +10685,7 @@ class MapScene extends GameKit.Scene {
 
   _syncBgm(){
     const eventOverlay=this.overlay && ['event','historicalEvent','historicalEvents'].includes(this.overlay.type);
-    BGM.setMood(eventOverlay ? 'event' : 'map');
+    BGM.setMood(eventOverlay ? 'event' : ([12,1,2].includes(this.state.month) ? 'mapWinter' : 'map'));
   }
   /* ---- 入力 ---- */
   update(dt, game){
@@ -10692,7 +10694,7 @@ class MapScene extends GameKit.Scene {
     if (this.messageT>0) this.messageT-=dt;
     const p=game.input.pointer; this.hover=null; this.hoverInfo=null;
 
-    if (this.overlay){ this._updateOverlay(game, p); return; }
+    if (this.overlay){ const cine=this._cinema(); if (cine) cine.update(dt); this._updateOverlay(game, p); return; }
 
     const btns = this._buttons();
     updateButtonHot(btns, p);
@@ -12261,14 +12263,14 @@ class MapScene extends GameKit.Scene {
     GameKit.UI.glassPanel(ctx, px, py, pw, ph, {radius:28, fill:'rgba(21,16,12,0.985)', stroke:'rgba(221,181,104,0.78)'});
     ctx.save(); ctx.fillStyle='rgba(247,232,194,0.055)'; ctx.fillRect(px+18,py+18,pw-36,ph-36); ctx.restore();
     const yearStr=evt.year ? evt.year+' 年 / Year '+evt.year : '歴史絵巻 / Historical Chronicle';
-    T(ctx,yearStr,px+pw/2,py+38,{size:22,color:'#d7c09a',align:'center'});
-    T(ctx,evt.nameJP,px+pw/2,py+84,{size:46,weight:'bold',color:'#f3d99b',align:'center',shadow:true});
-    T(ctx,evt.nameEN||'',px+pw/2,py+126,{size:22,color:'#b8c7d8',align:'center'});
+    T(ctx,yearStr,px+pw/2,py+28,{size:22,color:'#d7c09a',align:'center'});
+    T(ctx,evt.nameJP,px+pw/2,py+62,{size:46,weight:'bold',color:'#f3d99b',align:'center',shadow:true});
+    T(ctx,evt.nameEN||'',px+pw/2,py+124,{size:22,color:'#b8c7d8',align:'center'});
 
     // 紙芝居の「絵」。アトラスの該当コマを大きく見せ、紵額風の縁で囲む。
     const artX=px+50, artY=py+164, artW=pw-100, artH=610;
     ctx.save(); ctx.beginPath(); ctx.roundRect(artX,artY,artW,artH,18); ctx.clip();
-    drawGameEventArt(ctx,evt.id,artX,artY,artW,artH);
+    const cine=this._cinema(); if (cine) cine.drawLive(ctx,artX,artY,artW,artH); else drawGameEventArt(ctx,evt.id,artX,artY,artW,artH);
     const shade=ctx.createLinearGradient(0,artY+artH*0.58,0,artY+artH); shade.addColorStop(0,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(7,6,5,0.58)'); ctx.fillStyle=shade; ctx.fillRect(artX,artY,artW,artH); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.roundRect(artX,artY,artW,artH,18); ctx.lineWidth=4; ctx.strokeStyle='rgba(238,205,139,0.78)'; ctx.stroke(); ctx.restore();
 
@@ -13300,6 +13302,71 @@ class MapScene extends GameKit.Scene {
     out.sort((a,b)=>{ const ga=st.generals[a], gb=st.generals[b]; return (ga.loyalty||60)-(gb.loyalty||60) || (retHonors(gb).merit-retHonors(ga).merit); });
     return out;
   }
+  // ===== 軍師の献策 =====
+  // 家中でもっとも智に優れた者が、いま手を打つべきことを挙げる。押せばその画面・その城へ飛べる。
+  _isFoe(rid){ const st=this.state, me=st.playerDaimyo; if (!rid||rid===me) return false; const dip=getDip(st,me,rid); return !(dip.ally||dip.married||(dip.vassalUntil||0)>st.turn||dip.truceUntil>=st.turn||(st.daimyo[rid]&&st.daimyo[rid].vassalOf===me)||(st.daimyo[me]&&st.daimyo[me].vassalOf===rid)); }
+  _counsel(){
+    const st=this.state, me=st.playerDaimyo, d=st.daimyo[me]; if (!d) return [];
+    if (this._counselMemo && this._counselMemo.turn===st.turn && this.t-this._counselMemo.at<1.5) return this._counselMemo.list;
+    const own=ownedProvinces(st,me), list=[], foesOf=pid=>neighborsOf(pid).filter(n=>st.provinces[n]&&this._isFoe(st.provinces[n].owner));
+    const nm=pid=>castleNameForProvince(DATA.provById[pid]), go=pid=>()=>{ this.overlay=null; this._focusCastle(pid); };
+    const live=pid=>(st.provinces[pid].generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive);
+    // 1. 兵糧
+    const eat=riceConsumptionOf(st,me), left=eat>0?(d.rice||0)/eat:99;
+    if (left<3) list.push({w:100-left*10, jp:'兵糧があと'+Math.max(0,Math.floor(left))+'か月分しかない', en:'Rice runs out in '+Math.max(0,Math.floor(left))+' months', tip:'尽きれば兵が逃げる。買い足すべし。', act:'兵糧を買う', go:()=>this._openBulkGov(game)});
+    // 2. 敵と接しているのに守りが薄い城
+    own.map(pid=>{ const f=foesOf(pid).map(n=>[n,st.provinces[n].soldiers]).sort((a,b)=>b[1]-a[1])[0]; return f?[pid,f[0],f[1]/Math.max(1,st.provinces[pid].soldiers),live(pid).length]:null; })
+      .filter(x=>x&&(x[2]>1.6||(x[3]===0&&x[2]>0.6))).sort((a,b)=>(b[2]+(b[3]?0:1.5))-(a[2]+(a[3]?0:1.5))).slice(0,2)
+      .forEach(x=>list.push({w:80+x[2], jp:nm(x[0])+(x[3]?'の兵が手薄':'に守将がいない'), en:x[3]?'Outnumbered garrison':'No commander posted', tip:'隣の'+nm(x[1])+'（'+daimyoDef(st,st.provinces[x[1]].owner).nameJP+'）が兵'+Math.round(st.provinces[x[1]].soldiers)+'で睨んでいる。', act:'城へ', go:go(x[0])}));
+    // 3. 忠誠の低い家臣
+    const low=this._playerRetainers().filter(g=>(st.generals[g].loyalty??60)<50)[0];
+    if (low) list.push({w:75, jp:DATA.genById[low].nameJP+'の忠誠が'+st.generals[low].loyalty+'まで落ちている', en:'A retainer is wavering', tip:'敵の調略に乗る前に、褒美や茶の湯で心をつなぐべし。', act:'沙汰する', go:()=>{ this.overlay={type:'retainerAction',gid:low,back:0}; }});
+    // 4. 民忠
+    const mc=own.filter(p=>(st.provinces[p].minchu??60)<35).sort((a,b)=>st.provinces[a].minchu-st.provinces[b].minchu)[0];
+    if (mc) list.push({w:60, jp:nm(mc)+'の民が苦しんでいる（民忠'+Math.round(st.provinces[mc].minchu)+'）', en:'Unrest is growing', tip:'一揆の前に施しを。', act:'城へ', go:go(mc)});
+    // 5. 攻め時
+    const ch=[]; own.forEach(p=>{ if (!live(p).length||st.provinces[p].hasActed) return; foesOf(p).forEach(n=>{ const r=st.provinces[p].soldiers/Math.max(200,st.provinces[n].soldiers*(1+0.12*(st.provinces[n].castleLevel||1))); if (r>1.7) ch.push([p,n,r]); }); });
+    ch.sort((a,b)=>b[2]-a[2]); if (ch[0]&&left>=3) list.push({w:50, jp:nm(ch[0][1])+'は攻め時', en:'An opening to attack', tip:nm(ch[0][0])+'の兵'+Math.round(st.provinces[ch[0][0]].soldiers)+'に対し、相手は'+Math.round(st.provinces[ch[0][1]].soldiers)+'。', act:'城へ', go:go(ch[0][0])});
+    // 6. 在番の偏り
+    if (this._assignPlan().length) list.push({w:55, jp:'守将のいない城がある', en:'Castles without a commander', tip:'手の空いた家臣'+this._assignPlan().length+'名を、道のつながった城へ割り振れる。', act:'割り振る', go:()=>this._autoAssign()});
+    list.sort((a,b)=>b.w-a.w); this._counselMemo={turn:st.turn,at:this.t,list:list.slice(0,5)}; return this._counselMemo.list;
+  }
+  _openCounsel(){ this.showClans=false; this._counselMemo=null; this.overlay={type:'counsel'}; SFX.play('advice'); }
+  _focusCastle(pid){
+    const pt=provinceScreenPoint(DATA.provById[pid]); this.cam.cx=pt[0]; this.cam.cy=pt[1]; this.cam.zoom=Math.max(this.cam.zoom,6); this._clampCam();
+    this.selected=pid; this.mode='province';
+  }
+  // 在番の割り振り: 3人以上詰めている城から、守将のいない城へ。敵に近い城を先に、智将より武勇・統率の高い者を送る。
+  // 当主は動かさない。自国の道がつながっている城どうしだけ。
+  _assignPlan(){
+    const st=this.state, me=st.playerDaimyo, own=ownedProvinces(st,me), set=new Set(own), plan=[], taken=new Set();
+    const live=pid=>(st.provinces[pid].generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive&&!taken.has(g));
+    const threat=pid=>neighborsOf(pid).filter(n=>st.provinces[n]&&this._isFoe(st.provinces[n].owner)).reduce((s,n)=>s+st.provinces[n].soldiers,0);
+    own.filter(p=>!live(p).length).sort((a,b)=>threat(b)-threat(a)).forEach(dst=>{
+      const seen=new Set([dst]), q=[dst]; let best=null;
+      while (q.length&&!best){ const p=q.shift(); for (const n of neighborsOf(p)){ if (seen.has(n)||!set.has(n)) continue; seen.add(n); q.push(n); const c=live(n).filter(g=>!isPlayerLord(st,g)&&st.generals[g].daimyo===me&&!retHonors(st.generals[g]).castleLord); if (live(n).length>=3&&c.length){ c.sort((a,b)=>{ const s=g=>{ const x=(DATA.genById[g]||{}).stats||{}; return (x.tou||0)+(x.bu||0); }; return s(b)-s(a); }); best=[c[Math.min(1,c.length-1)],n]; break; } } }
+      if (best){ taken.add(best[0]); plan.push({gid:best[0],from:best[1],to:dst}); }
+    });
+    return plan;
+  }
+  _autoAssign(){
+    const st=this.state, plan=this._assignPlan(); this._counselMemo=null;
+    if (!plan.length){ this._flash('動かせる家臣がいません','No one to reassign'); return; }
+    plan.forEach(m=>{ const a=st.provinces[m.from].generals, i=a.indexOf(m.gid); if (i<0) return; a.splice(i,1); st.provinces[m.to].generals.push(m.gid); st.generals[m.gid].location=m.to; });
+    SFX.play('march'); this.overlay={type:'counsel',done:plan.map(m=>(DATA.genById[m.gid]||{}).nameJP+' → '+castleNameForProvince(DATA.provById[m.to]))};
+    this._flash('守将を'+plan.length+'城へ割り振った','Assigned '+plan.length+' commanders'); this._save();
+  }
+  _drawCounsel(ctx){
+    const st=this.state, px=W/2-620, py=H/2-470, pw=1240, ph=940, list=this._counsel(), ov=this.overlay;
+    GameKit.UI.glassPanel(ctx,px,py,pw,ph,{radius:18,fill:'rgba(12,16,26,0.96)',stroke:'rgba(232,192,122,0.5)'});
+    T(ctx,'✎ 軍師の献策 / Counsel',px+pw/2,py+34,{size:38,weight:'bold',color:'#e8c07a',align:'center',shadow:true});
+    const wise=this._playerRetainers().slice().sort((a,b)=>DATA.genById[b].stats.chi-DATA.genById[a].stats.chi)[0];
+    if (wise){ drawGeneralPortrait(ctx,wise,px+60,py+100,120,{stroke:'rgba(232,192,122,0.8)',lineWidth:3}); T(ctx,DATA.genById[wise].nameJP,px+204,py+112,{size:30,weight:'bold',color:'#f1f5f9'}); T(ctx,'智 '+DATA.genById[wise].stats.chi+'　家中随一の知恵者 / Chief advisor',px+204,py+156,{size:19,color:'#9fb2c6'}); }
+    T(ctx,list.length?'「殿、急ぎ手を打つべきことが'+list.length+'つございます」':'「いまは憂いなし。国を富ませ、時を待ちましょう」',px+204,py+188,{size:24,color:'#f0dfb8'});
+    list.forEach((c,i)=>{ const y=py+250+i*112; ctx.save(); ctx.beginPath(); ctx.roundRect(px+60,y,pw-120,100,12); ctx.fillStyle='rgba(20,28,44,0.9)'; ctx.fill(); ctx.strokeStyle='rgba(120,150,180,0.32)'; ctx.lineWidth=1.4; ctx.stroke(); ctx.fillStyle=c.w>=75?'#e0695a':(c.w>=55?'#e2b552':'#7fc98a'); ctx.fillRect(px+60,y+12,5,76); ctx.restore();
+      T(ctx,c.jp,px+88,y+13,{size:27,weight:'bold',color:'#f1f5f9'}); T(ctx,c.tip,px+88,y+50,{size:20,color:'#c2cedb'}); T(ctx,c.en,px+88,y+76,{size:15,color:'#8295aa'}); });
+    if (ov.done&&list.length<5) T(ctx,'割り振り: '+ov.done.slice(0,4).join('、')+(ov.done.length>4?' ほか':''),px+60,py+ph-138,{size:20,color:'#86efac'});
+  }
   _openRetainers(){ this.showClans=false; this.retainerPage=0; this.overlay={type:'retainers', page:0}; }
   // 戦後の論功行賞を開始（勝利かつ参戦者がいれば）。after=防衛戦キューの継続要否
   _startRewardCeremony(game, after){
@@ -13568,6 +13635,13 @@ class MapScene extends GameKit.Scene {
       {jp:'武将一覧', en:'Generals', icon:'☷', action:()=>this._openGeneralsList()},
       {jp:'家臣団', en:'Retainers', icon:'⚑', action:()=>this._openRetainers()}
     ];
+    const advN=this._counsel().length;
+    if (IS_TOUCH) menu.push({jp:'献策'+(advN?' '+advN:''), en:'Counsel', icon:'✎', action:()=>this._openCounsel()},
+      {jp:this.showTerritory?'勢力図 入':'勢力図 切', en:'Territory', icon:'▦', action:()=>{ this.showTerritory=!this.showTerritory; }});
+    else if (!this.showClans){
+      bs.push({x:W-750, y:18, w:148, h:52, skin:'topBar', label:'献策'+(advN?' '+advN+'件':''), sz:21, action:()=>this._openCounsel(), noScale:true});
+      bs.push({x:W-594, y:18, w:150, h:52, skin:'topBar', label:this.showTerritory?'勢力図 入':'勢力図 切', sz:20, action:()=>{ this.showTerritory=!this.showTerritory; }, noScale:true});
+    }
     // スマホではメニューを開閉できるトグルを置き、既定は畳んで地図を広く見せる
     if (!this.showClans && IS_TOUCH && !this.showTools){
       bs.push({x:G.menuX, y:G.toggleY, w:G.toggleW, h:G.toggleH, skin:'topBar',
@@ -13724,9 +13798,33 @@ class MapScene extends GameKit.Scene {
       for (const b of btns){ if (!b._hitFirst&&(b.on!==false)&&pointInRect(pa,b)){ game.audio.beep(600,0.05,'sine'); runOverlayAction(b); return; } }
     }
   }
+  // 出来事の「動く絵巻」。歴史の出来事と、選択を迫られる重大な出来事の両方に付ける
+  _cinema(){
+    const ov=this.overlay; if (!ov || !window.SengokuCinema) return null;
+    const ev=ov.type==='historicalEvent'?ov.event:(ov.type==='event'?ov.ev:null); if (!ev) return null;
+    if (ov._cine) return ov._cine;
+    // 選択式の出来事には専用の絵が無いので、趣旨の近い絵を借りる
+    const kind=ev.merchantId?'merchant':({'一揆の兆し':'ikki','謀反の兆し':'muhon','流浪の武将':'ronin','瑞祥の報せ':'zuisho'}[ev.titleJP]||'');
+    const art={merchant:'firearms-arrival',ikki:'higo-uprising',muhon:'nobukatsu-purge',ronin:'kinoshita-service',zuisho:'azuchi-completion'}[kind];
+    const info={id:ev.id||art||'', nameJP:ev.nameJP||(kind==='merchant'?'豪商の献策':ev.titleJP)||'', nameEN:ev.nameEN||ev.titleEN||'', year:ev.year};
+    const UA=window.SengokuUnitArt, field=/^battle/.test(EVENT_ART_KEYS[ev.id]||(HISTORICAL_EVENTS.find(h=>h.id===ev.id)||{}).assetKey||'');
+    // 風景だけの古戦場の絵には、両軍の兵を進ませる
+    const c=new window.SengokuCinema(info,(x,a,b,w,hh)=>drawGameEventArt(x,ev.id||art,a,b,w,hh),(field&&UA)?{sprite:type=>UA.sprite(type,ASSETS.img[UNIT_ASSET_KEYS[type]]),banner:UA.banner}:null);
+    if (kind){ c.kind={merchant:'court',ikki:'fire',muhon:'night',ronin:'mist',zuisho:'sakura'}[kind]; c.theme=window.SengokuCinema.themes[c.kind]; }
+    Object.defineProperty(ov,'_cine',{value:c,enumerable:false,writable:true}); // 保存データへ混ぜない
+    return c;
+  }
   _overlayButtons(){
     const ov=this.overlay; const bs=[]; const st=this.state;
     if (!ov) return bs;
+    const cine=this._cinema();
+    if (cine && cine.playing) return [{x:-W*2,y:-H*2,w:W*5,h:H*5,jp:'飛ばす',en:'Skip',_noRender:true,action:()=>cine.skip()}];
+    if (ov.type==='counsel'){
+      const px=W/2-620, py=H/2-470, pw=1240, ph=940;
+      this._counsel().forEach((c,i)=>bs.push({x:px+pw-260,y:py+250+i*112+18,w:180,h:64,jp:c.act,en:'Go',sz:23,ensz:13,accent:'rgba(232,192,122,0.65)',action:()=>c.go()}));
+      bs.push({x:px+pw/2-120,y:py+ph-90,w:240,h:64,jp:'閉じる',en:'Close',sz:24,action:()=>{ this.overlay=null; }});
+      return bs;
+    }
     if (ov.type==='middleMap'){
       const L=this._middleMapLayout();
       bs.push({x:L.px+L.pw-(IS_TOUCH?226:178),y:L.py+(IS_TOUCH?18:14),w:IS_TOUCH?190:150,h:IS_TOUCH?62:50,skin:'topBar',label:'✕ 閉じる',sz:IS_TOUCH?26:21,action:()=>{this.overlay=null;}});
@@ -13837,6 +13935,7 @@ class MapScene extends GameKit.Scene {
     } else if (ov.type==='historicalEvent'){
       // \u6b74\u53f2\u7684\u30a4\u30d9\u30f3\u30c8: \u6b21\u306e\u30a4\u30d9\u30f3\u30c8\u3078 or \u8a55\u5b9a\u3078
       const px=W/2-660, py=H/2-630, pw=1320, ph=1260;
+      if (cine && !cine.still) bs.push({x:px+pw-250,y:py+30,w:210,h:58,jp:'\u25b6 \u3082\u3046\u4e00\u5ea6',en:'Replay',sz:20,ensz:12,accent:'rgba(148,163,184,0.5)',action:()=>cine.replay()});
       bs.push({x:W/2-140,y:py+ph-80,w:280,h:62,jp:'\u4e86\u89e3 / Understood',en:'OK',sz:26,accent:'rgba(232,192,122,0.75)',action:()=>{
         const evts=(st._pendingHistEvts||[]);
         if(evts.length>0){
@@ -14125,6 +14224,7 @@ class MapScene extends GameKit.Scene {
     ctx.save();
     ctx.beginPath(); ctx.rect(MAP.clip.x, MAP.clip.y, MAP.clip.w, MAP.clip.h); ctx.clip();
     this._drawTerrainScreenCached(ctx);
+    if (this.showTerritory){ const cv=this._territoryLayer(), L=this._terrLayer; if (cv){ const a=this._worldToScreen(L.x,L.y), b=this._worldToScreen(L.x+L.w,L.y+L.h), c=MAP.clip; ctx.save(); ctx.beginPath(); ctx.rect(c.x,c.y,c.w,c.h); ctx.clip(); ctx.globalAlpha=0.6; ctx.drawImage(cv,a.x,a.y,b.x-a.x,b.y-a.y); ctx.restore(); } }
     this._drawRivers(ctx);  // 実在の川（88本）
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
     this._drawCustomRoads(ctx);
@@ -14312,13 +14412,13 @@ class MapScene extends GameKit.Scene {
       if (k===1 && z<1.1) continue; // 引いた画では大きな川だけ
       const p=this._networkPath(L.rivers.filter(r=>r.o.w===k)); if (!p) continue;
       const w=clamp(z*(0.34+k*0.24),0.7+k*0.45,5+k*5);
-      if (z>2.5){ ctx.strokeStyle='rgba(196,186,140,0.30)'; ctx.lineWidth=w*1.9+2; ctx.stroke(p); } // 川原
-      ctx.strokeStyle='rgba(8,44,58,0.62)'; ctx.lineWidth=w+Math.max(1.2,w*0.22); ctx.stroke(p);        // 岸の影
-      ctx.strokeStyle='#1d7795'; ctx.lineWidth=w; ctx.stroke(p);
-      if (w>4){ ctx.strokeStyle='rgba(96,190,206,0.55)'; ctx.lineWidth=w*0.5; ctx.stroke(p);
-        ctx.strokeStyle='rgba(222,246,246,0.34)'; ctx.lineWidth=Math.max(1,w*0.13); ctx.setLineDash([w*2.2,w*3.1]); ctx.stroke(p); ctx.setLineDash([]); }
+      if (z>2.5){ ctx.strokeStyle='rgba(150,142,104,0.26)'; ctx.lineWidth=w*1.9+2; ctx.stroke(p); } // 川原
+      ctx.strokeStyle='rgba(18,34,26,0.50)'; ctx.lineWidth=w+Math.max(1,w*0.20); ctx.stroke(p);        // 岸の影
+      ctx.strokeStyle='#355a56'; ctx.lineWidth=w; ctx.stroke(p);
+      if (w>4){ ctx.strokeStyle='rgba(92,128,118,0.42)'; ctx.lineWidth=w*0.46; ctx.stroke(p);
+        ctx.strokeStyle='rgba(206,218,200,0.14)'; ctx.lineWidth=Math.max(1,w*0.13); ctx.setLineDash([w*2.2,w*3.1]); ctx.stroke(p); ctx.setLineDash([]); }
     }
-    if (z>=3.2) this._networkNames(ctx, L.rivers.filter(r=>r.o.w>=(z<6?2:1)), '#a9e2f2', 210);
+    if (z>=3.2) this._networkNames(ctx, L.rivers.filter(r=>r.o.w>=(z<6?2:1)), '#c4d8d2', 210);
     ctx.restore();
   }
   _drawRealRoads(ctx, L){
@@ -14715,7 +14815,7 @@ class MapScene extends GameKit.Scene {
       {text:'兵糧：'+rice, x:800, color:riceColor, size:24, mark:'◒'},
       {text:'兵士：'+totalSoldiers, x:1110, color:'#e2e8f0', size:24, mark:'♟'},
       {text:'領国：'+owned.length+'/'+DATA.provinces.length, x:1424, color:'#cbd5e1', size:23, mark:'⚑'},
-      {text:'倍率 '+Math.round(zoomToPct(this.cam.zoom))+'%', x:1720, color:'#7dd3fc', size:21}
+      {text:'倍率 '+Math.round(zoomToPct(this.cam.zoom))+'%', x:1668, color:'#7dd3fc', size:21}
     ];
     const markSz=big?36:22, markOff=big?52:34, ty=big?(h-40)/2:25;
     items.forEach(it=>{
@@ -14810,7 +14910,7 @@ class MapScene extends GameKit.Scene {
     const px=(W-pw)/2, py=(H-ph)/2;
     const rowW=big?920:740, rowH=big?120:94;
     return { px,py,pw,ph, big,
-      listX:px+(big?60:48), listY:py+(big?248:206), rowW, rowH,
+      listX:px+(big?60:48), listY:py+(big?264:232), rowW, rowH,
       // タブバー（py+116〜）とセクション見出しの下から各ペインの内容を始める共通トップ
       paneTop:py+(big?248:200),
       rightX:px+(big?1080:840), rightW:pw-(big?1140:880) };
@@ -15505,8 +15605,9 @@ class MapScene extends GameKit.Scene {
     const chip=big?66:50, chipX=b.x+(big?30:22), chipY=b.y+b.h/2-chip/2;
     ctx.save();
     ctx.beginPath(); ctx.roundRect(chipX, chipY, chip, chip, big?12:9);
-    ctx.fillStyle=d.color; ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=1.6; ctx.stroke(); ctx.restore();
+    ctx.fillStyle='rgba(6,10,18,0.55)'; ctx.fill();
+    ctx.strokeStyle=d.color; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
+    drawKamonMap(ctx,rid,chipX+4,chipY+4,chip-8,d.color);
     // 家名 + 領国
     const nameX=chipX+chip+(big?24:18);
     T(ctx, d.nameJP+'家', nameX, b.y+(big?24:18), {size:big?40:32, weight:'bold', color:'#eef2f7'});
@@ -16008,31 +16109,58 @@ class MapScene extends GameKit.Scene {
     ctx.restore();
     return placed.length;
   }
+  // 勢力図の色の層: 国の領域を大名の色で塗り、海は塗らず、家どうしの境だけ濃くする。
+  // 城の持ち主が変わったときだけ作り直す（地図の絵と同じ画素の並び）。
+  _territoryLayer(){
+    const st=this.state, im=ASSETS.img.map, f=ASSETS.img.mapLayerField; if (!im||!mapImageReady()||!this.cells) return null;
+    const key=DATA.provinces.map(p=>(st.provinces[p.id]||{}).owner||'-').join()+(f&&f.naturalWidth?'F':'');
+    if (this._terrLayer&&this._terrLayer.key===key) return this._terrLayer.cv;
+    const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, w=MAP.world, k=iw/w.w, y0=w.y+(w.h-ih/k)/2;
+    if (!this._landMask){
+      const c=document.createElement('canvas'); c.width=iw; c.height=ih; const x=c.getContext('2d',{willReadFrequently:true});
+      if (f&&f.naturalWidth){ x.drawImage(f,0,0,iw,ih); const d=x.getImageData(0,0,iw,ih).data; const m=new Uint8Array(iw*ih); for (let i=0;i<m.length;i++) m[i]=d[i*4]>=129?1:0; this._landMask=m; }
+    }
+    const ids=document.createElement('canvas'); ids.width=iw; ids.height=ih; const x=ids.getContext('2d',{willReadFrequently:true}), owners=[], cols=[];
+    x.fillStyle='#000'; x.fillRect(0,0,iw,ih);
+    DATA.provinces.forEach(p=>{
+      const o=(st.provinces[p.id]||{}).owner, dd=o&&daimyoDef(st,o), poly=this.cells[p.id]; if (!dd||!poly||poly.length<3) return;
+      let i=owners.indexOf(o); if (i<0){ i=owners.length; owners.push(o); const m=/^#?([0-9a-f]{6})/i.exec(dd.color||''), v=m?parseInt(m[1],16):0x889099; cols.push([v>>16,v>>8&255,v&255]); }
+      x.fillStyle='rgb('+(i+1)*2+',0,0)'; x.beginPath(); poly.forEach((q,j)=>{ const a=(q[0]-w.x)*k, b=(q[1]-y0)*k; j?x.lineTo(a,b):x.moveTo(a,b); }); x.closePath(); x.fill(); x.strokeStyle=x.fillStyle; x.lineWidth=1; x.stroke();
+    });
+    const s=x.getImageData(0,0,iw,ih), d=s.data, src=new Uint8Array(iw*ih), M=this._landMask;
+    for (let i=0;i<src.length;i++) src[i]=(d[i*4]+1)>>1;
+    for (let yy=0;yy<ih;yy++) for (let xx=0;xx<iw;xx++){
+      const i=yy*iw+xx, v=src[i], j=i*4, c=cols[v-1];
+      if (!c||(M&&!M[i])){ d[j+3]=0; continue; }
+      const e=(xx>2&&src[i-3]!==v)||(xx<iw-3&&src[i+3]!==v)||(yy>2&&src[i-3*iw]!==v)||(yy<ih-3&&src[i+3*iw]!==v);
+      d[j]=c[0]; d[j+1]=c[1]; d[j+2]=c[2]; d[j+3]=e?235:118;
+    }
+    x.putImageData(s,0,0);
+    this._terrLayer={key,cv:ids,x:w.x,y:y0,w:w.w,h:ih/k}; return ids;
+  }
   _drawMiddleMap(ctx){
     const st=this.state, L=this._middleMapLayout();
     GameKit.UI.glassPanel(ctx,L.px,L.py,L.pw,L.ph,{radius:20,fill:'rgba(7,12,21,0.985)',stroke:'rgba(232,192,122,0.72)'});
     T(ctx,'中地図 / Middle Map',L.px+(IS_TOUCH?30:24),L.py+(IS_TOUCH?28:22),{size:IS_TOUCH?34:27,weight:'bold',color:'#f3d78e'});
     T(ctx,'国の位置・城ごとの勢力圏・家紋　/　Provinces & territories',L.px+(IS_TOUCH?30:24),L.py+(IS_TOUCH?70:55),{size:IS_TOUCH?18:14,color:'#aab9cb'});
     ctx.save(); ctx.beginPath(); ctx.roundRect(L.mapX,L.mapY,L.mapW,L.mapH,12); ctx.clip();
-    ctx.fillStyle='#061326'; ctx.fillRect(L.mapX,L.mapY,L.mapW,L.mapH);
-    const world=MAP.world, scale=Math.min(L.mapW/world.w,L.mapH/(world.h*MAP_VERTICAL_STRETCH));
+    ctx.fillStyle='#02183a'; ctx.fillRect(L.mapX,L.mapY,L.mapW,L.mapH);
+    const im=ASSETS.img.map, ih=im&&(im.naturalHeight||im.height)?MAP.world.w*(im.naturalHeight||im.height)/(im.naturalWidth||im.width):MAP.world.h;
+    // 絵のある範囲だけを枠いっぱいに映す
+    const world={x:MAP.world.x,y:MAP.world.y+(MAP.world.h-ih)/2,w:MAP.world.w,h:ih}, scale=Math.min(L.mapW/world.w,L.mapH/(world.h*MAP_VERTICAL_STRETCH));
     const drawW=world.w*scale, drawH=world.h*scale*MAP_VERTICAL_STRETCH;
     const ox=L.mapX+(L.mapW-drawW)/2, oy=L.mapY+(L.mapH-drawH)/2;
     ctx.translate(ox-world.x*scale,oy-world.y*scale*MAP_VERTICAL_STRETCH);
     ctx.scale(scale,scale*MAP_VERTICAL_STRETCH);
     drawTerrainBackdrop(ctx,ASSETS.img.map,{sharpen:false});
-    DATA.provinces.forEach(p=>{
-      const prov=st.provinces[p.id], owner=prov&&prov.owner, dd=owner&&daimyoDef(st,owner), poly=this.cells&&this.cells[p.id];
-      if(!dd||!poly||poly.length<3) return;
-      ctx.save(); ctx.beginPath(); ctx.moveTo(poly[0][0],poly[0][1]); for(let i=1;i<poly.length;i++) ctx.lineTo(poly[i][0],poly[i][1]); ctx.closePath();
-      ctx.fillStyle=this._rgbaFrom(dd.color,0.27); ctx.fill(); ctx.lineWidth=Math.max(0.8,1.4/scale); ctx.strokeStyle=this._rgbaFrom(dd.color,0.82); ctx.stroke(); ctx.restore();
-    });
+    const terr=this._territoryLayer(), TL=this._terrLayer;
+    if (terr) ctx.drawImage(terr,TL.x,TL.y,TL.w,TL.h);
     DATA.provinces.forEach(p=>{
       const prov=st.provinces[p.id], owner=prov&&prov.owner, dd=owner&&daimyoDef(st,owner); if(!dd) return;
-      const pt=provinceScreenPoint(p), mark=Math.max(6,11/scale);
+      const pt=provinceScreenPoint(p), mark=Math.max(5,9/scale);
       ctx.save(); ctx.translate(pt[0],pt[1]); ctx.scale(1,1/MAP_VERTICAL_STRETCH);
-      ctx.beginPath(); ctx.arc(0,0,mark*1.32,0,Math.PI*2); ctx.fillStyle='rgba(3,8,16,0.88)'; ctx.fill(); ctx.lineWidth=Math.max(0.8,1.5/scale); ctx.strokeStyle=dd.color; ctx.stroke();
-      drawKamonMap(ctx,owner,0,0,mark*2,dd.color); ctx.restore();
+      ctx.beginPath(); ctx.arc(0,0,mark*1.2,0,Math.PI*2); ctx.fillStyle='rgba(3,8,16,0.88)'; ctx.fill(); ctx.lineWidth=Math.max(0.8,1.5/scale); ctx.strokeStyle=dd.color; ctx.stroke();
+      drawKamonMap(ctx,owner,-mark,-mark,mark*2,dd.color); ctx.restore();
     });
     ctx.restore();
     // 国名ラベルは拡大変換の外（画面座標）で描く。地図の縮尺に依らず一定の可読サイズを保つ。
@@ -16051,7 +16179,8 @@ class MapScene extends GameKit.Scene {
     T(ctx,'Provinces / Territories / Crests',L.px+L.pw-26,L.py+L.ph-(IS_TOUCH?48:36),{size:IS_TOUCH?18:14,color:'#94a3b8',align:'right'});
   }
   _drawOverlay(ctx){
-    const ov=this.overlay, st=this.state;
+    const ov=this.overlay, st=this.state, cine=this._cinema();
+    if (cine && cine.playing){ cine.drawMovie(ctx,W,H,T); return; }
     if (ov.type==='middleMap'){
       ctx.save(); ctx.fillStyle='rgba(0,0,0,0.92)'; ctx.fillRect(0,0,W,H); ctx.restore();
       this._drawMiddleMap(ctx);
@@ -16090,6 +16219,7 @@ class MapScene extends GameKit.Scene {
     else if (ov.type==='help') this._drawHelp(ctx);
     else if (ov.type==='reward') this._drawReward(ctx);
     else if (ov.type==='retainers') this._drawRetainers(ctx);
+    else if (ov.type==='counsel') this._drawCounsel(ctx);
     else if (ov.type==='retainerAction') this._drawRetainerAction(ctx);
     else if (ov.type==='retainerReaction') this._drawRetainerReaction(ctx);
     else if (ov.type==='gekokujo') this._drawGekokujo(ctx);
@@ -16158,13 +16288,19 @@ class MapScene extends GameKit.Scene {
     ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 10);
     ctx.fillStyle = b._hot ? 'rgba(232,192,122,0.16)' : 'rgba(18,26,42,0.8)'; ctx.fill();
     ctx.lineWidth=1.4; ctx.strokeStyle='rgba(120,150,180,0.3)'; ctx.stroke(); ctx.restore();
-    const loy=g.loyalty||60;
-    T(ctx, (gd?gd.nameJP:gid), b.x+24, b.y+b.h/2-18, {size:26, weight:'bold', color:'#f1f5f9'});
-    if (gd) T(ctx, '統'+gd.stats.tou+' 武'+gd.stats.bu+' 智'+gd.stats.chi+' 政'+gd.stats.sei, b.x+24, b.y+b.h/2+16, {size:17, color:'#94a3b8'});
-    const loc=g.location&&DATA.provById[g.location]?DATA.provById[g.location].nameJP:'—';
-    T(ctx, loc, b.x+340, b.y+b.h/2-8, {size:19, color:'#a7b4c4'});
-    T(ctx, '忠'+loy, b.x+b.w-330, b.y+b.h/2-8, {size:24, weight:'bold', color:this._loyColor(loy)});
-    T(ctx, '功'+h.merit, b.x+b.w-240, b.y+b.h/2-8, {size:22, color:'#fde68a'});
+    const loy=g.loyalty===undefined?60:g.loyalty, ps=b.h-10, tx=b.x+ps+20, my=b.y+b.h/2;
+    drawGeneralPortrait(ctx,gid,b.x+7,b.y+5,ps,{stroke:this._loyColor(loy),lineWidth:1.6});
+    T(ctx, (gd?gd.nameJP:gid), tx, my-28, {size:26, weight:'bold', color:'#f1f5f9'});
+    if (gd) T(ctx, '統'+gd.stats.tou+' 武'+gd.stats.bu+' 智'+gd.stats.chi+' 政'+gd.stats.sei, tx, my+7, {size:17, color:'#a9b6c6'});
+    // 在城: 城名と国名。率いる兵科の得意も一目で
+    const lp=g.location&&DATA.provById[g.location], loc=lp?castleNameForProvince(lp):'—';
+    T(ctx, loc, b.x+390, my-26, {size:22, weight:'bold', color:'#dfe7ef'});
+    T(ctx, lp?lp.nameJP+(st.provinces[lp.id]&&st.provinces[lp.id].capital?'':'')+'  在城':'所在不明 / Unknown', b.x+390, my+7, {size:16, color:'#93a4b7'});
+    // 忠誠は数字と棒で
+    const lx=b.x+b.w-480, lw=140;
+    T(ctx, '忠誠 '+loy, lx, my-27, {size:21, weight:'bold', color:this._loyColor(loy)});
+    ctx.save(); ctx.fillStyle='rgba(255,255,255,0.13)'; ctx.fillRect(lx,my+10,lw,8); ctx.fillStyle=this._loyColor(loy); ctx.fillRect(lx,my+10,lw*clamp(loy/100,0,1),8); ctx.restore();
+    T(ctx, '功 '+h.merit, b.x+b.w-310, my-12, {size:22, color:'#fde68a'});
     const hs=this._honorSummary(gid); if (hs) T(ctx, hs, b.x+b.w-24, b.y+b.h/2-8, {size:16, color:'#8fa3ba', align:'right'});
     if (h.pendingMerit>0) T(ctx, '★未行賞', b.x+b.w-24, b.y+b.h/2+18, {size:15, color:'#f6d58a', align:'right'});
   }
@@ -16588,6 +16724,8 @@ class MapScene extends GameKit.Scene {
     const px=W/2-560, py=H/2-460, pw=1120, ph=920;
     const merchantId=ev.merchantId||null;
     GameKit.UI.glassPanel(ctx, px, py, pw, ph, {radius:26, fill:'rgba(12,12,20,0.98)', stroke:ev.color||'rgba(232,192,122,0.55)'});
+    const cine=this._cinema();
+    if (cine){ ctx.save(); ctx.beginPath(); ctx.roundRect(px+3,py+3,pw-6,ph-6,23); ctx.clip(); cine.drawLive(ctx,px,py,pw,ph*0.70); const g=ctx.createLinearGradient(0,py,0,py+ph*0.70); g.addColorStop(0,'rgba(10,10,16,0.62)'); g.addColorStop(0.55,'rgba(10,10,16,0.78)'); g.addColorStop(1,'rgba(12,12,20,1)'); ctx.fillStyle=g; ctx.fillRect(px,py,pw,ph*0.70+1); ctx.restore(); }
     T(ctx, (ev.icon||'⚑')+'  events / 出来事', px+pw/2, py+34, {size:24, color:'#94a3b8', align:'center'});
     T(ctx, ev.titleJP, px+pw/2, py+84, {size:52, weight:'bold', color:'#f8f0dc', align:'center', shadow:true});
     if (ev.titleEN) T(ctx, ev.titleEN, px+pw/2, py+154, {size:24, color:'#9fb2c6', align:'center'});
@@ -18209,7 +18347,7 @@ class BattleScene extends GameKit.Scene {
     setCanvasViewportMode('fit');
     const c=this.ctx; this.state.pendingBattle=null;
     this.battleType=c.battleType || (c.playerSide==='def' ? 'siege' : 'field');
-    BGM.setMood(this.battleType==='siege' ? 'siege' : 'field'); BGM.start();
+    BGM.setMood(this.battleType==='siege' ? 'siege' : (c.naval||c.battleType==='naval' ? 'naval' : 'field')); BGM.start(); SFX.play('start');
     this.castleLevel=c.defender.castleLevel||1;
     this.castleType=c.castleType || castleTypeForProvince(c.dstId, this.state.provinces[c.dstId]);
     this.siegeImageKey=siegeImageKeyFor(this.castleType, c.dstId);
@@ -18570,19 +18708,12 @@ class BattleScene extends GameKit.Scene {
     this._flash(breach
       ? kinds+'の守備兵が迎撃！ 投石と矢で寄手を叩き落とす  兵-'+loss+' / Intercepted on the rampart!'
       : kinds+'の上より投石！ 城兵が石と矢を浴びせる  兵-'+loss+' / Stones from the ramparts!');
-    if (game && game.audio) game.audio.noise(0.2, breach?0.34:0.26);
     this._cleanupStacks();
     return true;
   }
   // 塁のマスから寄手へ石が飛ぶ演出
   _spawnStones(c,r,target){
-    const [x,y]=hexCenter(c,r), [tx,ty]=hexCenter(target.col,target.row);
-    const ang=Math.atan2(ty-y, tx-x);
-    for (let i=0;i<9;i++){
-      const a=ang+(Math.random()-0.5)*0.5, sp=180+Math.random()*180;
-      this.sparks.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-120, life:0.4+Math.random()*0.25,
-        color: Math.random()<0.6?'#a8a29e':'#78716c', r:2+Math.random()*3});
-    }
+    const fx=this._fx(); if (fx) fx.stones(hexCenter(c,r),hexCenter(target.col,target.row),HEX.size);
   }
   // 石垣・土塁・空堀・破った門へ乗り込んだ寄手を、周囲の塁上の守備兵が迎撃する
   _garrisonIntercept(game, s, c, r){
@@ -18602,28 +18733,70 @@ class BattleScene extends GameKit.Scene {
   // 被弾演出: 対象スタックの位置にダメージ数値と火花を発生させ、被弾フラッシュを点ける
   _spawnHitFx(stack, dmg, ranged){
     if (!stack) return;
-    const [x,y]=hexCenter(stack.col, stack.row);
-    stack._hitT=0.32;
+    const [x,y]=hexCenter(stack.col, stack.row), wait=this._hitDelay||0;
+    stack._hitT=0.32; stack._hitWait=wait;
     const big=dmg>=stack.count0*0.18;
-    this.floaters.push({x, y:y-HEX.size*0.3, vy:-58, life:1.0, text:'-'+dmg, color: big?'#fca5a5':'#fde68a', size: hexPx(big?38:30)});
-    const n= ranged? 8 : Math.min(20, 8+Math.round(dmg/Math.max(1,stack.count0)*40));
-    for (let i=0;i<n;i++){
-      const a=Math.random()*Math.PI*2, sp=90+Math.random()*220;
-      this.sparks.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-40, life:0.35+Math.random()*0.3, color: Math.random()<0.5?'#f8b73e':'#ff6b4a', r:2+Math.random()*3});
-    }
+    this.floaters.push({x, y:y-HEX.size*0.7, vy:-58, wait, life:1.15, text:'-'+dmg, color: big?'#ffb4a6':'#ffe7a3', size: hexPx(big?46:38)});
+  }
+  // 戦場の演出（矢・硝煙・砂塵など）。読めなかったときも進行は止めない
+  _fx(){
+    if (this._battleFx===undefined) this._battleFx=window.SengokuBattleFx?new window.SengokuBattleFx():null;
+    return this._battleFx;
+  }
+  // 兵種と号令から、見せ方と音を決める（_resolveMelee が号令の印を消す前に呼ぶ）
+  _attackStyle(atk, ranged){
+    if (atk._chargeReady) return 'charge';
+    if (atk._horokuReady) return 'horoku';
+    if (atk.type==='cannon' || atk.type==='tekkosen') return 'cannon';
+    if (atk.type==='gun' && atk._threeVolleyReady) return 'volley3';
+    if (atk.type==='bow' && atk._fireArrowReady) return 'fireArrow';
+    if (ranged || atk.type==='gun') return atk.type==='gun'?'gun':(atk.type==='bow'||atk.type==='koyabune'?'bow':'melee');
+    return atk.type==='cavalry'?'cavalry':(atk.type==='spear'?'spear':'melee');
+  }
+  _playAttack(kind, atk, c, r){
+    const fx=this._fx(); if (!fx) return 0;
+    const a=hexCenter(atk.col,atk.row), b=hexCenter(c,r), out=fx.attack(kind,a,b,HEX.size);
+    if (!['bow','fireArrow','gun','volley3','cannon','horoku'].includes(kind)) atk._lunge={x:(b[0]-a[0])*0.42,y:(b[1]-a[1])*0.42,t:-out.delay,d:kind==='charge'?0.8:0.42};
+    else atk._lunge={x:-(b[0]-a[0])*0.05,y:-(b[1]-a[1])*0.05,t:-out.delay,d:0.25};
+    return out.hit;
+  }
+  // 計略・仕掛けの演出を、対象の部隊またはマスの上に出す
+  _ployFx(name, target, opt){
+    const fx=this._fx(); if (!fx) return;
+    const at=Array.isArray(target)?hexCenter(target[0],target[1]):(target?hexCenter(target.col,target.row):null);
+    if (at && opt==='fire') fx.burn(at[0],at[1],HEX.size,0);
+    if (at && opt==='water') fx.water(at[0],at[1],HEX.size);
+    if (at && opt==='blast') fx.blast(at[0],at[1],HEX.size,0);
+    if (at && opt==='dust') fx.dust(at[0],at[1],9,HEX.size,0);
+    if (name) SFX.play(name);
   }
   _updateFx(dt){
-    const G=520;
-    for (let i=this.floaters.length-1;i>=0;i--){ const f=this.floaters[i]; f.y+=f.vy*dt; f.vy*=0.92; f.life-=dt*1.4; if (f.life<=0) this.floaters.splice(i,1); }
+    const G=520, fx=this._fx(); if (fx) fx.update(dt);
+    for (let i=this.floaters.length-1;i>=0;i--){ const f=this.floaters[i]; if (f.wait>0){ f.wait-=dt; continue; } f.y+=f.vy*dt; f.vy*=0.92; f.life-=dt*1.1; if (f.life<=0) this.floaters.splice(i,1); }
     for (let i=this.sparks.length-1;i>=0;i--){ const s=this.sparks[i]; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vy+=G*dt; s.life-=dt; if (s.life<=0) this.sparks.splice(i,1); }
-    this.stacks.forEach(s=>{ if (s._hitT>0) s._hitT-=dt; });
+    // 駒は今いるマスへ滑るように動かす（移動の処理がどこにあっても見た目が付いてくる）
+    this.stacks.concat(this._fallen||[]).forEach(s=>{
+      const [x,y]=hexCenter(s.col,s.row);
+      if (s._px===undefined){ s._px=x; s._py=y; }
+      const dx=x-s._px, dy=y-s._py, d=Math.hypot(dx,dy);
+      if (d>1){
+        if (!s._moving && !s.ambush){ s._moving=true; SFX.play(['koyabune','tekkosen'].includes(s.type)?'oar':(s.type==='cavalry'?'gallop':'march')); }
+        const step=Math.max(HEX.size*7,d*5)*dt, k=Math.min(1,step/d); s._px+=dx*k; s._py+=dy*k; s._face=dx>4?1:(dx<-4?-1:s._face);
+        if (fx && !s.ambush && s.type==='cavalry' && Math.random()<dt*14) fx.dust(s._px,s._py,1,HEX.size,0);
+      } else { s._px=x; s._py=y; s._moving=false; }
+      if (s._hitWait>0) s._hitWait-=dt; else if (s._hitT>0) s._hitT-=dt;
+      if (s._lunge){ s._lunge.t+=dt; if (s._lunge.t>=s._lunge.d) s._lunge=null; }
+      if (s._fallT!==undefined) s._fallT-=dt;
+    });
+    if (this._fallen) this._fallen=this._fallen.filter(s=>s._fallT>0);
     Object.values(this.castleCells||{}).forEach(cell=>{ if (cell.flameT>0) cell.flameT=Math.max(0,cell.flameT-dt); if (cell.volleyT>0) cell.volleyT=Math.max(0,cell.volleyT-dt); });
   }
   _drawFx(ctx){
+    const fx=this._fx(); if (fx) fx.draw(ctx);
     ctx.save();
     this.sparks.forEach(s=>{ ctx.globalAlpha=Math.max(0,Math.min(1,s.life*2.4)); ctx.fillStyle=s.color; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); });
     ctx.globalAlpha=1;
-    this.floaters.forEach(f=>{ ctx.globalAlpha=Math.max(0,Math.min(1,f.life)); T(ctx, f.text, f.x, f.y, {size:f.size, weight:'bold', color:f.color, align:'center', baseline:'middle', shadow:true}); });
+    this.floaters.forEach(f=>{ if (f.wait>0) return; ctx.globalAlpha=Math.max(0,Math.min(1,f.life)); T(ctx, f.text, f.x, f.y, {size:f.size, weight:'bold', color:f.color, align:'center', baseline:'middle', shadow:true}); });
     ctx.restore();
   }
   _buildCastleTiles(){
@@ -18731,6 +18904,7 @@ class BattleScene extends GameKit.Scene {
   /* ---- 入力 ---- */
   update(dt, game){
     this.t+=dt; this.particles.update(dt); this._updateFx(dt);
+    if (this.over) this._overT=(this._overT||0)+dt;
     if (this.messageT>0) this.messageT-=dt;
     const p=game.input.pointer;
     const btns=this._buttons();
@@ -18774,7 +18948,6 @@ class BattleScene extends GameKit.Scene {
       // 移動先か
       if (!s && this.reach[c+','+r]!==undefined && !sel.hasMoved){
         sel.col=c; sel.row=r; sel.hasMoved=true;
-        game.audio.beep(420,0.05,'sine');
         this._applyDryMoatCross(game, sel, c, r); // 空堀を渡ると兵数減
         this._springPitTrap(game, sel);           // 落とし穴（守備の謀略）
         this._garrisonIntercept(game, sel, c, r); // 塁上の守備兵が投石で迎撃
@@ -18858,7 +19031,7 @@ class BattleScene extends GameKit.Scene {
     const s=this.selected;
     if (!s || s.side!==this.playerSide || s.commandUsed || !UNIT_COMMANDS[s.type]) return;
     if (s.type==='bow' && ['rain','storm','snow'].includes(this.weather)){ this._flash('\u96e8\u5929\u306e\u305f\u3081\u706b\u77e2\u306f\u4f7f\u3048\u307e\u305b\u3093 / Fire arrows unavailable in rain'); return; }
-    s.commandUsed=true;
+    s.commandUsed=true; SFX.play(s.type==='cavalry'?'horagai':'drums');
     if (s.type==='cavalry'){
       s.count=Math.max(1,Math.floor(s.count*0.75)); s._chargeReady=true;
       this._flash('\u9a0e\u99ac\u300c\u7a81\u6483\u300d: \u6b21\u306e\u653b\u6483\u306f2\u500d\u3001\u5175\u657025%\u6e1b');
@@ -18908,7 +19081,7 @@ class BattleScene extends GameKit.Scene {
       if (this._attackerPloys.scout) return; this._attackerPloys.scout=true;
       let n=0; for (const k in this.pitTraps){ if (!this.pitTraps[k].sprung){ this.pitTraps[k].revealed=true; n++; } }
       let a=0; this.stacks.forEach(d=>{ if (d.side==='def' && d.ambush){ d.ambush=false; a++; } });
-      this._flash('物見・斥候: 落とし穴'+n+'・伏兵'+a+'を看破 / Scouts reveal traps & ambush'); game.audio.beep(680,0.08,'sine'); return;
+      this._flash('物見・斥候: 落とし穴'+n+'・伏兵'+a+'を看破 / Scouts reveal traps & ambush'); SFX.play('advice'); return;
     }
     if (id==='takezoku'){
       if (s.commandUsed || s._takezoku) return; s.commandUsed=true; s._takezoku=true;
@@ -18928,7 +19101,7 @@ class BattleScene extends GameKit.Scene {
       cell.garrison=Math.max(0, cell.garrison-Math.round((cell.garrison0||0)*0.5)); // 火に炙られ塁上の守兵も退く
       if (cell.hp<=0){ cell.destroyed=true; cell.garrison=0; }
       this.stacks.filter(d=>d.side==='def' && hexDist(d.col,d.row,bc,br)<=1).forEach(d=>{ const l=Math.max(1,Math.round(d.count*0.12)); d.count=Math.max(0,d.count-l); this._spawnHitFx(d,l,true); });
-      game.audio.noise(0.24,0.34); this._flash('火攻め！ '+label+'を焼き'+(cell.hp<=0?'破った':'弱らせた')+' / Fire attack!');
+      this._ployFx(cell.hp<=0?'breach':'fire',[bc,br],'fire'); this._flash('火攻め！ '+label+'を焼き'+(cell.hp<=0?'破った':'弱らせた')+' / Fire attack!');
       this._cleanupStacks(); this.selected=null; this.reach={}; this.targets={}; this.wallTargets={}; this._checkBattleEnd(game); return;
     }
     if (id==='mine'){
@@ -18937,8 +19110,8 @@ class BattleScene extends GameKit.Scene {
       if (!w){ this._flash('隣接する石垣・城壁がありません'); return; }
       s.commandUsed=true; s.hasMoved=true;
       const [wc,wr,cell]=w; cell.mining=(cell.mining||0)+1; const need=cell.kind==='stonewall'?3:2;
-      if (cell.mining>=need){ cell.destroyed=true; cell.flameT=0; cell.garrison=0; const nm=RAMPART_LABEL[cell.kind]||'城壁'; this._flash('坑道貫通！ '+nm+'を崩し突破口を開いた（瓦礫の急坂は登るのに手間取る） / Wall undermined!'); game.audio.noise(0.32,0.44); this.wallTargets={}; }
-      else { this._flash('穴掘り進行 '+cell.mining+'/'+need+'（崩落まであと'+(need-cell.mining)+'手） / Mining…'); game.audio.noise(0.16,0.2); }
+      if (cell.mining>=need){ cell.destroyed=true; cell.flameT=0; cell.garrison=0; const nm=RAMPART_LABEL[cell.kind]||'城壁'; this._flash('坑道貫通！ '+nm+'を崩し突破口を開いた（瓦礫の急坂は登るのに手間取る） / Wall undermined!'); this._ployFx('breach',[wc,wr],'blast'); this.wallTargets={}; }
+      else { this._flash('穴掘り進行 '+cell.mining+'/'+need+'（崩落まであと'+(need-cell.mining)+'手） / Mining…'); this._ployFx('gate',[wc,wr],'dust'); }
       this._computeRange(s); return;
     }
     if (id==='bribe'){
@@ -18961,7 +19134,7 @@ class BattleScene extends GameKit.Scene {
       this._attackerPloys.nightraid=true;
       const loss=Math.max(1,Math.round(tgt.count*0.2)); tgt.count=Math.max(0,tgt.count-loss); tgt._confusedT=Math.max(tgt._confusedT||0,2);
       this._spawnHitFx(tgt,loss,false); this._spawnConfuse(tgt);
-      game.audio.noise(0.24,0.34); this._flash('夜襲・奇襲！ 守兵を撹乱 敵-'+loss+' / Night raid & surprise assault!');
+      this._ployFx('ambush',tgt,'dust'); this._flash('夜襲・奇襲！ 守兵を撹乱 敵-'+loss+' / Night raid & surprise assault!');
       this._cleanupStacks(); this._checkBattleEnd(game); return;
     }
     if (id==='lure'){
@@ -18977,8 +19150,6 @@ class BattleScene extends GameKit.Scene {
     atk.hasAttacked=true; atk.hasMoved=true;
     // 制圧射撃: 命中した敵守兵を次の敵ターン行動不能に（敵フェイズ開始時の減衰を見越して2を付与）
     if (atk._suppressReady){ atk._suppressReady=false; if (def && def.count>0 && def.side!==atk.side){ def._stunT=2; this._spawnConfuse(def); this._flash('制圧射撃命中！ 敵を行動不能に / Suppressed!'); } }
-    game.audio.noise(0.18,0.2);
-    if (UNITS[atk.type].range>=2 && hexDist(atk.col,atk.row,def.col,def.row)>=2) game.audio.beep(900,0.05,'square');
     // 武将名には「隊」を付け、無名部隊（例: 弓隊）は名前が既に「〜隊」なのでそのまま
     const unitLabel=(s)=>s.gen?s.name+'隊':s.name;
     this._flash(unitLabel(atk)+' → '+unitLabel(def)+'  敵-'+res.defLoss+(res.atkLoss?' 自-'+res.atkLoss:''));
@@ -19016,7 +19187,8 @@ class BattleScene extends GameKit.Scene {
     }
     cell.hp=Math.max(0, cell.hp-dmg); cell.flameT=2.6;
     atk.hasAttacked=true; atk.hasMoved=true;
-    game.audio.noise(0.2,0.24);
+    { const k=this._attackStyle(atk,true); if (atk.type!=='spear'&&atk.type!=='cavalry') this._playAttack(k,atk,c,r); else this._playAttack(atk.type,atk,c,r);
+      const f=this._fx(); if (f) f.gate(hexCenter(atk.col,atk.row),hexCenter(c,r),HEX.size,cell.hp<=0); }
     const [x,y]=hexCenter(c,r); const label=cell.kind==='gate'?'\u57ce\u9580':'\u67f5';
     this.floaters.push({x, y:y-HEX.size*0.3, vy:-58, life:1.0, text:'-'+dmg, color:'#fcd34d', size:hexPx(30)});
     for (let i=0;i<12;i++){ const a=Math.random()*Math.PI*2, sp=80+Math.random()*180; this.sparks.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-30, life:0.3+Math.random()*0.3, color:Math.random()<0.5?'#cbd5e1':'#a8752e', r:2+Math.random()*3}); }
@@ -19034,7 +19206,7 @@ class BattleScene extends GameKit.Scene {
     const [x,y]=hexCenter(c,r);
     this.floaters.push({x, y:y-HEX.size*0.3, vy:-58, life:1.0, text:'\u5b88\u5175-'+hit, color:'#fca5a5', size:hexPx(26)});
     for (let i=0;i<10;i++){ const a=Math.random()*Math.PI*2, sp=70+Math.random()*160; this.sparks.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-30, life:0.3+Math.random()*0.25, color:Math.random()<0.5?'#e5e7eb':'#9ca3af', r:2+Math.random()*2.5}); }
-    game.audio.beep(820,0.06,'square');
+    this._playAttack(this._attackStyle(atk,true),atk,c,r);
     this._flash(cell.garrison<=0
       ? label+'\u306e\u5b88\u5099\u5175\u3092\u5c04\u3059\u304f\u3081\u305f\uff01 \u6295\u77f3\u304c\u6b62\u3080 / Rampart garrison suppressed'
       : label+'\u3078\u5c04\u6483  \u5b88\u5175-'+hit+'\uff08\u6b8b'+cell.garrison+'\uff09 / Suppressing the rampart');
@@ -19056,6 +19228,7 @@ class BattleScene extends GameKit.Scene {
     const terr=this.terrainMap[def.col+','+def.row];
     let terrDef=1; if (terr==='forest') terrDef=1.12; else if(terr==='mountain') terrDef=1.2; else if(terr==='river') terrDef=1.15;
     const castle=1+Math.max(0,(def.castle||1)-1)*0.05;
+    const hitAt=this._playAttack(this._attackStyle(atk,ranged), atk, def.col, def.row);
     // 攻城戦: 城内（rows0-1）に籠る守将は堅固
     const fort=(this.siege && def.side==='def' && def.row<=1) ? (1.25+(def.castle||1)*0.05) : 1;
     let commandAtk=1;
@@ -19094,12 +19267,16 @@ class BattleScene extends GameKit.Scene {
     const atkLoss=Math.min(atk.count, Math.round(atk.count*atkLossFrac));
     def.count-=defLoss; atk.count-=atkLoss;
     // 演出: 被弾したスタックにダメージ数値・火花
+    this._hitDelay=hitAt; // 矢が届いてから損害を見せる
     if (defLoss>0) this._spawnHitFx(def, defLoss, ranged);
     if (atkLoss>0) this._spawnHitFx(atk, atkLoss, false);
+    this._hitDelay=0;
     return {defLoss, atkLoss};
   }
   _cleanupStacks(){
     this.stacks.forEach(s=>{ if (s.count< s.count0*0.12 || s.count<=0){ s.dead=true; } });
+    // 壊滅した隊は、崩れて消えるまで少しだけ絵を残す
+    this._fallen=(this._fallen||[]).concat(this.stacks.filter(s=>s.dead&&!s.ambush).map(s=>{ s._fallT=1.3; s._fall0=1.3; const f=this._fx(); if (f){ const [x,y]=hexCenter(s.col,s.row); f.rout(x,y,HEX.size); } return s; }));
     this.stacks=this.stacks.filter(s=>!s.dead);
   }
   _flash(m){ this.message=m; this.messageT=2.0; }
@@ -19115,7 +19292,7 @@ class BattleScene extends GameKit.Scene {
     target.count=Math.max(0,target.count-dmg); def._dropUsed=true;
     this._spawnHitFx(target,dmg,false);
     this._flash((def.castlePost==='highGround'?'\u77f3\u843d\u3068\u3057':'\u6728\u6750\u843d\u3068\u3057')+' / -'+dmg);
-    game.audio.noise(0.18,0.24); this._cleanupStacks();
+    this._ployFx('stones',target,'dust'); this._cleanupStacks();
   }
   /* ══ 攻城戦・守備側強化（真田昌幸の智略）══
      城グラフィックには手を入れず、ヘックス戦術レイヤーの上で「守備兵が動き、多彩な策を打つ」を実現する。
@@ -19256,7 +19433,7 @@ class BattleScene extends GameKit.Scene {
     this.floaters.push({x, y:y-HEX.size*0.3, vy:-58, life:1.1, text:'-'+loss, color:'#fca5a5', size:hexPx(32)});
     for (let i=0;i<14;i++){ const a=Math.random()*Math.PI*2, sp=60+Math.random()*160; this.sparks.push({x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-20, life:0.3+Math.random()*0.3, color:Math.random()<0.5?'#7c5a2e':'#4b3a22', r:2+Math.random()*3}); }
     this._flash('落とし穴！ 兵-'+loss+' / Pit trap!');
-    if (game&&game.audio) game.audio.noise(0.22,0.3);
+    this._ployFx('stones',s,'dust');
     this._cleanupStacks();
     return true;
   }
@@ -19343,7 +19520,7 @@ class BattleScene extends GameKit.Scene {
     // 伏兵の露見: 寄手が2マス以内に来たら姿を現し、次の攻撃に強襲補正
     if (e.ambush){
       const near=this.stacks.some(a=>a.side==='atk' && hexDist(e.col,e.row,a.col,a.row)<=2);
-      if (near){ e.ambush=false; e._ambushStrike=true; this._flash('伏兵あらわる！ / Ambush!'); if(game&&game.audio) game.audio.beep(300,0.12,'sawtooth'); }
+      if (near){ e.ambush=false; e._ambushStrike=true; this._flash('伏兵あらわる！ / Ambush!'); this._ployFx('ambush',e,'dust'); }
       return;
     }
     // 弓・鉄砲: 空いた最寄りの櫓へ登る（既に櫓上なら待機して射線を維持）
@@ -19380,20 +19557,20 @@ class BattleScene extends GameKit.Scene {
     // ① 偽降伏（城門に寄手が密集で発動・1回）
     if (!this._ploysUsed.fakeSurrender && gateCluster){
       this._flash('偽りの降伏…城門にて伏兵一斉攻撃！ / Feigned surrender ambush!');
-      gateCluster.forEach(a=>this._ployHit(game,a,0.16,true)); game.audio.noise(0.24,0.3); this._cleanupStacks(); fire('fakeSurrender',2); return;
+      gateCluster.forEach(a=>this._ployHit(game,a,0.16,true)); this._ployFx('ambush',gateCluster[0],'dust'); this._cleanupStacks(); fire('fakeSurrender',2); return;
     }
     // ② 城固有: 車懸り迎撃（春日山・round>=2・1回）
     if (sigPloy==='kurumagakari' && !this._ploysUsed.kuruma && this.round>=2 && advanced){
-      this._flash('車懸りの迎撃！ 寄手を分断 / Kurumagakari counter!'); this._ployHit(game,advanced,0.18,true); this._cleanupStacks(); fire('kuruma',3); return;
+      this._flash('車懸りの迎撃！ 寄手を分断 / Kurumagakari counter!'); this._ployHit(game,advanced,0.18,true); this._ployFx('cavalry',advanced,'dust'); this._cleanupStacks(); fire('kuruma',3); return;
     }
     // ③ 夜襲（round>=3・1回・最も深入りした寄手を撹乱）
     if (!this._ploysUsed.nightRaid && this.round>=3 && advanced){
-      this._flash('夜襲！ 寄手の本陣を撹乱 / Night raid!'); this._ployHit(game,advanced,0.15,true); game.audio.noise(0.2,0.26); this._cleanupStacks(); fire('nightRaid',3); return;
+      this._flash('夜襲！ 寄手の本陣を撹乱 / Night raid!'); this._ployHit(game,advanced,0.15,true); this._ployFx('ambush',advanced,'dust'); this._cleanupStacks(); fire('nightRaid',3); return;
     }
     // ④ 偽情報・偽援軍（round>=2・1回・強兵2隊を混乱）
     if (!this._ploysUsed.disinfo && this.round>=2){
       atkers.slice().sort((a,b)=>b.count-a.count).slice(0,2).forEach(a=>{ a._confusedT=2; this._spawnConfuse(a); });
-      this._flash('「援軍到来」の偽報！ 寄手混乱 / Disinformation: enemy in disorder'); game.audio.beep(240,0.14,'sawtooth'); fire('disinfo',3); return;
+      this._flash('「援軍到来」の偽報！ 寄手混乱 / Disinformation: enemy in disorder'); this._ployFx('horagai'); fire('disinfo',3); return;
     }
     // ⑤ 忍者潜入（round>=2・1回・武将持ちの寄手1隊を撹乱して行動不能に）
     if (!this._ploysUsed.ninja && this.round>=2){
@@ -19401,7 +19578,7 @@ class BattleScene extends GameKit.Scene {
       if (tgt){ tgt._stunT=1; tgt._confusedT=Math.max(tgt._confusedT||0,1); this._spawnConfuse(tgt);
         const nm=(tgt.gen && !/隊$/.test(tgt.name))?tgt.name+'隊':tgt.name;
         this._flash('忍者潜入！ '+nm+'を撹乱し行動不能 / Ninja infiltration: unit disrupted');
-        game.audio.beep(180,0.16,'sawtooth'); fire('ninja',3); return; }
+        this._ployFx('melee',tgt,'dust'); fire('ninja',3); return; }
     }
     // ⑥ 火矢一斉射撃（城門周辺に群がる寄手を炎上させる・1回）
     if (!this._ploysUsed.fireArrow && this.weather!=='rain'){
@@ -19411,7 +19588,7 @@ class BattleScene extends GameKit.Scene {
         this._flash('火矢一斉射撃！ 城門周辺を炎上 / Fire-arrow volley!');
         // 城門セルと周囲を炎上表示
         [[gc,gr],...hexNeighbors(gc,gr)].forEach(([c,r])=>{ const cell=this.castleCells[c+','+r]; if (cell) cell.flameT=2.6; });
-        grp.forEach(a=>this._ployHit(game,a,0.12,true,true)); game.audio.noise(0.22,0.3); this._cleanupStacks(); fire('fireArrow',3); return;
+        grp.forEach(a=>this._ployHit(game,a,0.12,true,true)); this._ployFx('fireArrow'); this._cleanupStacks(); fire('fireArrow',3); return;
       }
     }
     // ⑦ 水攻め（堤防決壊・round>=3・1回・寄手が最も密集する前面一帯を浸水させ足を奪う）
@@ -19430,7 +19607,8 @@ class BattleScene extends GameKit.Scene {
         if (n>0){
           this._flash('堤防決壊・水攻め！ 寄手の足を奪う / Flood: the enemy is mired!');
           atkers.forEach(a=>{ if (this.floodCells[a.col+','+a.row]) this._ployHit(game,a,0.08,true); });
-          game.audio.noise(0.3,0.42); this._cleanupStacks(); fire('flood',4); return;
+          this._ployFx('water'); Object.keys(this.floodCells).forEach((k,i)=>{ if (i%3===0) this._ployFx(null,k.split(',').map(Number),'water'); });
+          this._cleanupStacks(); fire('flood',4); return;
         }
       }
     }
@@ -19445,17 +19623,17 @@ class BattleScene extends GameKit.Scene {
     if (this.round>=2 && !(this._defRallyT>0)){
       this._defRallyT=2; // このラウンドの適用分＋次の自軍ターンに残す
       if (advanced){ advanced._confusedT=Math.max(advanced._confusedT||0,1); this._spawnConfuse(advanced); }
-      this._flash('太鼓・法螺貝で士気鼓舞！ 城兵奮い立つ / War drums: garrison rallies'); game.audio.beep(160,0.2,'triangle'); fire('rally',3); return;
+      this._flash('太鼓・法螺貝で士気鼓舞！ 城兵奮い立つ / War drums: garrison rallies'); this._ployFx('drums'); fire('rally',3); return;
     }
     // ⑩ 丸太落とし（山城・要害城のみ・坂を登る寄手へ範囲攻撃・繰り返し）
     if (this.castleType==='yamajiro' || sigPloy==='logs'){
       const slope=atkers.filter(a=>hexNeighbors(a.col,a.row).some(([nc,nr])=>{ const cc=this.castleCells[nc+','+nr]; return cc&&(cc.kind==='stonewall'||cc.kind==='palisade'||cc.kind==='gate'); }));
-      if (slope.length){ this._flash('丸太落とし！ 坂の寄手へ / Rolling logs down the slope!'); slope.forEach(a=>this._ployHit(game,a,0.11,false)); game.audio.noise(0.24,0.32); this._cleanupStacks(); fire('logs',2); return; }
+      if (slope.length){ this._flash('丸太落とし！ 坂の寄手へ / Rolling logs down the slope!'); slope.forEach(a=>{ this._ployHit(game,a,0.11,false); this._ployFx(null,a,'dust'); }); this._ployFx('stones'); this._cleanupStacks(); fire('logs',2); return; }
     }
     // ⑪ 鉄砲一斉射撃（櫓の鉄砲が射程内の寄手を停止・繰り返し）
     if (gunCount>0){
       const tgt=atkers.filter(a=>this.yaguraPosts.some(([pc,pr])=>hexDist(a.col,a.row,pc,pr)<=3)).sort((a,b)=>b.count-a.count)[0];
-      if (tgt){ this._flash('櫓より鉄砲一斉射撃！ 突撃を阻む / Volley from the towers!'); this._ployHit(game,tgt,0.08+0.02*gunCount,true); game.audio.beep(900,0.06,'square'); this._cleanupStacks(); fire('volley',2); return; }
+      if (tgt){ this._flash('櫓より鉄砲一斉射撃！ 突撃を阻む / Volley from the towers!'); { const p=this.yaguraPosts.slice().sort((a,b)=>hexDist(a[0],a[1],tgt.col,tgt.row)-hexDist(b[0],b[1],tgt.col,tgt.row))[0], f=this._fx(); if (f&&p) f.attack('volley3',hexCenter(p[0],p[1]),hexCenter(tgt.col,tgt.row),HEX.size); } this._ployHit(game,tgt,0.08+0.02*gunCount,true); this._cleanupStacks(); fire('volley',2); return; }
     }
     // ⑫ 城固有: 霧隠れ（岩村・繰り返し・寄手を混乱させ視界を奪う）
     if (sigPloy==='mist' && advanced){
@@ -19733,7 +19911,7 @@ class BattleScene extends GameKit.Scene {
     defSurv = defSurv/(this._defScale||1);
     const res={attackerWins:win, atkSurvivors:Math.max(win?1:0,Math.round(atkSurv)), defSurvivors:Math.max(win?0:1,Math.round(defSurv))};
     applyBattleResult(this.state, this.ctx, res);
-    game.audio.jingle(playerWon?[{f:523,d:0.12},{f:659,d:0.12},{f:784,d:0.2}]:[{f:392,d:0.14},{f:294,d:0.22}]);
+    BGM.setMood(playerWon?'victory':'defeat'); SFX.play(playerWon?'victory':'defeat',{delay:0.5});
   }
 
   _buttons(){
@@ -19800,10 +19978,11 @@ class BattleScene extends GameKit.Scene {
     const bx=(W-W*siegeZoom)/2, by=(H-H*siegeZoom)/2;
     // 戦場レイヤー（背景・グリッド・城・兵・エフェクト）はカメラ変換内で描画。HUD/メッセージ/ボタンは画面固定。
     ctx.save();
+    const fxo=this._fx(), shk=fxo?fxo.offset():[0,0]; ctx.translate(shk[0],shk[1]);
     this._camApply(ctx);
-    if (!drawCoverImage(ctx, backdrop, bx, by, W*siegeZoom, H*siegeZoom, 1)) { ctx.fillStyle='#070a12'; ctx.fillRect(0,0,W,H); }
+    if (!drawCoverImage(ctx, window.SengokuUnitArt?window.SengokuUnitArt.daylight(backdrop):backdrop, bx, by, W*siegeZoom, H*siegeZoom, 1)) { ctx.fillStyle='#070a12'; ctx.fillRect(0,0,W,H); }
     // トレース済みレイアウトのある戦場(攻城戦・野戦)は背景画像を主役に見せるため暗幕を薄くする
-    ctx.fillStyle=(this.battleType==='siege'||this.fieldLayout)?'rgba(4,7,12,0.18)':'rgba(4,7,12,0.36)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=(this.battleType==='siege'||this.fieldLayout)?'rgba(4,7,12,0.05)':'rgba(4,7,12,0.12)'; ctx.fillRect(0,0,W,H);
     this.particles.draw(ctx);
     this._drawGrid(ctx);
     this._drawCastle(ctx);
@@ -19817,7 +19996,8 @@ class BattleScene extends GameKit.Scene {
       GameKit.UI.glassPanel(ctx, W/2-420, H-650, 840, 82, {radius:12, fill:'rgba(10,16,28,0.9)'});
       T(ctx, this.message, W/2, H-630, {size:32, color:'#e8c07a', align:'center'}); ctx.globalAlpha=1;
     }
-    if (this.over) this._drawResult(ctx);
+    // 決着の一撃を見せてから結果を出す
+    if (this.over && (this._overT||0)>0.9) this._drawResult(ctx);
     const btns=this._buttons();
     // 右のコマンド列は明るい城グラフィックの上に載るため、暗幕パネルを先に敷いてから描く
     if (this._cmdColumn){ const p=this._cmdColumn; GameKit.UI.glassPanel(ctx, p.x, p.y, p.w, p.h, {radius:14, fill:'rgba(8,13,24,0.78)'}); }
@@ -20105,57 +20285,103 @@ class BattleScene extends GameKit.Scene {
       T(ctx,'坑道 '+cell.mining+'/'+need, x, y+HEX.size*0.34, {size:hexPx(14), weight:'bold', color:'#fbbf24', align:'center', baseline:'middle', shadow:true});
     }
   }
+  // 部隊の駒: 兵の絵・家紋の幟・名札（兵種／兵数／残兵の割合／武将名）
   _drawStacks(ctx){
-    this.stacks.forEach(s=>{
-      const [x,y]=hexCenter(s.col,s.row);
-      const sel=this.selected===s;
+    const art=window.SengokuUnitArt, hs=HEX.size, order=(this._fallen||[]).concat(this.stacks).sort((a,b)=>(a._py===undefined?a.row*1e3:a._py)-(b._py===undefined?b.row*1e3:b._py));
+    const plates=[];
+    order.forEach(s=>{
+      const home=hexCenter(s.col,s.row); let x=s._px===undefined?home[0]:s._px, y=s._py===undefined?home[1]:s._py;
+      const sel=this.selected===s, falling=s._fallT!==undefined, side=s.side==='atk';
       // 伏兵は正体を隠す（草むらに潜伏）。露見（ambush解除）まで正規の駒を描かない。
       if (s.ambush){
-        this._drawActionIcon(ctx,'siegeAmbush',x,y,HEX.size*0.94,0.62);
+        this._drawActionIcon(ctx,'siegeAmbush',x,y,hs*0.94,0.62);
         ctx.save(); ctx.globalAlpha=0.5; ctx.fillStyle='rgba(40,70,40,0.6)';
-        ctx.beginPath(); ctx.ellipse(x,y+HEX.size*0.08,HEX.size*0.5,HEX.size*0.3,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+        ctx.beginPath(); ctx.ellipse(x,y+hs*0.08,hs*0.5,hs*0.3,0,0,Math.PI*2); ctx.fill(); ctx.restore();
         T(ctx,'？',x,y,{size:hexPx(22),weight:'bold',color:'rgba(200,220,200,0.55)',align:'center',baseline:'middle'});
         return;
       }
-      // 駒
+      if (s._lunge && s._lunge.t>0){ const k=Math.sin(Math.min(1,s._lunge.t/s._lunge.d)*Math.PI); x+=s._lunge.x*k; y+=s._lunge.y*k; }
+      const spent=s.hasMoved&&s.hasAttacked&&s.side===this.playerSide&&this.phase==='player';
       ctx.save();
-      ctx.beginPath(); ctx.arc(x,y,HEX.size*0.62,0,Math.PI*2);
-      ctx.fillStyle = s.side==='atk'? 'rgba(34,90,170,0.92)':'rgba(170,50,50,0.92)';
-      ctx.fill();
-      ctx.lineWidth= sel?5:2.5; ctx.strokeStyle= sel?'#22d3ee': (s.hasMoved&&s.hasAttacked?'rgba(255,255,255,0.25)':UNITS[s.type].color);
-      ctx.stroke();
-      const unitImg=ASSETS.img[UNIT_ASSET_KEYS[s.type]];
-      if (unitImg && (unitImg.naturalWidth||unitImg.width)){ ctx.globalAlpha=0.88; ctx.drawImage(unitImg,x-HEX.size*0.58,y-HEX.size*0.58,HEX.size*1.16,HEX.size*1.16); }
-      if (s._horokuReady) this._drawActionIcon(ctx,'navalHoroku',x+HEX.size*0.40,y-HEX.size*0.40,HEX.size*0.46,0.95);
-      if (s._takezoku) this._drawActionIcon(ctx,'siegeBambooShield',x+HEX.size*0.40,y-HEX.size*0.40,HEX.size*0.46,0.9);
-      if (s._stunT>0) this._drawActionIcon(ctx,'siegeNinja',x-HEX.size*0.40,y-HEX.size*0.40,HEX.size*0.46,0.88);
-      // 被弾フラッシュ
-      if (s._hitT>0){ ctx.globalAlpha=Math.min(0.6, s._hitT*1.8); ctx.fillStyle='#ff5a4a'; ctx.beginPath(); ctx.arc(x,y,HEX.size*0.62,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
+      if (falling) ctx.globalAlpha=clamp(s._fallT/0.7,0,1);
+      // 足元: 敵味方の色の陣（青=攻め手、赤=守り手）
+      const g=ctx.createRadialGradient(x,y+hs*0.34,hs*0.1,x,y+hs*0.34,hs*0.86);
+      g.addColorStop(0,side?'rgba(46,112,196,0.80)':'rgba(188,54,46,0.80)'); g.addColorStop(0.72,side?'rgba(24,66,128,0.58)':'rgba(120,26,24,0.58)'); g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(x,y+hs*0.34,hs*0.86,hs*0.46,0,0,Math.PI*2); ctx.fill();
+      ctx.lineWidth=sel?4.5:2; ctx.strokeStyle=sel?'#ffe08a':(side?'rgba(156,200,255,0.9)':'rgba(255,170,156,0.9)');
+      ctx.beginPath(); ctx.ellipse(x,y+hs*0.34,hs*(sel?0.84+0.04*Math.sin(this.t*5):0.76),hs*0.38,0,0,Math.PI*2); ctx.stroke();
+      // 家紋の幟は兵の後ろに立てる
+      const clan=(side?this.ctx.attacker:this.ctx.defender).daimyo;
+      if (art && !falling) art.banner(ctx,x+hs*0.34,y+hs*0.18,hs*1.42,s.side,clan?((bx,by,bz)=>drawKamon(ctx,clan,bx-bz/2,by-bz/2,bz,side?'#23538f':'#9c2f2b')):null,this.t);
+      const spr=art&&art.sprite(s.type,ASSETS.img[UNIT_ASSET_KEYS[s.type]]);
+      const face=(s._face||(side?1:-1)), big=['koyabune','tekkosen'].includes(s.type)?2.0:(s.type==='cavalry'?1.9:1.72);
+      ctx.save(); ctx.translate(x-hs*0.08,y+hs*0.56);
+      if (falling) ctx.rotate(-face*0.5*(1-s._fallT/s._fall0));
+      const bob=s._moving?Math.abs(Math.sin(this.t*13+s.col))*hs*0.07:Math.sin(this.t*1.7+s.col*1.9+s.row)*hs*0.012; ctx.translate(0,-bob);
+      if (spr){
+        const w=hs*big, h=w*spr.height/spr.width;
+        if (face<0) ctx.scale(-1,1);
+        ctx.imageSmoothingQuality='high'; ctx.drawImage(spr,-w/2,-h,w,h);
+        if (spent){ ctx.globalAlpha=0.42; ctx.filter='brightness(0)'; ctx.drawImage(spr,-w/2,-h,w,h); ctx.filter='none'; ctx.globalAlpha=1; }
+        if (s._hitT>0 && !(s._hitWait>0)){ ctx.globalCompositeOperation='lighter'; ctx.globalAlpha=Math.min(0.75,s._hitT*2.4); ctx.drawImage(spr,-w/2,-h,w,h); ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1; }
+      } else { ctx.fillStyle=UNITS[s.type].color; ctx.beginPath(); ctx.arc(0,-hs*0.5,hs*0.36,0,Math.PI*2); ctx.fill(); }
       ctx.restore();
-      T(ctx, UNITS[s.type].jp, x, y-HEX.size*0.18, {size:hexPx(26), weight:'bold', color:'#f8fafc', align:'center', baseline:'middle'});
-      T(ctx, s.count+'', x, y+HEX.size*0.20, {size:hexPx(24), color:'#e8eef6', align:'center', baseline:'middle'});
-      // 武将名
-      T(ctx, s.name, x, y+HEX.size*0.80, {size:hexPx(20), color: s.side==='atk'?'#9ec3ff':'#ffb3b3', align:'center', baseline:'middle'});
-      // 状態異常マーカー（行動不能＞混乱の優先で1つ表示）
-      if (s._stunT>0) T(ctx,'撹乱',x,y-HEX.size*0.52,{size:hexPx(16),weight:'bold',color:'#fca5a5',align:'center',baseline:'middle',shadow:true});
-      else if (s._confusedT>0) T(ctx,'混乱',x,y-HEX.size*0.52,{size:hexPx(16),weight:'bold',color:'#c4b5fd',align:'center',baseline:'middle',shadow:true});
+      if (s._horokuReady) this._drawActionIcon(ctx,'navalHoroku',x-hs*0.55,y-hs*0.55,hs*0.5,0.95);
+      if (s._takezoku) this._drawActionIcon(ctx,'siegeBambooShield',x-hs*0.55,y-hs*0.1,hs*0.55,0.95);
+      if (s._stunT>0) this._drawActionIcon(ctx,'siegeNinja',x-hs*0.55,y-hs*0.55,hs*0.5,0.9);
+      ctx.restore();
+      if (!falling) plates.push([s,x,y,sel]);
     });
+    // 名札は、隣の隊の絵に隠れないよう最後にまとめて描く
+    plates.forEach(([s,x,y,sel])=>{
+      const side=s.side==='atk', hs2=hs, name=s.name||'', w=Math.max(hs2*1.74,hexPx(23)*name.length+hs2*0.3), h=hs2*0.88, px=x-w/2, py=y+hs2*0.50;
+      ctx.save();
+      ctx.fillStyle='rgba(12,14,18,0.86)'; ctx.strokeStyle=sel?'#ffe08a':(side?'rgba(120,176,240,0.85)':'rgba(240,132,118,0.85)'); ctx.lineWidth=sel?2.4:1.4;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px,py,w,h,5); else ctx.rect(px,py,w,h); ctx.fill(); ctx.stroke();
+      const k=clamp(s.count/Math.max(1,s.count0),0,1);
+      ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fillRect(px+4,py+h-6,w-8,3);
+      ctx.fillStyle=k>0.55?'#7fc98a':(k>0.28?'#e2b552':'#e0695a'); ctx.fillRect(px+4,py+h-6,(w-8)*k,3);
+      ctx.restore();
+      T(ctx,UNITS[s.type].jp+' '+s.count,x,py+hs2*0.21,{size:hexPx(26),weight:'bold',color:'#ffffff',align:'center',baseline:'middle'});
+      T(ctx,name,x,py+hs2*0.55,{size:hexPx(22),color:side?'#bcd8ff':'#ffc9c0',align:'center',baseline:'middle'});
+      // 状態異常（行動不能＞混乱の優先で1つ表示）
+      const st=s._stunT>0?['撹乱','#fca5a5']:(s._confusedT>0?['混乱','#d6c8ff']:null);
+      if (st) T(ctx,st[0],x,y-hs2*1.12,{size:hexPx(24),weight:'bold',color:st[1],align:'center',baseline:'middle',shadow:true});
+    });
+  }
+  // 凡例: マスの色の意味。色見本＋短い言葉（枠の色は _drawPassabilityFrame / _drawFieldCell と対応）
+  _drawLegend(ctx){
+    const siege=this.battleType==='siege'; if (!siege && !this.fieldLayout && !this.naval) return;
+    const rows=siege?[
+      ['侵入不可 / Blocked',[['#38bdf8','水堀',2],['#c2705a','崖・山',1]]],
+      ['壊せば可 / Breakable',[['#f59e0b','門・柵・壁・石垣・櫓',0]]],
+      ['侵入可 / Open',[['#f1f5f9','曲輪・通路',0],['#f1f5f9','突破口',3],['#f6d58a','天守',0]]],
+    ]:this.naval?[['船が進める / Navigable',[['#7dd3fc','青い水面',0]]]]:[
+      ['侵入不可 / Blocked',[['#4f86d8','深い水',0],['#c2705a','山・崖',1]]],
+      ['通れる / Passable',[['#5fae78','森（守備↑）',0],['#8cc7d8','浅瀬（遅い）',0]]],
+    ];
+    let y=siege?188:156;
+    rows.forEach(([label,items])=>{
+      T(ctx,label,36,y+3,{size:18,color:'#aebccb'}); let x=248;
+      items.forEach(([col,t,kind])=>{
+        ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=3; if (kind===3) ctx.setLineDash([5,4]);
+        ctx.fillStyle=col+'33'; ctx.beginPath(); ctx.rect(x,y,24,22); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+        if (kind===2){ ctx.lineWidth=1.5; ctx.strokeRect(x+5,y+5,14,12); }
+        if (kind===1){ ctx.lineWidth=2; ctx.beginPath(); for (const q of [6,14,22]){ ctx.moveTo(x+q,y); ctx.lineTo(x+q-10<x?x:x+q-10,y+20); } ctx.stroke(); }
+        ctx.restore();
+        T(ctx,t,x+34,y+1,{size:20,color:'#e6edf5'}); x+=34+t.length*20+26;
+      });
+      y+=32;
+    });
+    if (siege) T(ctx,'兵=塁上の守備兵 / Garrison　　坂=登る手間 / Climb cost',36,y+4,{size:16,color:'#9fb2c6'});
   }
   _drawHUD(ctx){
     const c=this.ctx;
-    GameKit.UI.glassPanel(ctx,16,16,660,(this.battleType==='siege'?282:236),{radius:14,fill:'rgba(10,16,28,0.85)'});
+    GameKit.UI.glassPanel(ctx,16,16,700,(this.battleType==='siege'?296:(this.fieldLayout?252:176)),{radius:14,fill:'rgba(10,16,28,0.85)'});
     const targetName=castleNameForProvince(DATA.provById[c.dstId]);
     const battleTitle=this.battleType==='siege'?targetName+'\u306e\u653b\u57ce\u6226':(this.naval?DATA.provById[c.dstId].nameJP+'\u6c96\u306e\u6d77\u6226':DATA.provById[c.dstId].nameJP+'\u4ed8\u8fd1\u306e\u6226\u3044');
     T(ctx,battleTitle,36,42,{size:30,weight:'bold',color:'#f2c879'});
-     if(this.naval) T(ctx,'\u9752\u3044\u6c34\u9762= \u8239\u56e3\u306e\u79fb\u52d5\u30a8\u30ea\u30a2',36,218,{size:16,color:'#7dd3fc'});
-     else if(this.battleType==='siege'){
-       // 枠の色＝侵入可否の3分類（_drawPassabilityFrame と対応）。日英併記
-       T(ctx,'侵入不可: 水色二重=水堀  赤茶の斜線=崖・山  ／  橙=破壊すれば侵入可（門・柵・壁・石垣・土塁・櫓）',36,204,{size:14,color:'#dbe4ee'});
-       T(ctx,'細白=侵入出来る（曲輪・通路・馬出・空堀・天守）  白破線=破壊済み（侵入出来る）',36,224,{size:14,color:'#dbe4ee'});
-       T(ctx,'Cyan=water, red hatch=cliff (impassable) / amber=breakable / white=passable / dashed=breached',36,243,{size:13,color:'#9fb2c6'});
-       T(ctx,'兵=塁上の守備兵  坂N=登坂コスト  金枠=天守',36,262,{size:14,color:'#dbe4ee'});
-     }
-     else if(this.fieldLayout) T(ctx,'緑=森(守備+) 水色=浅瀬(移動遅) ／ 侵入不可: 青=深い水 赤茶の斜線=山・崖',36,218,{size:16,color:'#dbe4ee'});
+    this._drawLegend(ctx);
     T(ctx,'\u30e9\u30a6\u30f3\u30c9 '+this.round+' / '+this.maxRounds+'  '+(this.phase==='player'?(this.delegated?'\u81ea\u8ecd\u30bf\u30fc\u30f3\uff08\u59d4\u4efb\u4e2d\uff09':'\u81ea\u8ecd\u30bf\u30fc\u30f3'):'\u6575\u8ecd\u30bf\u30fc\u30f3'),36,82,{size:22,color:this.delegated?'#67e8f9':'#9fb2c6'});
     if(this.isNaval) T(ctx,'\u2693 \u6d77\u6226\u30fb\u6c34\u8ecd\u652f\u63f4 +'+Math.round(this.navalBonus*100)+'% / Naval support',W/2-180,42,{size:22,weight:'bold',color:'#7dd3fc'});
     if(this.diplomacyBonus>0) T(ctx,'\u2691 \u5916\u4ea4\u5171\u95d8\u30fb\u5175\u7ad9 +'+Math.round(this.diplomacyBonus*100)+'%',W/2+180,42,{size:22,weight:'bold',color:'#86efac'});
@@ -20163,13 +20389,13 @@ class BattleScene extends GameKit.Scene {
     if(this.battleType==='siege'){
       T(ctx,castleTypeLabel(this.castleType)+'  '+castleSizeLabel(this.castleLevel),36,150,{size:20,color:'#f2c879'});
       // \u57ce\u58c1\u306f\u5ec3\u6b62\u3057\u305f\u305f\u3081\u57ce\u58c1\u8010\u4e45\u3067\u306f\u306a\u304f\u5360\u62e0\u76ee\u6a19\uff08\u5929\u5b88\uff09\u3092\u660e\u793a\u3059\u308b\u3002
-      T(ctx,'\u76ee\u6a19: \u5929\u5b88\u3092\u5236\u5727 / Capture the keep',36,184,{size:20,weight:'bold',color:'#f6d58a'});
+      T(ctx,'\u76ee\u6a19: \u5929\u5b88\u3092\u5236\u5727 / Capture the keep',330,116,{size:21,weight:'bold',color:'#f6d58a'});
     }
-    GameKit.UI.glassPanel(ctx,W-560,16,544,200,{radius:14,fill:'rgba(10,16,28,0.85)'});
-    T(ctx,'\u5929\u5019 / '+(this.weather==='rain'?'\u96e8':'\u6674'),W-288,48,{size:22,color:this.weather==='rain'?'#7dd3fc':'#f2c879',align:'center'});
-    T(ctx,'\u5175\u79d1\u76f8\u6027 / Counters',W-288,84,{size:22,color:'#e8c07a',align:'center'});
-    T(ctx,'\u8db3\u8efd > \u9a0e\u99ac > \u9244\u7832 > \u8db3\u8efd',W-288,122,{size:20,color:'#cbd5e1',align:'center'});
-    T(ctx,'\u5f13\u30fb\u9244\u7832\u306f\u9060\u8ddd\u96e2',W-288,158,{size:20,color:'#9fb2c6',align:'center'});
+    GameKit.UI.glassPanel(ctx,W-720,16,540,200,{radius:14,fill:'rgba(10,16,28,0.85)'});
+    T(ctx,'\u5929\u5019 / '+(this.weather==='rain'?'\u96e8':'\u6674'),W-450,48,{size:22,color:this.weather==='rain'?'#7dd3fc':'#f2c879',align:'center'});
+    T(ctx,'\u5175\u79d1\u76f8\u6027 / Counters',W-450,84,{size:22,color:'#e8c07a',align:'center'});
+    T(ctx,'\u8db3\u8efd > \u9a0e\u99ac > \u9244\u7832 > \u8db3\u8efd',W-450,122,{size:20,color:'#cbd5e1',align:'center'});
+    T(ctx,'\u5f13\u30fb\u9244\u7832\u306f\u9060\u8ddd\u96e2',W-450,158,{size:20,color:'#9fb2c6',align:'center'});
     if(this.selected){
       const s=this.selected; GameKit.UI.glassPanel(ctx,16,H-510,720,230,{radius:14,fill:'rgba(10,16,28,0.85)'});
       if(s.gen)drawGeneralPortrait(ctx,s.gen,36,H-490,100,{stroke:UNITS[s.type].color,lineWidth:2.5});

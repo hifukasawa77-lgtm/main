@@ -265,10 +265,10 @@ const SFX={
     o=o||{}; if (!FX[name]) return false;
     this.log.push(name); if (this.log.length>200) this.log.shift();
     if (mode==='off' || !boot() || ac.state!=='running' || document.hidden) return false;
-    const now=ac.currentTime; if (now-(lastAt[name]??-9)<(o.gap??.12)) return false;
-    recent=recent.filter(x=>now-x<.5); if (recent.length>=5) return false;
+    const now=ac.currentTime+(o.delay||0); if (Math.abs(now-(lastAt[name]??-9))<(o.gap??.12)) return false;
+    recent=recent.filter(x=>ac.currentTime-x<.5); if (recent.filter(x=>Math.abs(now-x)<.4).length>=4) return false;
     lastAt[name]=now; recent.push(now);
-    const g=ac.createGain(); g.gain.value=1; g.connect(pan(sfxBus,o.pan||0)); FX[name](now+.01+(o.delay||0),o.vol??1,g);
+    const g=ac.createGain(); g.gain.value=1; g.connect(pan(sfxBus,o.pan||0)); FX[name](now+.01,o.vol??1,g);
     // 大きな音のあいだ、曲をすこし下げて聞き取りやすくする
     if (mode==='all'){ const b=out&&bus; b.gain.cancelScheduledValues(now); b.gain.setTargetAtTime(.55,now,.03); b.gain.setTargetAtTime(1,now+.5,.35); }
     return true;

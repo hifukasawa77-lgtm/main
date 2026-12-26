@@ -68,6 +68,8 @@ void main(){
   // ---- 海 ----
   if(land<1.){
     vec3 s=cubic(uSea,cu,SZ*.5).rgb;
+    // 絵の外は端の色を引き伸ばすと横縞になるので、沖の一様な色へなじませる
+    if(ov.x+ov.y>0.) s=mix(s,cubic(uSea,vec2(.45,.12),SZ*.5).rgb,smoothstep(0.,26.,length(ov)));
     float shelf=exp(-max(-d,0.)/5.5),deep=smoothstep(4.,60.,-d);
     s=mix(s,s*vec3(.86,.93,1.02),deep*.5);
     s+=vec3(.015,.10,.105)*shelf+vec3(.05,.13,.11)*exp(-max(-d,0.)/1.3);
