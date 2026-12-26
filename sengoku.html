@@ -1620,6 +1620,9 @@
   }
 }</script>
 <script src="gamekit/gamekit.js"></script>
+<script src="assets/js/sengoku-map-gl.js?v=1"></script>
+<script src="assets/js/sengoku-map-network.js?v=1"></script>
+<script src="assets/js/sengoku-audio.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
 <script src="assets/sengoku/general_chronicles_researched.js"></script>
 <script src="achievements/sengoku-achievements.js"></script>
@@ -2917,71 +2920,14 @@ function slotSaveKey(n){ return 'slot'+(Number(n)||1); }
   }catch(_){}
 })();
 
-/* ===== プロシージャルBGM（Web Audio・自作／APIキー不要・CLAUDE.md準拠） =====
- * 都節音階（陰旋法）による疎らな旋律＋低ドローン。戦闘時は太鼓の鼓動を重ねる。 */
-const BGM = {
-  enabled:(()=>{try{return localStorage.getItem('sengokuBgm')!=='0';}catch(_){return true;}})(),
-  ac:null, master:null, drone:[], mood:'title', _timer:null, _step:0,
-  // Web Audioだけで奏でる、画面ごとに明確に異なる自作テーマ。
-  themes:{
-    title:{root:196,interval:1050,steps:[0,4,7,8,4,1],type:'sine',density:.42,drone:.040},
-    map:{root:196,interval:820,steps:[0,4,7,8,4,1,7,5],type:'sine',density:.62,drone:.050},
-    field:{root:220,interval:390,steps:[0,4,7,5,8,7,4,1],type:'triangle',density:.86,drone:.060},
-    siege:{root:146.83,interval:520,steps:[0,1,5,4,0,7,5,1],type:'sawtooth',density:.78,drone:.075},
-    event:{root:261.63,interval:620,steps:[0,4,7,8,12,8,7,4],type:'sine',density:.92,drone:.045},
-  },
-  scale:[0,1,5,7,8,12,13,17,19,20],
-  theme(){return this.themes[this.mood]||this.themes.map;},
-  ensure(){
-    if(this.ac) return true;
-    try{
-      this.ac=game.audio._ac(); this.master=this.ac.createGain(); this.master.gain.value=this.enabled?.24:0; this.master.connect(this.ac.destination);
-      [0,7].forEach((semi,i)=>{const o=this.ac.createOscillator(),g=this.ac.createGain();o.type=i?'triangle':'sine';o.frequency.value=98*Math.pow(2,semi/12);g.gain.value=.0001;o.connect(g).connect(this.master);o.start();this.drone.push({o,g,semi});});
-      this.applyTheme(true);
-    }catch(_){this.ac=null;return false;} return true;
-  },
-  applyTheme(immediate=false){
-    if(!this.ac)return; const t=this.theme(),now=this.ac.currentTime,glide=immediate?.01:.65;
-    this.drone.forEach((v,i)=>{v.o.frequency.cancelScheduledValues(now);v.o.frequency.linearRampToValueAtTime(t.root/2*Math.pow(2,(i?7:0)/12),now+glide);v.g.gain.setTargetAtTime(t.drone*(i?.58:1),now,glide/2);});
-  },
-  freq(step,octave=0){return this.theme().root*Math.pow(2,this.scale[(step+this.scale.length)%this.scale.length]/12+octave);},
-  tone(freq,dur,vol,type='triangle',attack=.025){
-    const ac=this.ac,now=ac.currentTime,o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=freq;f.type='lowpass';f.frequency.value=type==='sawtooth'?1100:2400;
-    g.gain.setValueAtTime(.0001,now);g.gain.linearRampToValueAtTime(vol,now+attack);g.gain.exponentialRampToValueAtTime(.0005,now+dur);o.connect(f).connect(g).connect(this.master);o.start(now);o.stop(now+dur+.08);
-  },
-  taiko(strength=.22,long=false){
-    const ac=this.ac,now=ac.currentTime,o=ac.createOscillator(),g=ac.createGain(),d=long?.42:.25;o.type='sine';o.frequency.setValueAtTime(long?92:128,now);o.frequency.exponentialRampToValueAtTime(long?34:48,now+d);g.gain.setValueAtTime(strength,now);g.gain.exponentialRampToValueAtTime(.001,now+d);o.connect(g).connect(this.master);o.start(now);o.stop(now+d+.03);
-    if(long){const buf=ac.createBuffer(1,Math.floor(ac.sampleRate*.14),ac.sampleRate),data=buf.getChannelData(0);for(let n=0;n<data.length;n++)data[n]=(Math.random()*2-1)*(1-n/data.length);const src=ac.createBufferSource(),ng=ac.createGain(),hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;ng.gain.value=strength*.2;src.buffer=buf;src.connect(hp).connect(ng).connect(this.master);src.start(now);}
-  },
-  bell(freq,vol=.07){[1,2.01,3.24].forEach((r,i)=>this.tone(freq*r,1.25-i*.18,vol/(i+1),'sine',.006));},
-  play(){
-    const t=this.theme(),i=this._step++,d=t.steps[i%t.steps.length];
-    if(this.mood==='map'){
-      // 全国地図: 尺八風の長音と琴の応答。静かだが旅情のあるテーマ。
-      if(i%4===0||Math.random()<t.density)this.tone(this.freq(d,i%8===0?1:0),.82,.072,'sine',.06);
-      if(i%8===3)this.tone(this.freq(d+2,-1),.46,.034,'triangle',.012);
-    }else if(this.mood==='field'){
-      // 野戦: 速い太鼓と短い弦の刻み。
-      this.taiko(i%4===0?.28:.16,i%4===0);if(Math.random()<t.density)this.tone(this.freq(d,i%4===2?1:0),.30,.09,'triangle',.012);if(i%8===6)this.tone(this.freq(d+4,-1),.42,.065,'sawtooth',.018);
-    }else if(this.mood==='siege'){
-      // 攻城戦: 重い大太鼓、低い法螺貝風の持続音。
-      this.taiko(i%2===0?.34:.20,true);if(i%2===0||Math.random()<.42)this.tone(this.freq(d,-1),.62,.105,'sawtooth',.035);if(i%8===0)this.tone(this.freq(d+7),.95,.08,'triangle',.07);
-    }else if(this.mood==='event'){
-      // イベント: 鈴と琴の上向きモチーフで重要な出来事を印象づける。
-      this.bell(this.freq(d,i%4===0?1:0),.075);if(i%2===0)this.tone(this.freq(d+2),.54,.045,'triangle',.01);
-    }else{
-      if(Math.random()<t.density)this.tone(this.freq(d,i%6===0?1:0),1.05,.07,'sine',.07);if(i%6===4)this.tone(this.freq(d+2,-1),.62,.03,'triangle',.02);
-    }
-  },
-  start(){if(this._timer||!this.ensure())return;const next=()=>{if(!this.ac)return;this.play();this._timer=setTimeout(next,this.theme().interval);};next();},
-  setMood(m){if(!this.themes[m])m='map';if(this.mood===m)return;this.mood=m;this._step=0;this.applyTheme();},
-  setEnabled(on){this.enabled=on;try{localStorage.setItem('sengokuBgm',on?'1':'0');}catch(_){}if(this.master&&this.ac)this.master.gain.setTargetAtTime(on?.24:0,this.ac.currentTime,.12);const b=document.getElementById('bgmToggle');if(b){b.textContent=on?'♪':'🔇';b.classList.toggle('off',!on);}},
-  toggle(){this.ensure();this.setEnabled(!this.enabled);if(this.enabled)this.start();},
-};
+/* BGM と合戦の効果音は assets/js/sengoku-audio.js（全曲自作・Web Audio）。
+   読めなかったときも進行が止まらないよう、無音の代役を置く。 */
+const BGM = window.SengokuBGM || {enabled:false,mood:'',setMood(){},start(){},toggle(){},setEnabled(){},peak(){return 0;}};
+const SFX = window.SengokuSFX || {play(){return false;},log:[],names:[]};
 (function(){
   const btn=document.getElementById('bgmToggle');
   if (!btn) return;
-  btn.textContent=BGM.enabled?'♪':'🔇'; btn.classList.toggle('off',!BGM.enabled);
+  if (BGM.paint) BGM.paint();
   btn.addEventListener('click',(e)=>{ e.preventDefault(); e.stopPropagation(); BGM.toggle(); });
 })();
 (function(){
@@ -3024,6 +2970,10 @@ const GPT_ASSETS = {
   // CRITICAL に入れないので起動は従来どおり。描画側が ASSETS.img.mapDetail を触った時点で
   // Proxy が最優先読込へ引き上げ、届き次第そのまま背景ソースが差し替わる。
   mapDetail:'assets/sengoku/gpt/sengoku-japan-map-user-v2-detail.webp',
+  // 拡大してもぼやけない地図の3層（scripts/bake-sengoku-map.mjs が焼く）。揃うまでは mapDetail で描く。
+  mapLayerLand:'assets/sengoku/map/terrain-land.webp',
+  mapLayerSea:'assets/sengoku/map/terrain-sea.webp',
+  mapLayerField:'assets/sengoku/map/terrain-field.webp',
   portraitHonganjiKennyoMonk:'assets/sengoku/gpt/sengoku-portrait-honganji-kennyo-monk-gpt-image-2.webp',
   // 豪商4人（堺・博多の会合衆）。540x540 の正方形・キーは portrait 始まりで優先読込バケットへ入る
   // 剣豪（兵法者）の肖像。1枚1人・192x192
@@ -3467,7 +3417,7 @@ function splitAssetsByPriority(){
   const critical={}, map={}, soon={}, later={};
   for (const [k,url] of Object.entries(GPT_ASSETS)){
     if (CRITICAL_ASSET_KEYS.includes(k)) critical[k]=url;
-    else if (MAP_EAGER_ASSET_KEYS.has(k) || /^(mapSite|mapCastle|facility|mapCheckpoint)/.test(k)) map[k]=url;
+    else if (MAP_EAGER_ASSET_KEYS.has(k) || /^(mapSite|mapCastle|mapLayer|facility|mapCheckpoint)/.test(k)) map[k]=url;
     else if (DEFERRED_ASSET_PRIORITY.some(p=>k.startsWith(p))) soon[k]=url;
     else later[k]=url;
   }
@@ -6313,6 +6263,7 @@ function pointInLand(x, y){
 // 代わりにロード時に一度だけ高品質2倍拡大した mapSharp（buildSharpenedMap）を作り、以降はその高解像度
 // ソースから毎フレーム軽く拡大するだけにする。静止時の滑らかさを保ったまま、毎フレームの畳み込み/
 // 高品質拡大コストをゼロにできる。
+function mapImageReady(){ const im=ASSETS.img.map; return !!(im && (im.naturalWidth||im.width)); }
 function drawTerrainBackdrop(ctx, mapImg, opts={}){
   const w=MAP.world;
   const sea=ctx.createLinearGradient(w.x,w.y,w.x+w.w,w.y+w.h);
@@ -14174,6 +14125,7 @@ class MapScene extends GameKit.Scene {
     ctx.save();
     ctx.beginPath(); ctx.rect(MAP.clip.x, MAP.clip.y, MAP.clip.w, MAP.clip.h); ctx.clip();
     this._drawTerrainScreenCached(ctx);
+    this._drawRivers(ctx);  // 実在の川（88本）
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
     this._drawCustomRoads(ctx);
     this._drawCheckpoints(ctx);
@@ -14206,6 +14158,20 @@ class MapScene extends GameKit.Scene {
   // drawImage（高コストな拡縮リサンプリング）が残っていた。カメラが静止していれば画面上も不変
   // なので、静止1フレーム後にスクリーン解像度へ一度だけ変換結果を焼き、以降は等倍コピー1回にする。
   // カメラ移動/ズーム中は従来のライブ描画（同一経路）のため、パン・ズーム時の性能・見た目は不変。
+  // 画面の解像度で描き直す地図（assets/js/sengoku-map-gl.js）。使えない端末では false を返す。
+  _drawTerrainGL(ctx, logical){
+    const G=window.SengokuMapGL; if (!G || !mapImageReady()) return false;
+    if (!G.ready){
+      if (G.state==='idle') G.init({land:ASSETS.img.mapLayerLand, sea:ASSETS.img.mapLayerSea, field:ASSETS.img.mapLayerField});
+      if (!G.ready) return false;
+    }
+    const w=MAP.world, im=ASSETS.img.map, dh=(im.naturalHeight||im.height)*w.w/(im.naturalWidth||im.width);
+    ctx.fillStyle='#04203c'; ctx.fillRect(w.x-w.w, w.y-w.h, w.w*3, w.h*3);
+    // 雪・紅葉・桜は月で変える（12〜2月 / 10〜11月 / 3〜4月）
+    const m=this._stateMonth();
+    const season=[m===1||m===2?1:m===12?0.7:m===3?0.35:0, m===11?1:m===10?0.6:0, m===4?1:m===3?0.45:0];
+    return G.draw(ctx, {x:w.x, y:w.y+(w.h-dh)/2, w:w.w, h:dh}, MAP.clip, logical, season, performance.now());
+  }
   _drawTerrainScreenCached(ctx){
     const c=this.cam;
     const mapReady=(ASSETS.img.map && (ASSETS.img.map.naturalWidth||ASSETS.img.map.width))?1:0;
@@ -14215,9 +14181,10 @@ class MapScene extends GameKit.Scene {
     // 可視canvasへ直接描くライブ経路はGPU合成で約10ms/フレームと十分軽いため、ベイクを廃止して常時
     // ライブ描画にする。地図の鮮明化はロード時に一度だけ焼いたmapSharp（buildSharpenedMap）で担保する。
     void mapReady;
+    const logical=ctx.getTransform();
     ctx.save();
     this._camApply(ctx);
-    drawTerrainBackdrop(ctx, ASSETS.img.map, {sharpen: c.zoom>=2});
+    if (!this._drawTerrainGL(ctx, logical)) drawTerrainBackdrop(ctx, ASSETS.img.map, {sharpen: c.zoom>=2});
     ctx.restore();
     // 以前は高ズーム時に微細グレイン（overlay合成のノイズテクスチャ）を重ねて「のっぺり感」を補って
     // いたが、高品質2倍拡大のmapSharp導入で地図が十分滑らかになった今は、グレインが拡大時に目立つ
@@ -14294,7 +14261,88 @@ class MapScene extends GameKit.Scene {
       path.bezierCurveTo(c1x,c1y,c2x,c2y,p2[0],p2[1]);
     }
   }
+  // 川・街道（assets/js/sengoku-map-network.js）を、元の地図絵の画素 → ワールド座標 → 画面へ。
+  // 線は毎回画面の解像度で引くので、拡大してもぼやけない。画面外の線は描かない。
+  _networkLayer(){
+    const N=window.SENGOKU_NETWORK, im=ASSETS.img.map;
+    if (!N || !mapImageReady()) return null;
+    const w=MAP.world, k=w.w/N.w, y0=w.y+(w.h-(im.naturalHeight||im.height)*w.w/(im.naturalWidth||im.width))/2, key=[w.x,y0,k].join();
+    if (this._netLayer && this._netLayer.key===key) return this._netLayer;
+    const conv=(o)=>{
+      const path=new Path2D(), pts=o.p.map(p=>[w.x+p[0]*k, y0+p[1]*k]); this._catmullPath(path,pts);
+      let x0=1e9,y1=-1e9,x1=-1e9,yy=1e9; pts.forEach(p=>{ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); yy=Math.min(yy,p[1]); y1=Math.max(y1,p[1]); });
+      return {o, path, pts, box:[x0,yy,x1,y1]};
+    };
+    return this._netLayer={key, rivers:N.rivers.map(conv), roads:N.roads.map(conv)};
+  }
+  // 見えている線だけを、画面座標の1本の Path2D にまとめる（描く層ごとに stroke を1回で済ませる）
+  _networkPath(list){
+    const c=this.cam, clip=MAP.clip, a=this._screenToWorld(clip.x-20,clip.y-20), b=this._screenToWorld(clip.x+clip.w+20,clip.y+clip.h+20);
+    const m=new DOMMatrix([c.zoom,0,0,c.zoom*MAP_VERTICAL_STRETCH,this._clipCx-c.cx*c.zoom,this._clipCy-c.cy*c.zoom*MAP_VERTICAL_STRETCH]);
+    const out=new Path2D(); let n=0;
+    list.forEach(r=>{ if (r.box[2]<a.x||r.box[0]>b.x||r.box[3]<a.y||r.box[1]>b.y) return; out.addPath(r.path,m); n++; });
+    return n?out:null;
+  }
+  // 地図の線に名を添える（川＝青、街道＝土色）。線の途中の見えている所へ1つだけ置く
+  _networkNames(ctx, list, color, minGap){
+    const clip=MAP.clip, used=this._netNames, z=this.cam.zoom;
+    for (const r of list){
+      let best=null, bd=1e9;
+      for (let i=Math.floor(r.pts.length*0.12);i<r.pts.length*0.9;i+=3){
+        const s=this._worldToScreen(r.pts[i][0],r.pts[i][1]);
+        if (s.x<clip.x+260||s.x>clip.x+clip.w-140||s.y<clip.y+90||s.y>clip.y+clip.h-70) continue;
+        if (used.some(u=>Math.hypot(u[0]-s.x,u[1]-s.y)<minGap)) continue;
+        const d=Math.hypot(s.x-clip.x-clip.w/2,(s.y-clip.y-clip.h/2)*1.3); if (d<bd){ bd=d; best=[s.x,s.y,i]; }
+      }
+      if (!best) continue;
+      used.push(best);
+      const p=r.pts[Math.max(0,best[2]-2)], q=r.pts[Math.min(r.pts.length-1,best[2]+2)];
+      let ang=Math.atan2((q[1]-p[1])*MAP_VERTICAL_STRETCH,q[0]-p[0]); if (ang>Math.PI/2) ang-=Math.PI; if (ang<-Math.PI/2) ang+=Math.PI;
+      ctx.save(); ctx.translate(best[0],best[1]); ctx.rotate(ang);
+      ctx.font='600 '+Math.round(clamp(12+z*0.9,16,25))+'px "Hiragino Mincho ProN","Yu Mincho",serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+      ctx.lineJoin='round'; ctx.lineWidth=5; ctx.strokeStyle='rgba(6,14,18,0.72)'; ctx.strokeText(r.o.ja,0,-7); ctx.fillStyle=color; ctx.fillText(r.o.ja,0,-7);
+      ctx.restore();
+    }
+  }
+  _drawRivers(ctx){
+    const L=this._networkLayer(); if (!L) return;
+    const z=this.cam.zoom, clip=MAP.clip; this._netNames=[];
+    ctx.save(); ctx.beginPath(); ctx.rect(clip.x,clip.y,clip.w,clip.h); ctx.clip(); ctx.lineCap='round'; ctx.lineJoin='round';
+    for (const k of [1,2,3]){
+      if (k===1 && z<1.1) continue; // 引いた画では大きな川だけ
+      const p=this._networkPath(L.rivers.filter(r=>r.o.w===k)); if (!p) continue;
+      const w=clamp(z*(0.34+k*0.24),0.7+k*0.45,5+k*5);
+      if (z>2.5){ ctx.strokeStyle='rgba(196,186,140,0.30)'; ctx.lineWidth=w*1.9+2; ctx.stroke(p); } // 川原
+      ctx.strokeStyle='rgba(8,44,58,0.62)'; ctx.lineWidth=w+Math.max(1.2,w*0.22); ctx.stroke(p);        // 岸の影
+      ctx.strokeStyle='#1d7795'; ctx.lineWidth=w; ctx.stroke(p);
+      if (w>4){ ctx.strokeStyle='rgba(96,190,206,0.55)'; ctx.lineWidth=w*0.5; ctx.stroke(p);
+        ctx.strokeStyle='rgba(222,246,246,0.34)'; ctx.lineWidth=Math.max(1,w*0.13); ctx.setLineDash([w*2.2,w*3.1]); ctx.stroke(p); ctx.setLineDash([]); }
+    }
+    if (z>=3.2) this._networkNames(ctx, L.rivers.filter(r=>r.o.w>=(z<6?2:1)), '#a9e2f2', 210);
+    ctx.restore();
+  }
+  _drawRealRoads(ctx, L){
+    const z=this.cam.zoom, clip=MAP.clip;
+    ctx.save(); ctx.beginPath(); ctx.rect(clip.x,clip.y,clip.w,clip.h); ctx.clip(); ctx.lineCap='round'; ctx.lineJoin='round';
+    for (const k of [2,1]){
+      if (k===2 && z<1.5) continue;
+      const p=this._networkPath(L.roads.filter(r=>r.o.k===k)); if (!p) continue;
+      const w=clamp(z*(k===1?0.50:0.32), k===1?1.5:1.0, k===1?8:5.5);
+      ctx.strokeStyle='rgba(44,30,16,0.60)'; ctx.lineWidth=w+Math.max(1.4,w*0.4); ctx.stroke(p);
+      ctx.strokeStyle=k===1?'rgba(226,196,140,0.92)':'rgba(202,174,124,0.80)'; ctx.lineWidth=w; ctx.stroke(p);
+      if (w>=4){ // 踏み固めた道の、両脇の轍
+        ctx.strokeStyle='rgba(138,104,60,0.45)'; ctx.lineWidth=w*0.42; ctx.stroke(p);
+        ctx.strokeStyle='rgba(236,210,160,0.85)'; ctx.lineWidth=w*0.18; ctx.stroke(p);
+      }
+    }
+    const f=this._networkPath(L.roads.filter(r=>r.o.k===9));
+    if (f){ ctx.strokeStyle='rgba(240,232,206,0.85)'; ctx.lineWidth=clamp(z*0.3,1.2,4); ctx.setLineDash([clamp(z,3,10),clamp(z,3,10)]); ctx.stroke(f); ctx.setLineDash([]); }
+    if (z>=3.2) this._networkNames(ctx, L.roads.filter(r=>r.o.k===1||(r.o.k===2&&z>=5)), '#f2dcae', 250);
+    ctx.restore();
+  }
   _drawRoads(ctx){
+    const net=this._networkLayer(); if (net){ this._drawRealRoads(ctx,net); return; }
+    // 以下は川・街道のデータが読めなかったときの代替（主要5街道を城づたいに描く）
     const routes=this._roadSegments();
     if (!routes.length) return;
     const clip=MAP.clip; const z=this.cam.zoom;
