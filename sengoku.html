@@ -1624,6 +1624,8 @@
 <script src="assets/js/sengoku-map-network.js?v=1"></script>
 <script src="assets/js/sengoku-audio.js?v=1"></script>
 <script src="assets/js/sengoku-battle-fx.js?v=1"></script>
+<script src="assets/js/sengoku-march.js?v=1"></script>
+<script src="assets/js/sengoku-tales.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
 <script src="assets/sengoku/general_chronicles_researched.js"></script>
@@ -9266,7 +9268,7 @@ function settleStartingAffiliations(state, scn){
 // 進行中の戦（防衛戦の待ち行列・開戦前）に出ている武将は在城リストから外れているのが正常なので触らない
 function generalsInTransit(state){
   const s=new Set();
-  [state.pendingBattle, ...(state.pendingDefenses||[])].forEach(c=>{ if (c) [c.attacker,c.defender].forEach(x=>((x&&x.generals)||[]).forEach(g=>s.add(g))); });
+  [state.pendingBattle, state.marching&&state.marching.ctx, ...(state.pendingDefenses||[])].forEach(c=>{ if (c) [c.attacker,c.defender].forEach(x=>((x&&x.generals)||[]).forEach(g=>s.add(g))); });
   return s;
 }
 /* 城主交代（合戦・歴史イベント・城編集）の後始末。毎ターンの終わりと読み込み時に通す。
@@ -10579,6 +10581,32 @@ class ScenarioSelectScene extends GameKit.Scene {
 /* ===================================================================
  * MapScene — 戦略マップ（ハブ）
  * =================================================================== */
+// 日本海を行く荷船（北国船）。むしろの一枚帆に木の船体。原点は喫水線の中央、s=船の長さ
+function drawSeaShip(ctx, x, y, s, face, t, resting){
+  const bob=Math.sin(t*1.7)*s*0.035, roll=Math.sin(t*1.25+1)*0.055, puff=resting?0.35:1+Math.sin(t*0.9)*0.08;
+  ctx.save(); ctx.translate(x,y+bob); ctx.scale(face,1);
+  if (!resting){ // 引き波
+    ctx.lineWidth=Math.max(0.8,s*0.035);
+    for (let i=0;i<3;i++){ const k=((t*0.45+i/3)%1), a=(1-k)*0.5; ctx.strokeStyle='rgba(226,240,240,'+a.toFixed(3)+')'; ctx.beginPath(); ctx.moveTo(-s*(0.42+k*0.75),s*(0.10+k*0.10)); ctx.quadraticCurveTo(-s*(0.25+k*0.5),s*0.12,-s*0.2,s*0.12); ctx.stroke(); }
+    ctx.strokeStyle='rgba(236,246,246,0.7)'; ctx.beginPath(); ctx.moveTo(s*0.56,s*0.02); ctx.quadraticCurveTo(s*0.5,s*0.13,s*0.2,s*0.14); ctx.stroke();
+  }
+  ctx.fillStyle='rgba(2,14,26,0.34)'; ctx.beginPath(); ctx.ellipse(-s*0.02,s*0.11,s*0.5,s*0.085,0,0,Math.PI*2); ctx.fill();
+  ctx.rotate(roll); ctx.lineJoin='round';
+  // 船体（舳先が高く反る）
+  const hull=new Path2D(); hull.moveTo(-s*0.50,-s*0.17); hull.quadraticCurveTo(-s*0.10,-s*0.03,s*0.30,-s*0.08); hull.quadraticCurveTo(s*0.48,-s*0.13,s*0.60,-s*0.28); hull.quadraticCurveTo(s*0.52,s*0.04,s*0.30,s*0.11); hull.lineTo(-s*0.34,s*0.11); hull.quadraticCurveTo(-s*0.46,s*0.04,-s*0.50,-s*0.17); hull.closePath();
+  const w=ctx.createLinearGradient(0,-s*0.2,0,s*0.12); w.addColorStop(0,'#a9794a'); w.addColorStop(0.5,'#744a29'); w.addColorStop(1,'#3b2414');
+  ctx.fillStyle=w; ctx.fill(hull); ctx.lineWidth=Math.max(0.7,s*0.03); ctx.strokeStyle='#22140b'; ctx.stroke(hull);
+  if (s>18){ ctx.strokeStyle='rgba(234,200,146,0.45)'; ctx.lineWidth=s*0.018; ctx.beginPath(); ctx.moveTo(-s*0.44,-s*0.07); ctx.quadraticCurveTo(0,s*0.05,s*0.42,-s*0.05); ctx.stroke(); }
+  ctx.fillStyle='#c8a468'; ctx.fillRect(-s*0.36,-s*0.19,s*0.17,s*0.13); ctx.fillStyle='#5a3a20'; ctx.fillRect(-s*0.39,-s*0.22,s*0.23,s*0.04); // 積み荷と屋形
+  // 帆柱と帆
+  ctx.strokeStyle='#2b1a0e'; ctx.lineWidth=Math.max(1,s*0.045); ctx.beginPath(); ctx.moveTo(s*0.06,-s*0.05); ctx.lineTo(s*0.06,-s*0.92); ctx.stroke();
+  const b=s*0.13*puff, top=resting?-s*0.60:-s*0.86, sail=new Path2D(); sail.moveTo(-s*0.20,top); sail.lineTo(s*0.32,top); sail.quadraticCurveTo(s*0.32+b,(top-s*0.24)/2,s*0.30,-s*0.24); sail.lineTo(-s*0.22,-s*0.24); sail.quadraticCurveTo(-s*0.20+b,(top-s*0.24)/2,-s*0.20,top); sail.closePath();
+  const g=ctx.createLinearGradient(-s*0.2,0,s*0.42,0); g.addColorStop(0,'#cdbb8e'); g.addColorStop(0.55,'#f3e8c6'); g.addColorStop(1,'#bfa977');
+  ctx.fillStyle=g; ctx.fill(sail); ctx.lineWidth=Math.max(0.6,s*0.024); ctx.strokeStyle='#5d4a2c'; ctx.stroke(sail);
+  if (s>16){ ctx.strokeStyle='rgba(112,88,50,0.45)'; ctx.lineWidth=s*0.014; for (const k of [0.25,0.5,0.75]){ ctx.beginPath(); ctx.moveTo(-s*0.20+s*0.52*k,top); ctx.quadraticCurveTo(-s*0.20+s*0.52*k+b,(top-s*0.24)/2,-s*0.22+s*0.52*k,-s*0.24); ctx.stroke(); } }
+  ctx.strokeStyle='#3a2614'; ctx.lineWidth=Math.max(0.8,s*0.035); ctx.beginPath(); ctx.moveTo(-s*0.23,top); ctx.lineTo(s*0.35,top); ctx.stroke();
+  ctx.restore();
+}
 class MapScene extends GameKit.Scene {
   constructor(state){ super(); this.state=normalizeGameState(normalizeDiplomacyState(state)); refreshDiplomaticTreaties(this.state,[]); applyScenarioCastleNames(state.scenarioId); setActiveState(this.state); }
   enter(game){
@@ -10622,6 +10650,7 @@ class MapScene extends GameKit.Scene {
     } else if (this.state.pendingResult){
       this.overlay = {type:'battleResult', data:this.state.pendingResult}; this.state.pendingResult=null;
     }
+    if (this.state.marching){ this._marchFast=1; this._focusMarch(true); Object.assign(this.cam,this._camTo); this._clampCam(); this._camTo=null; }
     this._checkEnd(game);
     // 初回のみ遊び方を自動表示（新規ゲームの1ターン目・他オーバーレイが無い時）
     if (!this.overlay && this.state.turn===1){ try { if (!localStorage.getItem('sengokuHelpSeen')){ localStorage.setItem('sengokuHelpSeen','1'); this._openHelp(); } } catch(_){} }
@@ -10726,6 +10755,8 @@ class MapScene extends GameKit.Scene {
     const p=game.input.pointer; this.hover=null; this.hoverInfo=null;
 
     if (this.overlay){ const cine=this._cinema(); if (cine) cine.update(dt); this._updateOverlay(game, p); return; }
+    if (this.state.marching){ this._updateMarch(dt, game, p); return; }
+    if (this._askUprising(dt)) return;
 
     const btns = this._buttons();
     updateButtonHot(btns, p);
@@ -11889,6 +11920,8 @@ class MapScene extends GameKit.Scene {
     // 情報表示は「城・独立勢力・施設」マーカーをタップした時だけ行う。
     // 何もない地面のタップでは何も開かない（誤タップで国情報が出るのを防ぐ）。
     // しきい値の狭いマーカー順（施設→勢力→城）で判定し、最初に当たったものを採用する。
+    const rising=this.mode==='select'||this.mode==='province'?this._pickUprising(x, y):null;
+    if (rising){ this.overlay={type:'uprising', u:rising}; return; }
     const marker=this._pickResourceMarker(x, y);
     if (marker){ this._showResourceInfo(marker); return; }
     const force=this._pickReligiousForce(x, y);
@@ -11986,7 +12019,7 @@ class MapScene extends GameKit.Scene {
     const weatherFactor=weatherMul[weather.id]||1;
     const hops=Math.max(1,route.length-1);
     const days=Math.max(1,Math.ceil(hops*3*terrain*weatherFactor));
-    const rice=Math.ceil(Math.max(0.1,(totalTroops/1000)*(days/30)*1.2)*10)/10;
+    const road=window.SengokuTales?SengokuTales.roadEffect(st,m.srcId).rice:1, rice=Math.ceil(Math.max(0.1,(totalTroops/1000)*(days/30)*1.2*road)*10)/10;
     const effect=weather.id==='snow'?'雪で進軍が大幅に遅延':weather.id==='storm'?'暴雨・嵐で進軍が大幅に遅延':weather.id==='rain'?'雨で進軍が遅延':weather.id==='hot'?'猛暑で行軍が鈍化':'天候による遅延なし';
     return {route,hops,days,rice,weather,weatherFactor,terrainFactor:terrain,effect};
   }
@@ -12088,13 +12121,206 @@ class MapScene extends GameKit.Scene {
     // 手動戦の方式選択を取り消しても兵・武将・兵糧を失わないよう、出陣の実費は戦闘開始直前に確定する。
     ctx.marchCommit={srcId:m.srcId, troops, generals:gens.slice(), wasActed:src.hasActed, aid:aid.selected.slice(), riceCost:logistics.rice, committed:false};
     this.overlay=null; this.march=null;
-    if (auto){
-      this._commitMarchForce(ctx);
-      ctx.battleType='field';
-      this._resolveAutoPlayerBattle(game, ctx);
-    } else {
-      this.overlay={type:'battleType', ctx};
-    }
+    this._departMarch(game, ctx, auto);
+  }
+  /* ---- 行軍: 駒が街道を進み、道中の敵城から迎撃が打って出る（部品は assets/js/sengoku-march.js） ----
+     state.marching = {ctx, auto, path, d, v, sallies:[{pid,soldiers,gens,path,d,meet,state}], phase:'move'|'arrived', fought} */
+  _mapPx(){ const w=MAP.world, im=ASSETS.img.map, k=w.w/1672, y0=im?w.y+(w.h-(im.naturalHeight||im.height)*w.w/(im.naturalWidth||im.width))/2:w.y; return {k,x:w.x,y:y0}; }
+  _castlePx(pid){ const m=this._mapPx(), p=provinceScreenPoint(DATA.provById[pid]); return [(p[0]-m.x)/m.k,(p[1]-m.y)/m.k]; }
+  _departMarch(game, ctx, auto){
+    const st=this.state, M=window.SengokuMarch, owner=ctx.defender.daimyo;
+    this._commitMarchForce(ctx);
+    if (!M || !mapImageReady()){ this._arriveMarch(game, {ctx,auto}); return; }
+    const field=ASSETS.img.mapLayerField, path=M.path(this._castlePx(ctx.srcId), this._castlePx(ctx.dstId), field), troops=ctx.attacker.soldiers;
+    const power=g=>{ const s=DATA.genById[g]&&DATA.genById[g].stats; return s?s.bu*1.2+s.tou:0; };
+    const castles=owner?Object.keys(st.provinces).filter(pid=>st.provinces[pid].owner===owner && DATA.provById[pid]).map(pid=>{
+      const p=st.provinces[pid], gens=(p.generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive).sort((a,b)=>power(b)-power(a));
+      return {pid, at:this._castlePx(pid), soldiers:p.soldiers, gens, bu:gens.length?DATA.genById[gens[0]].stats.bu:0, dest:pid===ctx.dstId};
+    }):[];
+    const road=window.SengokuTales?SengokuTales.roadEffect(st,ctx.srcId):{speed:1,sally:1}, sallies=M.planSallies(path, troops, castles, ()=>srand(st), road.sally);
+    sallies.forEach(s=>{ s.path=M.path(s.at, M.pointAt(path,s.meet), field); delete s.at; });
+    st.marching={ctx, auto:!!auto, path, d:0, v:M.speedFor(path)*road.speed, sallies, phase:'move', fought:false};
+    this.selected=null; this.mode='select'; this._marchFast=1; this._focusMarch(true);
+    SFX.play('horagai'); this._save();
+  }
+  _focusMarch(whole){ // 行軍の全体が入るように地図を寄せる
+    const m=this.state.marching, q=this._mapPx(); if (!m) return; const all=m.path.concat(...m.sallies.filter(s=>s.state==='out').map(s=>s.path)), xs=all.map(p=>p[0]), ys=all.map(p=>p[1]), x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+    const z=clamp(Math.min(MAP.clip.w*0.52/((x1-x0)*q.k+1), MAP.clip.h*0.46/(((y1-y0)*q.k+1)*MAP_VERTICAL_STRETCH)), 2.2, 9);
+    this._camTo={cx:q.x+(x0+x1)/2*q.k, cy:q.y+(y0+y1)/2*q.k-60/z, zoom:whole?z:this.cam.zoom};
+  }
+  _updateMarch(dt, game, p){
+    const st=this.state, m=st.marching, btns=this._buttons(); updateButtonHot(btns,p);
+    if (this._camTo){ const c=this.cam, g=this._camTo, k=1-Math.exp(-dt*4.2); c.cx+=(g.cx-c.cx)*k; c.cy+=(g.cy-c.cy)*k; c.zoom*=Math.pow(g.zoom/c.zoom,k); this._clampCam(); if (Math.abs(g.zoom/c.zoom-1)<0.004) this._camTo=null; }
+    if (p.justPressed){
+      const b=btns.find(b=>b.on!==false&&pointInRect(p,b)); if (b){ game.audio.beep(600,0.05,'triangle'); b.action(game); return; }
+      this.dragLast={x:p.x,y:p.y};
+    } else if (p.isDown && this.dragLast && !this.pinching){
+      if (Math.hypot(p.x-this.dragLast.x,p.y-this.dragLast.y)>2) this._camTo=null;
+      this.cam.cx-=(p.x-this.dragLast.x)/this.cam.zoom; this.cam.cy-=(p.y-this.dragLast.y)/(this.cam.zoom*MAP_VERTICAL_STRETCH); this._clampCam(); this.dragLast={x:p.x,y:p.y};
+    } else if (!p.isDown) this.dragLast=null;
+    if (m.phase==='arrived'){ this._arriveMarch(game,m); return; }
+    if (this._clashT>0){ this._clashT-=dt; if (this._clashT<=0) this._meetSally(game, m.sallies.find(s=>s.state==='clash')); return; }
+    const hot=m.sallies.find(s=>s.state==='clash'); if (hot){ this._clashT=0.9; return; } // 合戦の前に閉じた続き
+    if (this._camTo && this._camTo.zoom!==this.cam.zoom && this.t<0.4) return;
+    this._stepT=(this._stepT||0)-dt; if (this._stepT<=0){ this._stepT=0.52; const here=window.SengokuMarch.pointAt(m.path,m.d); SFX.play(window.SengokuMarch.isSea(here)?'oar':'march',{vol:0.75}); }
+    const ev=window.SengokuMarch.step(m, Math.min(dt,0.1)*(this._marchFast||1)); if (!ev) return;
+    if (ev.type==='sally'){
+      const s=ev.s, prov=st.provinces[s.pid];
+      // 出陣の後で城主が替わった・兵や将がいなくなったときは出てこない
+      s.gens=s.gens.filter(g=>st.generals[g]&&st.generals[g].alive&&(prov.generals||[]).includes(g)); s.soldiers=Math.min(s.soldiers,Math.max(0,prov.soldiers-100));
+      if (prov.owner!==m.ctx.defender.daimyo || !s.gens.length || s.soldiers<200){ s.state='done'; return; }
+      prov.soldiers-=s.soldiers; this._marchFast=Math.min(this._marchFast||1,3); SFX.play('ambush'); this._focusMarch(true);
+      const who=DATA.genById[s.gens[0]]; this._flash(castleNameForProvince(DATA.provById[s.pid])+'から'+who.nameJP+'勢が打って出た！','Enemy sortie: '+(who.nameEN||'')+' marches out to intercept'); this._save();
+    } else if (ev.type==='clash'){ this._clashT=0.9; m.d=Math.max(0,m.d); SFX.play('melee'); SFX.play('drums',{delay:0.1}); this._save(); }
+    else if (ev.type==='arrive'){ m.phase='arrived'; SFX.play('drums'); this._save(); }
+  }
+  // 迎撃の軍勢との野戦。城は懸からず、負けた側の生き残りはそれぞれの城へ戻る
+  _sallyContext(s){
+    const st=this.state, m=st.marching, c=m.ctx;
+    return { srcId:c.srcId, dstId:s.pid, intercept:true, battleType:'field', year:st.year,
+      attacker:{daimyo:c.attacker.daimyo,family:c.attacker.family,soldiers:c.attacker.soldiers,generals:c.attacker.generals.slice()},
+      defender:{daimyo:c.defender.daimyo,family:c.defender.daimyo||'',soldiers:s.soldiers,generals:s.gens.slice(),castleLevel:1},
+      terrain:DATA.provById[s.pid].terrain==='mountain'?'mountain':'plain', weather:weatherForProvince(st,s.pid), castleType:castleTypeForProvince(s.pid,st.provinces[s.pid]), castleLayout:[],
+      navalBonus:0, diplomacyBonus:c.diplomacyBonus||0, atkFormation:c.atkFormation||'gankou' };
+  }
+  _meetSally(game, s){
+    if (!s) return; this._clashT=0; const st=this.state;
+    if (st.marching.auto) this._fightSally(game, s, false); else this.overlay={type:'marchClash', s};
+  }
+  _fightSally(game, s, manual){
+    const st=this.state, c=this._sallyContext(s); this.overlay=null;
+    this._commitDiplomaticWarDeclaration(st.marching.ctx);
+    if (manual){ st.pendingBattle=c; game.changeScene(new BattleScene(st)); return; }
+    const res=autoResolveBattle({ atkSoldiers:c.attacker.soldiers, atkGenerals:c.attacker.generals, atkFamily:c.attacker.family, defSoldiers:c.defender.soldiers, defGenerals:c.defender.generals, defFamily:c.defender.family,
+      year:c.year, castleLevel:0, terrain:c.terrain, weather:c.weather||weatherForState(st), rngFn:()=>srand(st), atkNaval:0, atkDiplomacyBonus:c.diplomacyBonus, atkFormation:c.atkFormation, defFormation:aiFormationFor(st,c.defender.daimyo,false) });
+    applyBattleResult(st, c, res); const won=res.attackerWins; SFX.play(won?'victory':'defeat');
+    this.overlay={type:'battleResult', data:st.pendingResult}; st.pendingResult=null; this._save();
+  }
+  // 目的の城に着いた。守りの兵は、道中の戦で減ったぶんを反映して数え直す
+  _arriveMarch(game, m){
+    const st=this.state, c=m.ctx, dst=st.provinces[c.dstId]; settleSallies(st);
+    if (dst.owner!==c.defender.daimyo){ this._returnMarch(game,'目的の城の主が替わったため、兵を引いた','The castle changed hands; the army returns'); return; }
+    c.defender.soldiers=dst.soldiers; c.defender.castleLevel=dst.castleLevel; c.defender.generals=(dst.generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive).slice();
+    Object.assign(c.marchCommit,{troops:c.attacker.soldiers, generals:c.attacker.generals.slice(), aidDraws:[], riceCost:0, wasActed:true});
+    if (m.auto){ st.marching=null; c.battleType='field'; this._resolveAutoPlayerBattle(game,c); }
+    else { if (!st.marching) st.marching=Object.assign({path:[[0,0],[1,1]],d:1,v:1,sallies:[]},m); st.marching.phase='arrived'; this.overlay={type:'battleType', ctx:c}; }
+  }
+  // 引き返す。兵と将は出陣元へ戻る（兵糧と、この月の行動は使ったまま）
+  _returnMarch(game, jp, en){
+    const st=this.state, m=st.marching; if (!m) return; const c=m.ctx, src=st.provinces[c.srcId]; settleSallies(st);
+    if (src && src.owner===c.attacker.daimyo){ src.soldiers+=c.attacker.soldiers; c.attacker.generals.forEach(g=>{ if (st.generals[g]&&st.generals[g].alive&&!src.generals.includes(g)){ src.generals.push(g); st.generals[g].location=c.srcId; } }); }
+    st.marching=null; this.overlay=null; this._clashT=0; this._camTo=null; reconcileAffiliations(st); this._flash(jp||'兵を引き、城へ戻った', en||'The army withdraws'); this._save();
+  }
+  /* ---- 一揆: 民忠の低い自家の城のそばに一揆勢の駒が現れ、鎮めに出るかを尋ねる ----
+     state.uprisings = [{pid, n:人数, months, asked}] */
+  _maybeUprise(st, pid, mc){
+    if (!Array.isArray(st.uprisings)) st.uprisings=[];
+    if (mc>=IKKI_LINE || st.uprisings.length>=3 || st.uprisings.some(u=>u.pid===pid) || srand(st)>=0.05+(IKKI_LINE-mc)/80) return '';
+    const prov=st.provinces[pid], n=Math.round((260+(IKKI_LINE-mc)*26+prov.development*5)*(0.85+srand(st)*0.3)/10)*10;
+    st.uprisings.push({pid, n, months:0, asked:false});
+    return '【一揆】'+DATA.provById[pid].nameJP+'で百姓が蜂起した（およそ'+n+'人）  /  Uprising in '+(DATA.provById[pid].nameEN||'');
+  }
+  // 鎮めずに月をまたいだ一揆の成り行き。田畑が荒れ、四月たつと蔵を破って散る
+  _processUprisings(st){
+    const log=[]; st.uprisings=(Array.isArray(st.uprisings)?st.uprisings:[]).filter(u=>{
+      const p=u&&st.provinces[u.pid]; if (!p || !DATA.provById[u.pid] || p.owner!==st.playerDaimyo || !(u.n>0)) return false;
+      const pn=DATA.provById[u.pid].nameJP, tr=st.daimyo[st.playerDaimyo]; u.months=(u.months||0)+1; u.asked=false;
+      p.development=Math.max(0,p.development-4); p.minchu=Math.max(0,(p.minchu??60)-1);
+      if (u.months>=4){ const g=Math.min(tr.gold||0,120), r=Math.min(tr.rice||0,40); tr.gold-=g; tr.rice-=r; if (p.castleLevel>1 && srand(st)<0.4) p.castleLevel--; p.minchu=Math.max(p.minchu,40); log.push('【一揆】'+pn+'の一揆勢が蔵を破って散った（金'+g+'貫・兵糧'+r+'を失う）'); return false; }
+      u.n=Math.round(u.n*1.12/10)*10; log.push('【一揆】'+pn+'の一揆が続いている（城下開発-4・およそ'+u.n+'人）'); return true;
+    });
+    return log;
+  }
+  _uprisingAt(u){ // 駒の立つ所: 城のそばの、海でなく他の城からも離れた所
+    if (this._ikkiSpot && this._ikkiSpot[u.pid]) return this._ikkiSpot[u.pid];
+    const M=window.SengokuMarch, c=this._castlePx(u.pid), q=this._mapPx(); if (M) M.prepare(ASSETS.img.mapLayerField);
+    const near=DATA.provinces.filter(p=>p.id!==u.pid&&this.state.provinces[p.id]).map(p=>provinceScreenPoint(p)).map(s=>[(s[0]-q.x)/q.k,(s[1]-q.y)/q.k]).filter(s=>Math.hypot(s[0]-c[0],s[1]-c[1])<60);
+    let best=null; for (let i=0;i<12;i++){ const a=0.6+i*Math.PI/6, p=[c[0]+Math.cos(a)*21,c[1]+Math.sin(a)*18]; let v=(M&&M.isSea(p)?-60:0)+Math.sin(a)*5; near.forEach(s=>{ v-=Math.max(0,24-Math.hypot(s[0]-p[0],s[1]-p[1])); }); if (!best||v>best.v) best={v,p}; }
+    if (M && M.ready){ this._ikkiSpot=this._ikkiSpot||{}; this._ikkiSpot[u.pid]=best.p; } return best.p;
+  }
+  _uprisingScreen(u){ const a=this._uprisingAt(u), q=this._mapPx(); return this._worldToScreen(q.x+a[0]*q.k,q.y+a[1]*q.k); }
+  _pickUprising(x, y){ return (this.state.uprisings||[]).find(u=>{ const s=this._uprisingScreen(u), r=clamp(100+this.cam.zoom*7,112,160); return Math.abs(x-s.x)<r*0.8 && y>s.y-r*1.2 && y<s.y+r*0.3; }); }
+  _askUprising(dt){ // まだ尋ねていない一揆があれば、駒を見せてから窓を出す
+    if (this.showClans || this.state.awaitingFinalize || this.castleEdit || this.castleMetaEdit || this.religiousEdit || this.roadEdit || this.roadErase || this.checkpointEdit || (this.mode!=='select'&&this.mode!=='province')) return false;
+    const u=(this.state.uprisings||[]).find(x=>!x.asked && this.state.provinces[x.pid] && this.state.provinces[x.pid].owner===this.state.playerDaimyo); if (!u){ this._ikkiT=0; return false; }
+    if (!this._ikkiT){ this._ikkiT=1.5; const a=this._uprisingAt(u), q=this._mapPx(); this._camTo={cx:q.x+a[0]*q.k, cy:q.y+a[1]*q.k, zoom:Math.max(this.cam.zoom,4)}; SFX.play('melee',{vol:0.7}); }
+    const c=this.cam, g=this._camTo; if (g){ const k=1-Math.exp(-dt*5); c.cx+=(g.cx-c.cx)*k; c.cy+=(g.cy-c.cy)*k; c.zoom*=Math.pow(g.zoom/c.zoom,k); this._clampCam(); }
+    this._ikkiT-=dt; if (this._ikkiT<=0){ this._ikkiT=0; this._camTo=null; u.asked=true; this.overlay={type:'uprising', u}; this._save(); }
+    return true;
+  }
+  _uprisingForce(u){ // 城の兵の八割と、武勇に優れた将を三人まで
+    const st=this.state, p=st.provinces[u.pid], bu=g=>DATA.genById[g].stats.bu+DATA.genById[g].stats.tou*0.6;
+    return {soldiers:Math.floor((p.soldiers||0)*0.8), generals:(p.generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive&&DATA.genById[g]).sort((a,b)=>bu(b)-bu(a)).slice(0,3)};
+  }
+  _fightUprising(game, u, manual){
+    const st=this.state, f=this._uprisingForce(u), p=st.provinces[u.pid], me=daimyoDef(st,st.playerDaimyo); if (f.soldiers<100) return;
+    const c={ srcId:u.pid, dstId:u.pid, uprising:true, battleType:'field', year:st.year, attacker:{daimyo:st.playerDaimyo,family:(me&&me.family)||st.playerDaimyo,soldiers:f.soldiers,generals:f.generals}, defender:{daimyo:null,family:null,soldiers:u.n,generals:[],castleLevel:1},
+      terrain:DATA.provById[u.pid].terrain==='mountain'?'mountain':'plain', weather:weatherForProvince(st,u.pid), castleType:castleTypeForProvince(u.pid,p), castleLayout:[], navalBonus:0, diplomacyBonus:0, atkFormation:'gankou', defFormation:'gyorin' };
+    this.overlay=null;
+    if (manual){ st.pendingBattle=c; game.changeScene(new BattleScene(st)); return; }
+    const res=autoResolveBattle({ atkSoldiers:f.soldiers, atkGenerals:f.generals, atkFamily:c.attacker.family, defSoldiers:Math.round(u.n*0.75), defGenerals:[], defFamily:null, year:st.year, castleLevel:0, terrain:c.terrain, weather:weatherForState(st), rngFn:()=>srand(st), atkNaval:0, atkFormation:c.atkFormation, defFormation:c.defFormation });
+    applyBattleResult(st,c,res); SFX.play(res.attackerWins?'victory':'defeat'); this.overlay={type:'battleResult', data:st.pendingResult}; st.pendingResult=null; this._save();
+  }
+  _drawUprisings(ctx){
+    const M=window.SengokuMarch, L=this.state.uprisings; if (!M || !L || !L.length) return; const clip=MAP.clip;
+    ctx.save(); ctx.beginPath(); ctx.rect(clip.x,clip.y,clip.w,clip.h); ctx.clip();
+    L.forEach(u=>{ if (!this.state.provinces[u.pid]) return; const s=this._uprisingScreen(u); if (s.x<clip.x-200||s.x>clip.x+clip.w+200||s.y<clip.y-60||s.y>clip.y+clip.h+300) return; M.drawMob(ctx,{x:s.x,y:s.y,size:clamp(84+this.cam.zoom*6,96,140),t:this.t,count:u.n}); });
+    ctx.restore();
+  }
+  _drawUprisingAsk(ctx, u){
+    const px=W/2-640, py=H/2-350, p=this.state.provinces[u.pid], f=this._uprisingForce(u), M=window.SengokuMarch, lead=f.generals[0];
+    ctx.save(); ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.fillRect(0,0,W,H); ctx.restore();
+    GameKit.UI.glassPanel(ctx,px,py,1280,700,{radius:22,fill:'rgba(20,18,16,0.97)',stroke:'rgba(226,150,70,0.6)'});
+    T(ctx,DATA.provById[u.pid].nameJP+'で一揆が起きた / Uprising',W/2,py+42,{size:46,weight:'bold',color:'#ffcf94',align:'center'});
+    T(ctx,'重い年貢と乱れた治世に、百姓たちが蓆旗を掲げて立ち上がった（民忠 '+Math.round(p.minchu??60)+'）',W/2,py+110,{size:27,color:'#d8cdbd',align:'center'});
+    if (M) M.drawMob(ctx,{x:px+330,y:py+352,size:125,t:this.t,count:u.n});
+    T(ctx,'対',W/2+30,py+260,{size:64,weight:'bold',color:'#e8c07a',align:'center'});
+    if (lead) drawGeneralPortrait(ctx,lead,px+770,py+210,170,{stroke:'#a9d2ff',lineWidth:4});
+    T(ctx,castleNameForProvince(DATA.provById[u.pid]),px+964,py+216,{size:27,color:'#a9d2ff'}); T(ctx,lead?DATA.genById[lead].nameJP:'足軽大将',px+964,py+258,{size:38,weight:'bold',color:'#f1f5f9'}); T(ctx,'兵 '+f.soldiers.toLocaleString('ja-JP'),px+964,py+318,{size:34,color:'#f1f5f9'});
+    T(ctx,'一揆を収めに出陣しますか？ / March out to quell it?',W/2,py+446,{size:36,weight:'bold',color:'#fff3da',align:'center'});
+    T(ctx,f.soldiers<100?'城の兵が足りず、出陣できない / Not enough troops':'見送ると田畑が荒れ、一揆勢は月ごとに増える。駒を押せばあとから出陣できる',W/2,py+502,{size:24,color:f.soldiers<100?'#fca5a5':'#b6ab9b',align:'center'});
+  }
+  _marchButtons(){
+    const f=this._marchFast||1, y=H-150, w=330, x=W/2-w*1.5-20, on=!(this._clashT>0);
+    return [
+      {x, y, w, h:96, sz:32, ensz:17, jp:f===3?'▶ ふつうの速さ':'▶▶ 早送り', en:f===3?'Normal speed':'Fast forward', accent:'rgba(56,189,248,0.6)', action:()=>{ this._marchFast=f===3?1:3; }},
+      {x:x+w+20, y, w, h:96, sz:32, ensz:17, on:f!==14, jp:'一気に進む', en:'Skip ahead', accent:'rgba(232,192,122,0.7)', action:()=>{ this._marchFast=14; }},
+      {x:x+(w+20)*2, y, w, h:96, sz:32, ensz:17, on, jp:'引き返す', en:'Withdraw', accent:'rgba(148,163,184,0.6)', action:g=>{ if (this.state.marching.sallies.some(s=>s.state==='out'||s.state==='clash')){ this._flash('敵勢が迫っていて引けない','Too late to withdraw: the enemy is upon us'); return; } this._returnMarch(g); }}
+    ];
+  }
+  _marchPiece(ctx, side, daimyo, gens, count, P, d, moving){
+    const M=window.SengokuMarch, q=this._mapPx(), a=M.pointAt(P,d), b=M.pointAt(P,Math.min(M.total(P),d+3)), e=M.pointAt(P,Math.max(0,d-3)), s=this._worldToScreen(q.x+a[0]*q.k,q.y+a[1]*q.k), size=clamp(112+this.cam.zoom*8,130,190), hot=this._clashT>0; if (hot) s.x+=(side==='atk'?-1:1)*size*0.52;
+    const art=window.SengokuUnitArt, sprite=t=>art&&art.sprite(t,ASSETS.img[UNIT_ASSET_KEYS[t]]), lead=gens[0];
+    M.drawArmy(ctx,{x:s.x,y:s.y,size,face:hot?(side==='atk'?1:-1):(b[0]-e[0])<0?-1:1,below:side!=='atk',t:this.t,moving,side,sea:M.isSea(a),count,name:lead&&DATA.genById[lead]?DATA.genById[lead].nameJP:'足軽勢',
+      drawMon:daimyo?((x,y,z)=>drawKamon(ctx,daimyo,x-z/2,y-z/2,z,side==='atk'?'#23538f':'#9c2f2b')):null, sprites:{lead:sprite('cavalry'),foot:sprite('spear')},
+      portrait:(c,x,y,z)=>{ if (lead) drawGeneralPortrait(c,lead,x,y,z,{stroke:side==='atk'?'rgba(140,196,255,0.95)':'rgba(255,150,132,0.95)',lineWidth:3}); }});
+    return s;
+  }
+  _drawMarchMap(ctx){
+    const m=this.state.marching, M=window.SengokuMarch; if (!m || !M || m.phase!=='move') return;
+    const q=this._mapPx(), clip=MAP.clip, line=(P,from,color)=>{ const L=M.total(P); ctx.beginPath(); for (let d=from,i=0;;d+=2.2,i++){ const e=d>=L, a=M.pointAt(P,e?L:d), s=this._worldToScreen(q.x+a[0]*q.k,q.y+a[1]*q.k); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); if (e) break; } ctx.lineCap='round'; ctx.lineJoin='round'; ctx.setLineDash([]); ctx.lineWidth=11; ctx.strokeStyle='rgba(10,10,14,0.55)'; ctx.stroke(); ctx.lineWidth=5; ctx.setLineDash([20,16]); ctx.lineDashOffset=-this.t*34; ctx.strokeStyle=color; ctx.stroke(); ctx.setLineDash([]); };
+    ctx.save(); ctx.beginPath(); ctx.rect(clip.x,clip.y,clip.w,clip.h); ctx.clip();
+    line(m.path,m.d,'rgba(150,204,255,0.95)');
+    const goal=M.pointAt(m.path,1e9), g=this._worldToScreen(q.x+goal[0]*q.k,q.y+goal[1]*q.k), r=34+5*Math.sin(this.t*4); ctx.lineWidth=5; ctx.strokeStyle='rgba(255,196,120,0.95)'; ctx.beginPath(); ctx.arc(g.x,g.y,r,0,Math.PI*2); ctx.stroke();
+    const foes=m.sallies.filter(s=>s.state==='out'||s.state==='clash'), hot=this._clashT>0; foes.forEach(s=>line(s.path,s.d,'rgba(255,140,120,0.95)'));
+    const pieces=foes.map(s=>()=>this._marchPiece(ctx,'def',m.ctx.defender.daimyo,s.gens,s.soldiers,s.path,s.d,!hot)); let me; pieces.push(()=>{ me=this._marchPiece(ctx,'atk',m.ctx.attacker.daimyo,m.ctx.attacker.generals,m.ctx.attacker.soldiers,m.path,m.d,!hot); }); pieces.forEach(f=>f());
+    if (hot && me){ const k=1-this._clashT/0.9; ctx.translate(me.x+90,me.y-60); for (let i=0;i<12;i++){ const a=i*0.5236+0.2, l=50+k*90+(i%3)*18; ctx.strokeStyle='rgba(255,226,150,'+(0.95-k*0.8).toFixed(2)+')'; ctx.lineWidth=7-k*4; ctx.beginPath(); ctx.moveTo(Math.cos(a)*(24+k*50),Math.sin(a)*(24+k*50)); ctx.lineTo(Math.cos(a)*l,Math.sin(a)*l); ctx.stroke(); } T(ctx,'激突！',0,-330,{size:64,weight:'bold',color:'#ffe3a0',align:'center'}); }
+    ctx.restore();
+  }
+  _drawMarchHud(ctx){
+    const m=this.state.marching; if (!m || m.phase!=='move' || this.overlay) return;
+    const M=window.SengokuMarch, w=900, x=W/2-w/2, y=H-262, k=m.d/M.total(m.path); GameKit.UI.glassPanel(ctx,x,y,w,92,{radius:16,fill:'rgba(12,18,28,0.88)',stroke:'rgba(232,192,122,0.45)'});
+    T(ctx,castleNameForProvince(DATA.provById[m.ctx.srcId])+' → '+castleNameForProvince(DATA.provById[m.ctx.dstId])+' へ行軍中 / Marching',W/2,y+14,{size:29,weight:'bold',color:'#f3e6c4',align:'center'});
+    ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fillRect(x+40,y+62,w-80,12); ctx.fillStyle='#e8c07a'; ctx.fillRect(x+40,y+62,(w-80)*k,12);
+  }
+  _drawMarchClash(ctx, s){
+    const m=this.state.marching, px=W/2-640, py=H/2-330, pw=1280, me=m.ctx.attacker, a=me.generals[0], b=s.gens[0]; ctx.save(); ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,W,H); ctx.restore();
+    GameKit.UI.glassPanel(ctx,px,py,pw,660,{radius:22,fill:'rgba(14,20,32,0.97)',stroke:'rgba(248,113,113,0.55)'});
+    T(ctx,'道中で敵勢と遭遇 / Intercepted on the Road',W/2,py+42,{size:46,weight:'bold',color:'#ffd9a0',align:'center'});
+    T(ctx,castleNameForProvince(DATA.provById[s.pid])+'から打って出た軍勢が行く手をふさいだ',W/2,py+110,{size:28,color:'#cbd5e1',align:'center'});
+    [[a,me.daimyo,me.soldiers,px+90,'#a9d2ff'],[b,m.ctx.defender.daimyo,s.soldiers,px+pw-90-440,'#ffb9ab']].forEach(([g,d,n,x,c])=>{ if (g) drawGeneralPortrait(ctx,g,x,py+190,190,{stroke:c,lineWidth:4}); const dd=d&&daimyoDef(this.state,d); T(ctx,dd?dd.nameJP+'家':'',x+214,py+200,{size:28,color:c}); T(ctx,g&&DATA.genById[g]?DATA.genById[g].nameJP:'足軽勢',x+214,py+244,{size:40,weight:'bold',color:'#f1f5f9'}); T(ctx,'兵 '+Math.round(n).toLocaleString('ja-JP'),x+214,py+304,{size:36,color:'#f1f5f9'}); });
+    T(ctx,'対',W/2,py+240,{size:70,weight:'bold',color:'#e8c07a',align:'center'});
+    T(ctx,'勝てばそのまま進み、敗れれば城へ退く / Win to march on; lose and the army falls back',W/2,py+430,{size:25,color:'#9fb2c6',align:'center'});
   }  _commitDiplomaticWarDeclaration(ctx){
     if (!ctx || ctx._diplomaticWarCommitted || !ctx.diplomaticWarOwner) return '';
     const st=this.state, me=st.playerDaimyo, owner=ctx.diplomaticWarOwner, dip=getDip(st,me,owner);
@@ -12175,6 +12401,7 @@ class MapScene extends GameKit.Scene {
     ctx.defFormation = ctx.defFormation || (ctx.defender && ctx.defender.daimyo ? aiFormationFor(this.state, ctx.defender.daimyo, false) : 'gankou');
     try {
       this._commitMarchForce(ctx);
+      this.state.marching=null;
       this.state.pendingBattle=ctx;
       this.overlay=null;
       game.changeScene(new BattleScene(this.state));
@@ -12210,7 +12437,7 @@ class MapScene extends GameKit.Scene {
   // 干殺しに失敗すれば城は落ちないが、城兵は飢えで激減し民忠も下がる（次の攻略が楽になる）。
   _startStarvationSiege(game, c){
     this._commitDiplomaticWarDeclaration(c);
-    this._commitMarchForce(c);
+    this._commitMarchForce(c); this.state.marching=null;
     const st=this.state; const dst=st.provinces[c.dstId];
     const atk=c.attacker.soldiers, def=Math.max(1,c.defender.soldiers);
     const castleLv=c.defender.castleLevel||1, dev=dst.development||40;
@@ -12398,6 +12625,13 @@ class MapScene extends GameKit.Scene {
         '◆ 大筒: 攻城側に配備。射程3で遠距離砲撃が可能',
         '◆ 「自動で決着」で残兵力から一括解決も可能',
       ]},
+      { title:'行軍・一揆・風聞・約束 / Marches & Tales', lines:[
+        '◆ 行軍: 出陣すると駒が街道を進む。道中の敵城が打って出ることがあり、駒が重なると野戦になる',
+        '◆ 道普請: 城の街道を整えると、行軍が速く兵糧が軽くなり、道中の迎撃も減る',
+        '◆ 一揆: 民忠35未満で起きうる。駒が現れたら鎮めに出るか選ぶ。見送ると田畑が荒れ人数が増える',
+        '◆ 風聞: 勝ち戦の噂は月ごとに広がる。輪の届いた手薄な城が、降りたいと使者をよこすことがある',
+        '◆ 家臣の願い: 約束して果たせば忠誠が上がり、破れば下がる。交わした約束は「献策」に並ぶ',
+      ]},
       { title:'外交・人事・難易度 / Diplomacy & More', lines:[
         '◆ 外交: 関係・信頼・恐怖・恩義・敵意と自家信用が成功率を左右する',
         '◆ 条約: 人質交換・通商・軍事通行権・共闘。期限満了後は再交渉できる',
@@ -12414,7 +12648,7 @@ class MapScene extends GameKit.Scene {
     GameKit.UI.glassPanel(ctx, px, py, pw, ph, {radius:24, fill:'rgba(10,16,30,0.98)', stroke:'rgba(232,192,122,0.5)'});
     T(ctx, '遊び方 / How to Play', px+pw/2, py+40, {size:44, weight:'bold', color:'#e8c07a', align:'center', shadow:true});
     T(ctx, p.title, px+pw/2, py+118, {size:32, weight:'bold', color:'#a78bfa', align:'center'});
-    p.lines.forEach((ln,i)=>{ T(ctx, ln, px+70, py+196+i*92, {size:27, color:'#dbe4ee'}); });
+    const gap=p.lines.length>7?8:p.lines.length>5?22:40; let ly=py+186; p.lines.forEach(ln=>{ ly=this._drawWrapped(ctx, ln, px+70, ly, pw-140, 31, {size:25, color:'#dbe4ee'})+gap; });
     T(ctx, (pg+1)+' / '+pages.length, px+pw/2, py+ph-150, {size:24, color:'#7d93ab', align:'center'});
   }
   /* ---- 統治（一括コマンド・委任） ---- */
@@ -12877,13 +13111,15 @@ class MapScene extends GameKit.Scene {
       });
     }
     // 民忠低下 & 一揆チェック
-    const ikkiLog=[];
+    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[]);
     Object.keys(st.provinces).forEach(pid=>{
       const prov=st.provinces[pid]; if (!prov.owner) return;
       // 毎ターン民忠-1（課税の歪み）。一揆判定は減算後の民忠で行う
       const mc=Math.max(0, (prov.minchu??60)-1);
       prov.minchu=mc;
-      // 一揆: 民忠30未満で確率的に発生
+      // 自家の城の一揆は地図に駒として現れ、鎮めに出るかを選べる（_processUprisings / _askUprising）
+      if (prov.owner===st.playerDaimyo){ const line=this._maybeUprise(st,pid,mc); if (line) ikkiLog.push(line); return; }
+      // 他家の一揆: 民忠30未満で確率的に発生
       if (mc<30){
         const chance=(30-mc)/60;
         if (srand(st)<chance){
@@ -12946,7 +13182,7 @@ class MapScene extends GameKit.Scene {
       st.pendingMerchantEvent=null;
       const merchant=merchantPending && MERCHANT_HOUSES.find(h=>h.id===merchantPending.merchantId);
       const merchantEvent=merchant ? merchantChoiceEvent(st,st.playerDaimyo,merchant) : null;
-      const majorEvent=merchantEvent ? null : this._rollMajorEvent(st);
+      const majorEvent=merchantEvent ? null : ((window.SengokuTales && (SengokuTales.envoy(st,o=>this._isFoe(o)) || SengokuTales.wish(st))) || this._rollMajorEvent(st));
       if (merchantEvent){
         this.overlay={type:'event', ev:merchantEvent, log:aiLog};
         game.audio.beep(600,0.12,'triangle');
@@ -13355,6 +13591,7 @@ class MapScene extends GameKit.Scene {
     // 4. 民忠
     const mc=own.filter(p=>(st.provinces[p].minchu??60)<35).sort((a,b)=>st.provinces[a].minchu-st.provinces[b].minchu)[0];
     if (mc) list.push({w:60, jp:nm(mc)+'の民が苦しんでいる（民忠'+Math.round(st.provinces[mc].minchu)+'）', en:'Unrest is growing', tip:'一揆の前に施しを。', act:'城へ', go:go(mc)});
+    if (window.SengokuTales) SengokuTales.promises(st).forEach(w=>{ if (st.provinces[w.pid]) list.push({w:w.left<=1?90:58, jp:w.name+'との約束（あと'+w.left+'月）', en:w.en, tip:w.goal+'。', act:'城へ', go:go(w.pid)}); });
     // 5. 攻め時
     const ch=[]; own.forEach(p=>{ if (!live(p).length||st.provinces[p].hasActed) return; foesOf(p).forEach(n=>{ const r=st.provinces[p].soldiers/Math.max(200,st.provinces[n].soldiers*(1+0.12*(st.provinces[n].castleLevel||1))); if (r>1.7) ch.push([p,n,r]); }); });
     ch.sort((a,b)=>b[2]-a[2]); if (ch[0]&&left>=3) list.push({w:50, jp:nm(ch[0][1])+'は攻め時', en:'An opening to attack', tip:nm(ch[0][0])+'の兵'+Math.round(st.provinces[ch[0][0]].soldiers)+'に対し、相手は'+Math.round(st.provinces[ch[0][1]].soldiers)+'。', act:'城へ', go:go(ch[0][0])});
@@ -13646,6 +13883,7 @@ class MapScene extends GameKit.Scene {
     };
   }
   _buttons(){
+    if (this.state.marching && !this.overlay) return this._marchButtons();
     const bs=[]; const st=this.state;
     // スマホ（タッチ端末）では左メニューを一回り大きく表示して視認性を確保
     const G=this._menuGeom();
@@ -13835,7 +14073,7 @@ class MapScene extends GameKit.Scene {
     const ev=ov.type==='historicalEvent'?ov.event:(ov.type==='event'?ov.ev:null); if (!ev) return null;
     if (ov._cine) return ov._cine;
     // 選択式の出来事には専用の絵が無いので、趣旨の近い絵を借りる
-    const kind=ev.merchantId?'merchant':({'一揆の兆し':'ikki','謀反の兆し':'muhon','流浪の武将':'ronin','瑞祥の報せ':'zuisho'}[ev.titleJP]||'');
+    const kind=ev.merchantId?'merchant':({'一揆の兆し':'ikki','謀反の兆し':'muhon','流浪の武将':'ronin','瑞祥の報せ':'zuisho'}[ev.titleJP]||(ev.taleKind?'ronin':''));
     const art={merchant:'firearms-arrival',ikki:'higo-uprising',muhon:'nobukatsu-purge',ronin:'kinoshita-service',zuisho:'azuchi-completion'}[kind];
     const info={id:ev.id||art||'', nameJP:ev.nameJP||(kind==='merchant'?'豪商の献策':ev.titleJP)||'', nameEN:ev.nameEN||ev.titleEN||'', year:ev.year};
     const UA=window.SengokuUnitArt, field=/^battle/.test(EVENT_ART_KEYS[ev.id]||(HISTORICAL_EVENTS.find(h=>h.id===ev.id)||{}).assetKey||'');
@@ -13917,6 +14155,15 @@ class MapScene extends GameKit.Scene {
       }
       bs.push({x:px+52,y:py+790,w:330,h:82,jp:'出陣準備へ戻る',en:'Back to March',sz:28,ensz:15,accent:'rgba(52,211,153,0.65)',action:()=>{this.overlay={type:'march'};}});
       bs.push({x:px+pw-382,y:py+790,w:330,h:82,jp:'取消',en:'Cancel',sz:28,ensz:15,action:()=>{this.overlay=null;this.march=null;this.mode='select';this.selected=null;}});
+    } else if (ov.type==='uprising'){
+      const y=H/2-350+566, on=this._uprisingForce(ov.u).soldiers>=100;
+      bs.push({x:W/2-590, y, w:400, h:100, sz:36, ensz:18, on, jp:'はい（出陣）', en:'Yes, march out', accent:'rgba(248,113,113,0.75)', action:g=>this._fightUprising(g,ov.u,true)});
+      bs.push({x:W/2-170, y, w:360, h:100, sz:32, ensz:18, on, jp:'家臣に任せる', en:'Send retainers', accent:'rgba(56,189,248,0.7)', action:g=>this._fightUprising(g,ov.u,false)});
+      bs.push({x:W/2+210, y, w:380, h:100, sz:34, ensz:18, jp:'いいえ', en:'Not now', accent:'rgba(148,163,184,0.6)', action:()=>{ this.overlay=null; }});
+    } else if (ov.type==='marchClash'){
+      const py=H/2-330;
+      bs.push({x:W/2-560, y:py+510, w:540, h:104, sz:36, ensz:18, jp:'陣頭で指揮する', en:'Command the battle', accent:'rgba(248,113,113,0.75)', action:g=>this._fightSally(g,ov.s,true)});
+      bs.push({x:W/2+20, y:py+510, w:540, h:104, sz:36, ensz:18, jp:'家臣に任せる', en:'Leave it to retainers', accent:'rgba(56,189,248,0.7)', action:g=>this._fightSally(g,ov.s,false)});
     } else if (ov.type==='battleType'){
       const c=ov.ctx; const px=W/2-520, py=H/2-330, pw=1040, ph=660;
       const by=py+448;
@@ -13940,7 +14187,7 @@ class MapScene extends GameKit.Scene {
       if (canStarve) opts.push({jp:'\u5175\u7ce7\u653b\u3081', en:'Starve Out', ac:'rgba(202,138,4,0.8)', act:g=>this._startStarvationSiege(g,c)});
       const n=opts.length, gap=18, bw=Math.floor((pw-120-gap*(n-1))/n);
       opts.forEach((o,i)=>{ bs.push({x:px+60+i*(bw+gap), y:by, w:bw, h:92, jp:o.jp, en:o.en, sz:n>=4?26:30, accent:o.ac, action:o.act}); });
-      bs.push({x:px+pw/2-150, y:by+112, w:300, h:76, jp:'\u53d6\u6d88\u3057', en:'Cancel', sz:26, action:()=>{ this.overlay=null; }});
+      bs.push({x:px+pw/2-150, y:by+112, w:300, h:76, jp:'引き返す', en:'Withdraw', sz:26, action:g=>{ if (this.state.marching) this._returnMarch(g); else this.overlay=null; }});
     } else if (ov.type==='provinceInfo'){
       const px=W/2-820, py=H/2-610, pw=1640, ph=1220;
       bs.push({x:px+pw-286, y:py+42, w:240, h:78, jp:'閉じる', en:'Close', sz:30, ensz:17, action:()=>{ this.overlay=null; }});
@@ -14070,15 +14317,18 @@ class MapScene extends GameKit.Scene {
       const pid=this.selected, prov=pid&&st.provinces[pid], gold=st.daimyo[st.playerDaimyo].gold;
       const px=W/2-560, py=H/2-532, pw=1120, ph=1064;
       const bw=pw-168, bx=px+84;
-      bs.push({x:bx, y:py+230, w:bw, h:140, jp:'城下開発（220貫）　開発+6', en:'Develop Castle Town', sz:36, ensz:22,
+      bs.push({x:bx, y:py+226, w:bw, h:116, jp:'城下開発（220貫）　開発+6', en:'Develop Castle Town', sz:36, ensz:22,
         accent:'rgba(52,211,153,0.55)', on:prov&&gold>=220&&prov.development<95,
         action:g=>{ this._develop(g); }});
-      bs.push({x:bx, y:py+435, w:bw, h:140, jp:'施し（80貫）　民忠+15', en:'Alms: Loyalty +15', sz:36, ensz:22,
+      bs.push({x:bx, y:py+406, w:bw, h:116, jp:'施し（80貫）　民忠+15', en:'Alms: Loyalty +15', sz:36, ensz:22,
         accent:'rgba(251,191,36,0.55)', on:prov&&gold>=80&&(prov.minchu??60)<100,
         action:g=>{ this._alms(g); }});
-      bs.push({x:bx, y:py+640, w:bw, h:140, jp:'商人　▶　米 / 馬 / 鉄砲 / 家宝', en:'Merchant: Trade', sz:36, ensz:22,
+      bs.push({x:bx, y:py+766, w:bw, h:116, jp:'商人　▶　米 / 馬 / 鉄砲 / 家宝', en:'Merchant: Trade', sz:36, ensz:22,
         accent:'rgba(167,139,250,0.55)',
         action:()=>{ this.overlay={type:'shonin'}; }});
+      if (window.SengokuTales){ const lv=SengokuTales.roadOf(prov), cost=SengokuTales.roadCost(prov);
+        bs.push({x:bx, y:py+586, w:bw, h:116, jp:lv>=3?'道普請　街道は整いきった':'道普請（'+cost+'貫）　'+SengokuTales.ROAD[lv]+' → '+SengokuTales.ROAD[lv+1], en:'Improve Roads', sz:34, ensz:21,
+          accent:'rgba(96,165,250,0.55)', on:!!prov&&lv<3&&gold>=cost, action:g=>{ if (SengokuTales.buildRoad(st,pid)){ SFX.play('advice'); this._flash('街道を整えた（行軍が速く、兵糧が軽くなる）','Roads improved'); this._save(); } }}); }
       bs.push({x:px+pw/2-105, y:py+952, w:210, h:90, jp:'閉じる', en:'Close', sz:34, action:()=>{ this.overlay=null; }});
     } else if (ov.type==='shonin'){
       const d=st.daimyo[st.playerDaimyo], price=st.ricePrice??100, gold=d.gold;
@@ -14226,6 +14476,7 @@ class MapScene extends GameKit.Scene {
     this._drawSidePanel(ctx);
     this._drawMapCoordinateReadout(ctx);
     this._drawZoomReadout(ctx);
+    this._drawMarchHud(ctx);
     if (this.showClans) this._drawClansOverlay(ctx);
     if (this.castleEdit) this._drawCastleEditOverlay(ctx);
     if (this.religiousEdit) this._drawReligiousEditOverlay(ctx);
@@ -14257,6 +14508,7 @@ class MapScene extends GameKit.Scene {
     this._drawTerrainScreenCached(ctx);
     if (this.showTerritory){ const cv=this._territoryLayer(), L=this._terrLayer; if (cv){ const a=this._worldToScreen(L.x,L.y), b=this._worldToScreen(L.x+L.w,L.y+L.h), c=MAP.clip; ctx.save(); ctx.beginPath(); ctx.rect(c.x,c.y,c.w,c.h); ctx.clip(); ctx.globalAlpha=0.6; ctx.drawImage(cv,a.x,a.y,b.x-a.x,b.y-a.y); ctx.restore(); } }
     this._drawRivers(ctx);  // 実在の川（88本）
+    this._drawSeaLanes(ctx);// 日本海の航路と、そこを行き来する船
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
     this._drawCustomRoads(ctx);
     this._drawCheckpoints(ctx);
@@ -14268,6 +14520,9 @@ class MapScene extends GameKit.Scene {
     this._drawReligiousEditHints(ctx);
     ctx.restore();
     this._drawProvinceOverviewLabels(ctx);
+    if (window.SengokuTales) SengokuTales.drawRumors(ctx, this);
+    this._drawUprisings(ctx);
+    this._drawMarchMap(ctx);
     ctx.restore();
   }
   // ズームアウトした「全体の地図」では支城・城名が省略されるため、代わりに国（旧国名）の
@@ -14405,7 +14660,7 @@ class MapScene extends GameKit.Scene {
       let x0=1e9,y1=-1e9,x1=-1e9,yy=1e9; pts.forEach(p=>{ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); yy=Math.min(yy,p[1]); y1=Math.max(y1,p[1]); });
       return {o, path, pts, box:[x0,yy,x1,y1]};
     };
-    return this._netLayer={key, rivers:N.rivers.map(conv), roads:N.roads.map(conv)};
+    return this._netLayer={key, rivers:N.rivers.map(conv), roads:N.roads.map(conv), sea:(N.sea||[]).map(conv)};
   }
   // 見えている線だけを、画面座標の1本の Path2D にまとめる（描く層ごとに stroke を1回で済ませる）
   _networkPath(list){
@@ -14421,6 +14676,7 @@ class MapScene extends GameKit.Scene {
     for (const r of list){
       let best=null, bd=1e9;
       for (let i=Math.floor(r.pts.length*0.12);i<r.pts.length*0.9;i+=3){
+        if (r.o.ports && r.o.ports.some(p=>Math.abs(p[1]-i)<9)) continue; // 航路の名は湊から離して置く
         const s=this._worldToScreen(r.pts[i][0],r.pts[i][1]);
         if (s.x<clip.x+260||s.x>clip.x+clip.w-140||s.y<clip.y+90||s.y>clip.y+clip.h-70) continue;
         if (used.some(u=>Math.hypot(u[0]-s.x,u[1]-s.y)<minGap)) continue;
@@ -14451,8 +14707,57 @@ class MapScene extends GameKit.Scene {
         ctx.strokeStyle='rgba(206,218,200,0.14)'; ctx.lineWidth=Math.max(1,w*0.13); ctx.setLineDash([w*2.2,w*3.1]); ctx.stroke(p); ctx.setLineDash([]); }
     }
     // 海を上から重ね、河口を海岸線でぴったり止める
-    if (window.SengokuMapGL && window.SengokuMapGL.ready) window.SengokuMapGL.drawSea(ctx);
+    if (window.SengokuMapGL && window.SengokuMapGL.ready){ window.SengokuMapGL.drawSea(ctx); window.SengokuMapGL.drawWaves(ctx, performance.now()); }
     if (z>=3.2) this._networkNames(ctx, L.rivers.filter(r=>r.o.w>=(z<6?2:1)), '#c4d8d2', 210);
+    ctx.restore();
+  }
+  // 日本海の航路（戦国期の湊づたい）と、行き来する船。船は航路の点の上だけを動くので陸へは上がらない
+  _seaShips(L){
+    if (L.fleet) return L.fleet;
+    return L.fleet=L.sea.map(r=>{
+      const len=[0]; for (let i=1;i<r.pts.length;i++) len.push(len[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
+      const total=len[len.length-1], stops=r.o.ports.map(p=>len[p[1]]), n=14, ships=[];
+      for (let i=0;i<n;i++) ships.push({at:total*(i+0.5)/n, dir:i%2?1:-1, sp:MAP.world.w/1672*(2.1+((i*7)%5)*0.22), rest:0, seen:0, ph:i*2.4, size:0.9+((i*3)%4)*0.09});
+      return {r,len,total,stops,ships,t:0};
+    });
+  }
+  _shipAt(f,d){
+    let a=0,b=f.len.length-1; d=clamp(d,0,f.total); while (b-a>1){ const m=(a+b)>>1; if (f.len[m]<=d) a=m; else b=m; }
+    const k=(d-f.len[a])/((f.len[b]-f.len[a])||1), p=f.r.pts[a], q=f.r.pts[b]; return [p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k];
+  }
+  _stepShips(f, now){
+    const dt=Math.min(0.25,Math.max(0,(now-(f.t||now))/1000)); f.t=now; if (!dt) return;
+    for (const s of f.ships){
+      if (s.rest>0){ s.rest-=dt; continue; }
+      const from=s.at; s.at+=s.dir*s.sp*dt;
+      const stop=f.stops.find(x=>(x-from)*(x-s.at)<=0 && x!==from);
+      if (stop!==undefined){ s.at=stop; s.rest=3+((s.ph*10)%4); }       // 湊に寄って荷を積む
+      if (s.at<=0){ s.at=0; s.dir=1; } else if (s.at>=f.total){ s.at=f.total; s.dir=-1; }
+    }
+  }
+  _drawSeaLanes(ctx){
+    const L=this._networkLayer(); if (!L || !L.sea.length) return;
+    const z=this.cam.zoom, clip=MAP.clip, now=performance.now(), still=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    ctx.save(); ctx.beginPath(); ctx.rect(clip.x,clip.y,clip.w,clip.h); ctx.clip(); ctx.lineCap='round'; ctx.lineJoin='round';
+    const lane=this._networkPath(L.sea);
+    if (lane){ const w=clamp(z*0.26,1.3,3.4); ctx.setLineDash([w*3.2,w*3.6]); ctx.strokeStyle='rgba(4,20,34,0.45)'; ctx.lineWidth=w+1.6; ctx.stroke(lane); ctx.strokeStyle='rgba(236,226,190,0.62)'; ctx.lineWidth=w; ctx.stroke(lane); ctx.setLineDash([]); }
+    for (const f of this._seaShips(L)){
+      if (z>=2) for (const [name,i,known] of f.r.o.ports){                // 拠点の無い湊には、小さな印と名を添える
+        const s=this._worldToScreen(f.r.pts[i][0],f.r.pts[i][1]); if (known || s.x<clip.x-60||s.x>clip.x+clip.w+60||s.y<clip.y-30||s.y>clip.y+clip.h+30) continue;
+        const r=clamp(z*0.7,3,6); ctx.beginPath(); ctx.arc(s.x,s.y,r,0,Math.PI*2); ctx.fillStyle='#efe3bd'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='rgba(20,30,36,0.85)'; ctx.stroke();
+        ctx.font='600 '+Math.round(clamp(11+z,14,21))+'px "Hiragino Mincho ProN","Yu Mincho",serif'; ctx.textAlign='right'; ctx.textBaseline='middle'; ctx.lineWidth=4; ctx.strokeStyle='rgba(6,14,18,0.72)'; ctx.strokeText(name,s.x-r-5,s.y); ctx.fillStyle='#efe3bd'; ctx.fillText(name,s.x-r-5,s.y);
+      }
+      if (!still) this._stepShips(f,now);
+      const size=clamp(19+z*2.7,22,54);
+      for (const b of f.ships){
+        const p=this._shipAt(f,b.at), q=this._shipAt(f,b.at+b.dir*4), s=this._worldToScreen(p[0],p[1]); if (s.x<clip.x-60||s.x>clip.x+clip.w+60||s.y<clip.y-60||s.y>clip.y+clip.h+60) continue;
+        const g=this._worldToScreen(q[0],q[1]), dx=g.x-s.x, dy=g.y-s.y, l=Math.hypot(dx,dy)||1;
+        if (Math.abs(dx)>l*0.2 || !b.face) b.face=dx<0?-1:1;
+        const side=b.dir*size*0.24; // 行きと帰りで少し列をずらす
+        drawSeaShip(ctx, s.x-dy/l*side*0.5, s.y+dx/l*side*0.3, size*b.size, b.face, still?0:now/1000+b.ph, b.rest>0);
+      }
+    }
+    if (z>=1.6) this._networkNames(ctx, L.sea, '#d9e6e6', 240);
     ctx.restore();
   }
   _drawRealRoads(ctx, L){
@@ -16231,6 +16536,8 @@ class MapScene extends GameKit.Scene {
     if (ov.type==='march') this._drawMarch(ctx);
     else if (ov.type==='marchAid') this._drawMarchAid(ctx);
     else if (ov.type==='battleType') this._drawBattleType(ctx, ov.ctx);
+    else if (ov.type==='uprising') this._drawUprisingAsk(ctx, ov.u);
+    else if (ov.type==='marchClash') this._drawMarchClash(ctx, ov.s);
     else if (ov.type==='provinceInfo') this._drawProvinceInfo(ctx, ov.pid);
     else if (ov.type==='markerInfo') this._drawMarkerInfo(ctx, ov.source, ov.id);
     else if (ov.type==='battleResult') this._drawBattleResult(ctx, ov.data);
@@ -16612,12 +16919,13 @@ class MapScene extends GameKit.Scene {
       T(ctx, mc+'%', px+pw/2+224, py+126, {size:34, weight:'bold', color:mcColor, align:'left'});
     }
     // 各説明はボタン(py+230 / py+435 / py+640)の直上に置く（ボタンとの間隔を35pxで確保し重なりを防ぐ）
-    T(ctx, '城下開発 — 城下を整備して収入・徴兵力を高める', px+112, py+195, {size:28, color:'#94a3b8'});
-    T(ctx, '施し　　 — 民に財を施し民の忠心（民忠）を高める', px+112, py+400, {size:28, color:'#94a3b8'});
-    T(ctx, '商人　　 — 米・馬・鉄砲・家宝の売買（月替わり相場）', px+112, py+605, {size:28, color:'#94a3b8'});
+    T(ctx, '城下開発 — 城下を整備して収入・徴兵力を高める', px+112, py+184, {size:28, color:'#94a3b8'});
+    T(ctx, '施し　　 — 民に財を施し民の忠心（民忠）を高める', px+112, py+364, {size:28, color:'#94a3b8'});
+    T(ctx, '商人　　 — 米・馬・鉄砲・家宝の売買（月替わり相場）', px+112, py+724, {size:28, color:'#94a3b8'});
+    T(ctx, '道普請　 — 出陣の足が速まり、兵糧が軽く、迎撃されにくくなる', px+112, py+544, {size:28, color:'#94a3b8'});
     if (prov){
       const mc=prov.minchu??60;
-      if (mc<30) T(ctx, '⚠ 民忠が低下中！一揆が発生するおそれがあります', px+pw/2, py+854, {size:31, weight:'bold', color:'#f87171', align:'center'});
+      if (mc<IKKI_LINE) T(ctx, '⚠ 民忠が低下中！一揆が発生するおそれがあります', px+pw/2, py+900, {size:31, weight:'bold', color:'#f87171', align:'center'});
     }
   }
   _drawShonin(ctx){
@@ -16788,8 +17096,8 @@ class MapScene extends GameKit.Scene {
     const won = d.playerWon!==undefined? d.playerWon : d.win;
     GameKit.UI.glassPanel(ctx, px, py, pw, ph, {radius:20, fill:'rgba(14,22,38,0.96)', stroke: won?'rgba(52,211,153,0.5)':'rgba(248,113,113,0.5)'});
     T(ctx, won?'勝利 / Victory':'敗北 / Defeat', px+pw/2, py+44, {size:44, weight:'bold', color: won?'#34d399':'#f87171', align:'center'});
-    T(ctx, DATA.provById[d.dstId].nameJP+' の戦い', px+pw/2, py+114, {size:24, color:'#cbd5e1', align:'center'});
-    const sub = d.defense ? (won?'を守り抜いた！ Defended!':'を奪われた… Lost the province') : (won?'を攻略した！ Captured!':'攻略に失敗… Failed');
+    T(ctx, DATA.provById[d.dstId].nameJP+(d.uprising?' の一揆':d.intercept?' 道中の戦い':' の戦い'), px+pw/2, py+114, {size:24, color:'#cbd5e1', align:'center'});
+    const sub = d.uprising ? (won?'一揆を鎮め、民心が落ち着きはじめた / Uprising quelled':'一揆勢に敗れ、城へ退いた / The rebels hold their ground') : d.intercept ? (won?'敵勢を退け、行軍を続ける / The march goes on':'敗れて城へ退いた / The army falls back') : d.defense ? (won?'を守り抜いた！ Defended!':'を奪われた… Lost the province') : (won?'を攻略した！ Captured!':'攻略に失敗… Failed');
     T(ctx, sub, px+pw/2, py+154, {size:22, color:'#9fb2c6', align:'center'});
     const mine = d.defense? d.defSurvivors : d.atkSurvivors;
     const theirs = d.defense? d.atkSurvivors : d.defSurvivors;
@@ -17103,7 +17411,40 @@ function aiCourtBakufuTurn(st, d, log){
 }
 
 /* ---- 戦闘結果を state に適用（手動・自動共通） ---- */
+const IKKI_LINE=35; // 民忠がこれを下回ると一揆が起きうる
+/* 一揆勢との合戦の結果。鎮めれば民忠が持ち直し、敗れれば残った一揆勢が居座る */
+function applyUprisingResult(st, ctx, res){
+  const prov=st.provinces[ctx.dstId], u=(st.uprisings||[]).find(x=>x.pid===ctx.dstId), won=res.attackerWins, loss=1-res.atkSurvivors/Math.max(1,ctx.attacker.soldiers), lord=daimyoDef(st,ctx.attacker.daimyo);
+  prov.soldiers=Math.max(0,prov.soldiers-(ctx.attacker.soldiers-res.atkSurvivors));
+  const dead=rollGeneralDeaths(st,ctx.attacker.generals,won?loss*0.15:loss*0.4,g=>lord&&lord.lord===g,()=>srand(st));
+  if (won){ st.uprisings=(st.uprisings||[]).filter(x=>x!==u); prov.minchu=clamp(Math.max((prov.minchu??60)+12,42),0,100); prov.development=Math.max(0,prov.development-1);
+    const own=ctx.attacker.generals.filter(g=>st.generals[g]&&st.generals[g].alive&&!isPlayerLord(st,g)); own.forEach(g=>{ const r=retHonors(st.generals[g]); r.merit+=6; r.pendingMerit+=6; });
+  } else { if (u) u.n=Math.max(150,Math.round(res.defSurvivors)); prov.minchu=Math.max(0,(prov.minchu??60)-4); prov.development=Math.max(0,prov.development-5); }
+  if (window.SengokuTales) SengokuTales.afterBattle(st,{won, pid:ctx.dstId, foe:null, gens:ctx.attacker.generals, mine:ctx.attacker.soldiers, theirs:ctx.defender.soldiers});
+  st.pendingResult={win:won, playerWon:won, defense:false, uprising:true, dstId:ctx.dstId, atkSurvivors:res.atkSurvivors, defSurvivors:res.defSurvivors, generalsLost:dead, captives:[]};
+}
+/* 打って出たまま戦わずに終わった迎撃の兵を、元の城へ戻す */
+function settleSallies(st){
+  ((st.marching&&st.marching.sallies)||[]).forEach(s=>{ if ((s.state==='out'||s.state==='clash') && st.provinces[s.pid]) st.provinces[s.pid].soldiers+=s.soldiers; s.state='done'; });
+}
+/* 行軍の途中で起きた野戦の結果。城の持ち主は変わらない */
+function applyInterceptResult(st, ctx, res){
+  const m=st.marching, prov=st.provinces[ctx.dstId], src=st.provinces[ctx.srcId], R=()=>srand(st), lord=daimyoDef(st,ctx.attacker.daimyo), foe=ctx.defender.daimyo&&daimyoDef(st,ctx.defender.daimyo);
+  const lossA=1-res.atkSurvivors/Math.max(1,ctx.attacker.soldiers), lossD=1-res.defSurvivors/Math.max(1,ctx.defender.soldiers), won=res.attackerWins, sally=m&&m.sallies.find(s=>s.state==='clash'&&s.pid===ctx.dstId);
+  if (sally) sally.state='done';
+  if (prov) prov.soldiers+=res.defSurvivors;
+  const deadD=rollGeneralDeaths(st,ctx.defender.generals,won?lossD*0.5:lossD*0.15,g=>foe&&foe.lord===g,R);
+  const deadA=rollGeneralDeaths(st,ctx.attacker.generals,won?lossA*0.3:lossA*0.6,g=>lord&&lord.lord===g,R), alive=ctx.attacker.generals.filter(g=>st.generals[g]&&st.generals[g].alive);
+  if (won && m){ m.fought=true; m.ctx.attacker.soldiers=Math.max(1,res.atkSurvivors); m.ctx.attacker.generals=alive; }
+  else { settleSallies(st); st.marching=null; if (src){ src.soldiers+=res.atkSurvivors; alive.forEach(g=>{ st.generals[g].location=ctx.srcId; if (!src.generals.includes(g)) src.generals.push(g); }); } }
+  if (won){ st.battlesWon=(st.battlesWon||0)+1; if (typeof checkAchievementsEvent==='function') checkAchievementsEvent('battle_won',{battlesWon:st.battlesWon});
+    const routed=Math.max(0,ctx.defender.soldiers-res.defSurvivors), own=alive.filter(g=>!isPlayerLord(st,g)); own.forEach(g=>{ const h=retHonors(st.generals[g]), k=Math.max(1,Math.round(routed*0.03/own.length)); h.merit+=k; h.pendingMerit+=k; }); }
+  if (window.SengokuTales) SengokuTales.afterBattle(st,{won, pid:ctx.dstId, foe:ctx.defender.daimyo, gens:ctx.attacker.generals, mine:ctx.attacker.soldiers, theirs:ctx.defender.soldiers});
+  st.pendingResult={win:won, playerWon:won, defense:false, intercept:true, dstId:ctx.dstId, atkSurvivors:res.atkSurvivors, defSurvivors:res.defSurvivors, generalsLost:deadA.concat(deadD), captives:[]};
+}
 function applyBattleResult(st, ctx, res, attackerGenerals){
+  if (ctx.uprising){ applyUprisingResult(st, ctx, res); return; }
+  if (ctx.intercept){ applyInterceptResult(st, ctx, res); return; }
   const src=st.provinces[ctx.srcId], dst=st.provinces[ctx.dstId];
   const atkGens = attackerGenerals || ctx.attacker.generals;
   const playerInvolved = ctx.attacker.daimyo===st.playerDaimyo || ctx.defender.daimyo===st.playerDaimyo;
@@ -17195,6 +17536,7 @@ function applyBattleResult(st, ctx, res, attackerGenerals){
     const defense = ctx.defender.daimyo===st.playerDaimyo && ctx.attacker.daimyo!==st.playerDaimyo;
     const playerWon = defense ? !res.attackerWins : res.attackerWins;
     if (playerWon){ st.battlesWon=(st.battlesWon||0)+1; if (typeof checkAchievementsEvent==='function') checkAchievementsEvent('battle_won', {battlesWon: st.battlesWon}); }
+    if (window.SengokuTales) SengokuTales.afterBattle(st,{won:playerWon, pid:ctx.dstId, foe:defense?ctx.attacker.daimyo:ctx.defender.daimyo, gens:defense?ctx.defender.generals:atkGens, mine:(defense?ctx.defender:ctx.attacker).soldiers, theirs:(defense?ctx.attacker:ctx.defender).soldiers});
     st.pendingResult = { win:res.attackerWins, playerWon, defense, dstId:ctx.dstId, atkSurvivors:res.atkSurvivors, defSurvivors:res.defSurvivors, generalsLost, captives:playerCaptives };
     // 論功行賞: 勝利時、参戦した自家武将に戦功(merit)を配分し、戦後に恩賞ぶるまいを促す
     if (playerWon){
@@ -18860,7 +19202,7 @@ class BattleScene extends GameKit.Scene {
     // 攻城戦の守備側は籠城兵（城詰衆）で嵩上げする（_defScale。戦後は同倍率で割り戻す）
     const total=Math.round(((force&&force.soldiers)|0) * ((isDef && this.battleType==='siege') ? (this._defScale||1) : 1));
     const isNaval=this.battleType==='naval';
-    const comp=isNaval ? (year>=1578 ? {koyabune:0.55,tekkosen:0.45} : {koyabune:0.70,tekkosen:0.30}) : compFor(year,family);
+    const mob=isDef&&this.ctx.uprising, comp=isNaval ? (year>=1578 ? {koyabune:0.55,tekkosen:0.45} : {koyabune:0.70,tekkosen:0.30}) : (mob ? {spear:0.66,bow:0.22,gun:year>=1555?0.12:0} : compFor(year,family));
     const order=isNaval ? NAVAL_UNIT_ORDER : UNIT_ORDER;
     const types=order.filter(t=>Math.round(total*comp[t])>=50); if(!types.length)types.push(isNaval?'koyabune':'spear');
     const gens=(force.generals||[]).slice().sort((a,b)=>{ const ga=DATA.genById[a],gb=DATA.genById[b]; return (gb?gb.stats.tou+gb.stats.bu:0)-(ga?ga.stats.tou+ga.stats.bu:0); });
@@ -18870,12 +19212,12 @@ class BattleScene extends GameKit.Scene {
     const defRow0=this.fieldLayout?this._fieldDefenderFrontRow():(this.fieldSkyRows||0);
     const baseRow=siegeDef?6:(isDef?defRow0:HEX.rows-1), row2=siegeDef?7:(isDef?defRow0+1:HEX.rows-2);
     sized.forEach((s,idx)=>{
-      const gid=gi<gens.length?gens[gi++]:null, gstat=gid?DATA.genById[gid].stats:{tou:48,bu:48,chi:48,sei:48};
+      const gid=gi<gens.length?gens[gi++]:null, gstat=gid?DATA.genById[gid].stats:(mob?{tou:36,bu:42,chi:34,sei:30}:{tou:48,bu:48,chi:48,sei:48});
       let col=2+idx*2,row=idx%2===0?baseRow:row2;
       // トレース済み野戦マップでは、遠景の山や水面の上に駒が湧かないよう最寄りの平地/森へ寄せる
       if (this.fieldLayout){ const spot=this._fieldSpawnSpot(col,row); col=spot[0]; row=spot[1]; }
       const genObj=gid?DATA.genById[gid]:null;
-      const name=genObj?genObj.nameJP:(UNITS[s.t].jp+'隊');
+      const name=genObj?genObj.nameJP:(mob?({spear:'竹槍の百姓',bow:'弓の地侍',gun:'鉄砲の地侍'}[s.t]||'一揆勢'):UNITS[s.t].jp+'隊');
       this.stacks.push({id:`${side}_${s.t}_${idx}`,side,type:s.t,count:s.n,count0:s.n,col,row,gen:gid,name,stat:gstat,hasMoved:false,hasAttacked:false,castle:this.castleLevel||1});
     });
   }
@@ -19779,7 +20121,7 @@ class BattleScene extends GameKit.Scene {
     return false;
   }
   _retreat(game){
-    if (this.battleType==='field' && this.playerSide==='atk'){
+    if (this.battleType==='field' && this.playerSide==='atk' && !this.ctx.intercept && !this.ctx.uprising){
       this.ctx.battleType='siege';
       this.state.pendingBattle=this.ctx;
       game.changeScene(new BattleScene(this.state));
@@ -19997,7 +20339,7 @@ class BattleScene extends GameKit.Scene {
       // 野戦(攻撃側)の「撤退」は敗北ではなく攻城戦へ移行する（城攻めに切り替える）ため、
       // 実際の挙動に合わせてラベルを「城攻めへ / To Siege」にする。防衛戦・攻城戦は本来の撤退。
       const fieldToSiege=this.battleType==='field' && this.playerSide==='atk';
-      bs.push({x:actionStart+3*(actionW+actionGap), y:actionY, w:actionW, h:actionH, sz:38, jp:fieldToSiege?'城攻めへ':'撤退', en:fieldToSiege?'To Siege':'Retreat', accent:fieldToSiege?'rgba(251,146,60,0.62)':'rgba(248,113,113,0.6)', action:g=>this._retreat(g)});
+      bs.push({x:actionStart+3*(actionW+actionGap), y:actionY, w:actionW, h:actionH, sz:38, jp:fieldToSiege&&!this.ctx.intercept&&!this.ctx.uprising?'城攻めへ':'撤退', en:fieldToSiege&&!this.ctx.intercept&&!this.ctx.uprising?'To Siege':'Retreat', accent:fieldToSiege&&!this.ctx.intercept&&!this.ctx.uprising?'rgba(251,146,60,0.62)':'rgba(248,113,113,0.6)', action:g=>this._retreat(g)});
     }
     return bs;
   }
@@ -20346,8 +20688,8 @@ class BattleScene extends GameKit.Scene {
       ctx.beginPath(); ctx.ellipse(x,y+hs*0.34,hs*(sel?0.84+0.04*Math.sin(this.t*5):0.76),hs*0.38,0,0,Math.PI*2); ctx.stroke();
       // 家紋の幟は兵の後ろに立てる
       const clan=(side?this.ctx.attacker:this.ctx.defender).daimyo;
-      if (art && !falling) art.banner(ctx,x+hs*0.34,y+hs*0.18,hs*1.42,s.side,clan?((bx,by,bz)=>drawKamon(ctx,clan,bx-bz/2,by-bz/2,bz,side?'#23538f':'#9c2f2b')):null,this.t);
-      const spr=art&&art.sprite(s.type,ASSETS.img[UNIT_ASSET_KEYS[s.type]]);
+      if (art && !falling) art.banner(ctx,x+hs*0.34,y+hs*0.18,hs*1.42,s.side,clan?((bx,by,bz)=>drawKamon(ctx,clan,bx-bz/2,by-bz/2,bz,side?'#23538f':'#9c2f2b')):(!side&&this.ctx.uprising&&window.SengokuMarch?((bx,by,bz)=>window.SengokuMarch.ikkiMark(ctx,bx,by,bz)):null),this.t);
+      const spr=(!side&&this.ctx.uprising&&window.SengokuMarch)?window.SengokuMarch.mobSprite(s.type):art&&art.sprite(s.type,ASSETS.img[UNIT_ASSET_KEYS[s.type]]);
       const face=(s._face||(side?1:-1)), big=['koyabune','tekkosen'].includes(s.type)?2.0:(s.type==='cavalry'?1.9:1.72);
       ctx.save(); ctx.translate(x-hs*0.08,y+hs*0.56);
       if (falling) ctx.rotate(-face*0.5*(1-s._fallT/s._fall0));
@@ -20414,12 +20756,12 @@ class BattleScene extends GameKit.Scene {
     GameKit.UI.glassPanel(ctx,16,16,700,(this.battleType==='siege'?296:(this.fieldLayout?252:176)),{radius:14,fill:'rgba(10,16,28,0.85)'});
     const targetName=castleNameForProvince(DATA.provById[c.dstId]);
     const battleTitle=this.battleType==='siege'?targetName+'\u306e\u653b\u57ce\u6226':(this.naval?DATA.provById[c.dstId].nameJP+'\u6c96\u306e\u6d77\u6226':DATA.provById[c.dstId].nameJP+'\u4ed8\u8fd1\u306e\u6226\u3044');
-    T(ctx,battleTitle,36,42,{size:30,weight:'bold',color:'#f2c879'});
+    T(ctx,c.uprising?DATA.provById[c.dstId].nameJP+'の一揆 / Uprising':battleTitle,36,42,{size:30,weight:'bold',color:'#f2c879'});
     this._drawLegend(ctx);
     T(ctx,'\u30e9\u30a6\u30f3\u30c9 '+this.round+' / '+this.maxRounds+'  '+(this.phase==='player'?(this.delegated?'\u81ea\u8ecd\u30bf\u30fc\u30f3\uff08\u59d4\u4efb\u4e2d\uff09':'\u81ea\u8ecd\u30bf\u30fc\u30f3'):'\u6575\u8ecd\u30bf\u30fc\u30f3'),36,82,{size:22,color:this.delegated?'#67e8f9':'#9fb2c6'});
     if(this.isNaval) T(ctx,'\u2693 \u6d77\u6226\u30fb\u6c34\u8ecd\u652f\u63f4 +'+Math.round(this.navalBonus*100)+'% / Naval support',W/2-180,42,{size:22,weight:'bold',color:'#7dd3fc'});
     if(this.diplomacyBonus>0) T(ctx,'\u2691 \u5916\u4ea4\u5171\u95d8\u30fb\u5175\u7ad9 +'+Math.round(this.diplomacyBonus*100)+'%',W/2+180,42,{size:22,weight:'bold',color:'#86efac'});
-    T(ctx,daimyoDef(this.state,c.attacker.daimyo).nameJP+'  /  '+(c.defender.daimyo?daimyoDef(this.state,c.defender.daimyo).nameJP:'\u7121\u6240\u5c5e'),36,116,{size:22,color:'#cbd5e1'});
+    T(ctx,daimyoDef(this.state,c.attacker.daimyo).nameJP+'  /  '+(c.uprising?'一揆勢':c.defender.daimyo?daimyoDef(this.state,c.defender.daimyo).nameJP:'\u7121\u6240\u5c5e'),36,116,{size:22,color:'#cbd5e1'});
     if(this.battleType==='siege'){
       T(ctx,castleTypeLabel(this.castleType)+'  '+castleSizeLabel(this.castleLevel),36,150,{size:20,color:'#f2c879'});
       // \u57ce\u58c1\u306f\u5ec3\u6b62\u3057\u305f\u305f\u3081\u57ce\u58c1\u8010\u4e45\u3067\u306f\u306a\u304f\u5360\u62e0\u76ee\u6a19\uff08\u5929\u5b88\uff09\u3092\u660e\u793a\u3059\u308b\u3002
@@ -20447,6 +20789,11 @@ class BattleScene extends GameKit.Scene {
     const won = this.result.playerWon!==undefined? this.result.playerWon : this.result.win;
     GameKit.UI.glassPanel(ctx, px, py, pw, ph, {radius:20, fill:'rgba(14,22,38,0.97)', stroke:won?'rgba(52,211,153,0.5)':'rgba(248,113,113,0.5)'});
     T(ctx, won?'勝 利 / Victory':'敗 北 / Defeat', W/2, py+56, {size:60, weight:'bold', color:won?'#34d399':'#f87171', align:'center'});
+    if (won){ // 勝鬨の掛け声（音に合わせて出す。0.5秒後から2.75秒おきに三度）
+      const e=(performance.now()-(this._wonAt||(this._wonAt=performance.now())))/1000-0.5, n=Math.floor(e/2.75), k=e-n*2.75;
+      if (e>=0 && n<3) [['えい！',0,-318],['えい！',0.60,-62],['おー！！',1.18,238]].forEach(([w,at,dx],i)=>{ if (k<at) return; const a=k-at, pop=1+0.35*Math.exp(-a*9), fade=clamp((2.6-k)/0.35,0,1);
+        ctx.save(); ctx.globalAlpha=fade; ctx.translate(W/2+dx,py-74); ctx.rotate(-0.05); ctx.scale(pop,pop); ctx.font='900 '+(i===2?104:78)+'px "Yu Mincho","Hiragino Mincho ProN",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round'; ctx.lineWidth=14; ctx.strokeStyle='rgba(20,8,4,0.85)'; ctx.strokeText(w,0,0); ctx.fillStyle=i===2?'#f6d77e':'#f3ead2'; ctx.fillText(w,0,0); ctx.restore(); });
+    }
     T(ctx, this.result.reason, W/2, py+160, {size:28, color:'#cbd5e1', align:'center'});
     // プレイヤーの残存を「自軍」として表示（攻撃時=atk、防衛時=def）
     const mine = this.playerSide==='def'? this.result.defSurv : this.result.atkSurv;

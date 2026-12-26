@@ -15,6 +15,11 @@
  *   7. 献策: 兵糧・忠誠・守将の不在に気づく。在番の割り振りで人が消えたり増えたりしない
  *   9. 地理: 湊・水軍・漁村は海沿い、ほかの拠点と城は陸の上。建物に川が重ならない。街道と川が海をまたがない。
  *      端末に残った古い拠点の座標は捨て、自分で動かした座標は残す
+ *  10. 海: 波が動き続け、陸は動かない／「動きを減らす」では止まる。日本海の航路は海だけを通り、船がその上を進む
+ *  11. 勝鬨: 合戦に勝つと「えい、えい、おー」が三度聞こえ、負けたときは鳴らない。場面を移ると止む
+ *  12. 行軍: 駒が街道に沿って進む。敵城が打って出て、重なると野戦。城は取らず、兵の数が合い、保存した所から続く
+ *  13. 一揆: 民忠が低い城に駒が現れ、窓で尋ね、「はい」で合戦。鎮める・敗れる・見送る、それぞれの成り行き
+ *  14. 風聞・道普請・家臣の願い: 噂の広がりと使者、街道の効き目、約束の果たす／破る
  *   8. 例外0件（pageerror＋engine.errors）
  *
  * 使い方: node scripts/verify-sengoku-presentation.mjs [--inject [故障名の一部]]
@@ -27,7 +32,7 @@ import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
-const GL = 'assets/js/sengoku-map-gl.js', NET = 'assets/js/sengoku-map-network.js', AU = 'assets/js/sengoku-audio.js', FX = 'assets/js/sengoku-battle-fx.js', CI = 'assets/js/sengoku-cinema.js', HT = 'sengoku.html';
+const GL = 'assets/js/sengoku-map-gl.js', NET = 'assets/js/sengoku-map-network.js', AU = 'assets/js/sengoku-audio.js', FX = 'assets/js/sengoku-battle-fx.js', CI = 'assets/js/sengoku-cinema.js', MA = 'assets/js/sengoku-march.js', TA = 'assets/js/sengoku-tales.js', HT = 'sengoku.html';
 
 // 故障の注入: [名前, ファイル, 置換元, 置換後, 落ちるべき検査番号]
 const FAULTS = [
@@ -40,7 +45,25 @@ const FAULTS = [
   ['建物が川の中にある', HT, /yahiko_jinja:\[1434,568\]/, 'yahiko_jinja:[1420,560]', 9],
   ['街道が海をまたぐ', NET, '"roads":[', '"roads":[{"ja":"偽街道","en":"x","k":1,"p":[[1437,60],[1500,42]]},', 9],
   ['古い座標が端末に残り続ける', HT, 'dropStaleMarkerPositions();\nfunction', 'function', 9],
-  ['1曲だけ無音', AU, '_play(s,t,sp){', '_play(s,t,sp){ if (this._playing===\'event\') return;', 3],
+  ['1曲だけ無音', AU, '_play(s,t,e){', '_play(s,t,e){ if (this._playing===\'event\') return;', 3],
+  ['波が止まったまま', GL, 'gl.uniform1f(U.uTime,now/1000%3600);', '', 10],
+  ['動きを減らす設定でも波が動く', GL, 'api.motion && !waveOff && !still()', 'api.motion && !waveOff', 10],
+  ['船が動かない', HT, 's.at+=s.dir*s.sp*dt;', '', 10],
+  ['航路が陸を通る', NET, /"sea":\[\{"ja":"日本海航路","en":"[^"]*","p":\[/, m => m + '[1300,420],', 10],
+  ['勝鬨の声だけ無音', AU, 'g.gain.value=v; s.connect(g); g.connect(d); send(g,.75,true); s.start(t); }', 'g.gain.value=0; s.connect(g); }', 11],
+  ['勝っても勝鬨が呼ばれない', HT, "SFX.play(playerWon?'victory':'defeat'", "SFX.play(playerWon?'paper':'defeat'", 11],
+  ['出陣しても駒が進まない', MA, 'm.d=Math.min(T,m.d+v*dt);', '', 12],
+  ['敵城が打って出ない', MA, '  return pick;', '  return [];', 12],
+  ['駒が街道を無視する', MA, 'if (!sea[j]) cost[j]=', 'if (0) cost[j]=', 12],
+  ['道中の野戦で兵が消える', HT, 'if (prov) prov.soldiers+=res.defSurvivors;', '', 12],
+  ['道中の野戦に勝つと城まで取る', HT, 'if (ctx.intercept){ applyInterceptResult(st, ctx, res); return; }', '', 12],
+  ['民忠が低くても一揆の駒が出ない', HT, 'st.uprisings.push({pid, n, months:0, asked:false});', '', 13],
+  ['一揆の窓が出ない', HT, 'if (this._askUprising(dt)) return;', '', 13],
+  ['一揆を鎮めても民忠が戻らない', HT, 'prov.minchu=clamp(Math.max((prov.minchu??60)+12,42),0,100);', '', 13],
+  ['風聞が広がらない', TA, '34+(r.age||0)*36', '34', 14],
+  ['使者を受け入れても城が替わらない', TA, 'p.owner=me; p.hasActed=true;', '', 14],
+  ['約束を破っても忠誠が下がらない', TA, '(kept?14:-10)', '(kept?14:0)', 14],
+  ['道普請が兵糧に効かない', HT, '(days/30)*1.2*road)', '(days/30)*1.2)', 14],
   ['冬の曲に替わらない', HT, "? 'mapWinter' : 'map'", "? 'map' : 'map'", 3],
   ['鉄砲の音だけ無音', AU, 'gun(t,v,d,n){', 'gun(t,v,d,n){ return;', 4],
   ['突撃の音が呼ばれない', FX, "'charge'", "'chargeX'", 5],
@@ -98,7 +121,8 @@ async function run(browser, fault, quiet, only) {
     await p.waitForFunction(() => game.scene.mapImageReady ? game.scene.mapImageReady() : true, null, { timeout: 60000 }).catch(() => {});
     await p.waitForTimeout(2500);
     const r = await p.evaluate(async () => {
-      const s = game.scene, wait = ms => new Promise(r => setTimeout(r, ms)), cv = document.querySelector('canvas');
+      if (window.SengokuMapGL) SengokuMapGL.motion = false; // 絵の差を見る検査なので、動く波は止めておく（波は10で見る）
+      const s = game.scene, wait = ms => new Promise(r => setTimeout(r, ms)), cv = document.querySelector('canvas'); s._drawSeaLanes = () => {}; await wait(300);
       const c = document.createElement('canvas'); c.width = 700; c.height = 420; const x = c.getContext('2d', { willReadFrequently: true });
       const grab = () => { x.drawImage(cv, cv.width * .30, cv.height * .25, 700, 420, 0, 0, 700, 420); return x.getImageData(0, 0, 700, 420).data; };
       const fine = d => { let t = 0; for (let i = 0; i < d.length - 8; i += 4) t += Math.abs(d[i + 1] - d[i + 5]); return t / (d.length / 4); };
@@ -128,7 +152,7 @@ async function run(browser, fault, quiet, only) {
     const p = await open(); await p.evaluate(() => { __map(); });
     const r = await p.evaluate(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.setMode('all'); BGM.ensure(); BGM.start(); const out = {}, scene = game.scene; scene._syncBgm = () => {};
-      for (const m of Object.keys(BGM.songs)) { BGM.setMood(m); await wait(2400); /* 前の曲の残響が消えるまで待つ */ let k = 0; for (let i = 0; i < 45; i++) { k = Math.max(k, BGM.peak()); await wait(40); } out[m] = k; }
+      for (const m of Object.keys(BGM.songs)) { BGM.setMood(m); for (let i = 0; i < 160 && !BGM.ready; i++) await wait(50); await wait(2400); /* 前の曲の残響が消えるまで待つ */ let k = 0; for (let i = 0; i < 45; i++) { k = Math.max(k, BGM.peak()); await wait(40); } out[m] = k; }
       delete scene._syncBgm; const mood = async (mo, ov) => { scene.state.month = mo; scene.overlay = ov; await wait(200); return BGM.mood; };
       const ev = { type: 'historicalEvent', event: ALL_GAME_EVENT_DEFS.find(e => e.id === 'honnoji') };
       return { out, moods: [await mood(5, null), await mood(1, null), await mood(5, ev)] };
@@ -138,11 +162,47 @@ async function run(browser, fault, quiet, only) {
     say(3, r.moods.join() === 'map,mapWinter,event', '季節と出来事で曲が替わる', r.moods.join('→'));
     await done(p);
   })());
+  if (want(10)) for (const calm of [false, true]) jobs.push((async () => {
+    const p = await open(calm ? { reducedMotion: 'reduce' } : {}); await p.evaluate(() => { __map(); }); await p.waitForTimeout(2500);
+    const r = await p.evaluate(async () => {
+      const s = game.scene, wait = ms => new Promise(r => setTimeout(r, ms)), G = window.SengokuMapGL, cv = document.querySelector('canvas'), L = s._networkLayer(), lane = L.sea[0]; if (!lane) return { none: 1 };
+      const at = lane.pts[lane.o.ports.find(q => q[0] === '酒田湊')[1]]; s.cam.zoom = 5; s.cam.cx = at[0]; s.cam.cy = at[1]; s._clampCam(); s._networkNames = () => {}; const sl = s._drawSeaLanes; s._drawSeaLanes = () => {}; await wait(700);
+      const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d', { willReadFrequently: true }), box = [cv.width * .15, cv.height * .15, cv.width * .7, cv.height * .7];
+      const grab = src => { x.clearRect(0, 0, 640, 360); x.drawImage(src, ...box, 0, 0, 640, 360); return x.getImageData(0, 0, 640, 360).data; };
+      const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height; G.drawSea(m.getContext('2d')); const mask = grab(m), a = grab(cv); await wait(900); const b = grab(cv); await wait(900); const d = grab(cv);
+      let sea = 0, seaMove = 0, still2 = 0, land = 0, landMove = 0; for (let i = 0; i < a.length; i += 4) { const e = Math.abs(a[i + 1] - b[i + 1]), f = Math.abs(b[i + 1] - d[i + 1]); if (mask[i + 3] > 250) { sea++; seaMove += e; still2 += f; } else if (mask[i + 3] === 0) { land++; if (e > 12) landMove++; } }
+      s._drawSeaLanes = sl; await wait(200); const F = L.fleet[0], p0 = F.ships.map(q => q.at); await wait(1500); const moved = F.ships.filter((q, i) => Math.abs(q.at - p0[i]) > .5).length;
+      return { waving: G.ready && G.waving, sea, move: seaMove / sea, move2: still2 / sea, landMove: landMove / land, moved, ships: F.ships.length, p: lane.o.p, ports: lane.o.ports.length };
+    });
+    // 航路が陸に触れていないか（海陸の地図 terrain-field の R が 128 未満なら海）
+    const wet = r.none ? 1e9 : await p.evaluate(async P => { const im = new Image(); im.src = 'assets/sengoku/map/terrain-field.webp'; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const D = x.getImageData(0, 0, c.width, c.height).data, k = c.width / 1672; let n = 0; for (let i = 1; i < P.length; i++) for (let j = 0; j <= 8; j++) { const X = Math.round((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * j / 8) * k), Y = Math.round((P[i - 1][1] + (P[i][1] - P[i - 1][1]) * j / 8) * k); if (D[(Y * c.width + X) * 4] > 130) n++; } return n; }, r.p);
+    if (calm) say(10, Math.min(r.move, r.move2) < .2 && r.moved === 0, '「動きを減らす」では波も船も止まる', `波の変化 ${(r.move ?? 0).toFixed(2)} 動いた船 ${r.moved}`);
+    else { say(10, r.move > 1.2 && r.move2 > 1.2 && r.landMove < .05, '海の波が動き続け、陸は動かない', `海の変化 ${(r.move ?? 0).toFixed(1)}→${(r.move2 ?? 0).toFixed(1)} 陸 ${((r.landMove ?? 0) * 100).toFixed(1)}%`);
+      say(10, wet === 0 && r.ports >= 15 && r.moved >= r.ships * .5, '日本海の航路が海だけを通り、船が進む', `湊${r.ports} 陸に触れる点${wet} 動いた船${r.moved}/${r.ships}`); }
+    await done(p);
+  })());
+  if (want(11)) jobs.push((async () => {
+    const p = await open();
+    const r = await p.evaluate(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.ensure(); BGM.setMode('sfx'); BGM.start(); __map()._syncBgm = () => {}; await wait(500); const calls = [], play = SFX.play.bind(SFX); SFX.play = (n, o) => { const ok = play(n, o); calls.push(n + (ok ? '' : '×')); return ok; };
+      // 太鼓を除いた声だけの大きさを、時間を追って測る（声の高さの帯）
+      const fin = async win => { calls.length = 0; const st = game.scene.state, fake = Object.create(BattleScene.prototype); fake.state = st; fake.ctx = {}; fake.playerSide = 'atk'; const keep = window.applyBattleResult; try { applyBattleResult = () => {}; fake._finishWithCounts(game, win, 100, 10, 'x'); } finally { applyBattleResult = keep; } return calls.slice(); };
+      for (let i = 0; i < 200 && BGM.peak() > .003; i++) await wait(50);
+      const won = await fin(true), v = []; for (let i = 0; i < 85; i++) { await wait(100); v.push(BGM.voice()); }
+      const on = v.map(q => q > .008), loud = on.filter(Boolean).length; await wait(2500);
+      await fin(true); await wait(1500); BGM.setMood('map'); await wait(2600); const after = BGM.voice(); const lost = await fin(false);
+      return { won, lost, loud, after, max: Math.max(...v), thirds: [0, 1, 2].map(k => Math.max(...v.slice(5 + k * 27, 5 + k * 27 + 26))) };
+    });
+    say(11, r.won.join() === 'victory' && r.lost.join() === 'defeat', '勝てば勝鬨、負ければ別の音', `勝ち:${r.won} 負け:${r.lost}`);
+    say(11, r.thirds.every(q => q > .02) && r.loud > 35, '「えい、えい、おー」が三度聞こえる', `三度の大きさ ${r.thirds.map(q => q.toFixed(3)).join(' ')} 鳴った時間 ${(r.loud / 10).toFixed(1)}秒`);
+    say(11, r.after < .01, '途中で次の場面へ移ると止む', r.after.toFixed(3));
+    await done(p);
+  })());
   if (want(4)) jobs.push((async () => {
     const p = await open();
     const r = await p.evaluate(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.ensure(); BGM.setMode('sfx'); await wait(700); const out = {}, floor = BGM.peak();
-      for (const n of SFX.names) { const ok = SFX.play(n); let k = 0; for (let i = 0; i < 14; i++) { await wait(40); k = Math.max(k, BGM.peak()); } out[n] = ok ? k : -1; for (let i = 0; i < 60 && BGM.peak() > .004; i++) await wait(50); }
+      for (const n of SFX.names) { const ok = SFX.play(n); let k = 0; for (let i = 0; i < 14; i++) { await wait(40); k = Math.max(k, BGM.peak()); } out[n] = ok ? k : -1; for (let i = 0; i < 280 && BGM.peak() > .004; i++) await wait(50); /* 勝鬨は8秒ほど続く */ }
       return { out, floor };
     });
     const bad = Object.entries(r.out).filter(([, v]) => !(v > .015)).map(([k, v]) => k + '=' + v.toFixed(3));
@@ -217,6 +277,67 @@ async function run(browser, fault, quiet, only) {
     say(9, !r.wet.length, '建物に川が重ならない', r.wet.join('、') || '0件');
     say(9, !r.hop.length, '街道と川が海をまたがない', r.hop.join('、') || '0件');
     say(9, !r.stale && r.kept, '端末に残った古い座標だけを捨てる');
+    await done(p);
+  })());
+  if (want(12)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(async () => {
+      for (let i = 0; i < 200 && !ASSETS.img.mapLayerField; i++) await new Promise(r => setTimeout(r, 50)); const M = SengokuMarch, plan = M.planSallies, o = {}; __map()._syncBgm = () => {};
+      const setup = sally => { const st = buildGameState(1560, 'takeda', 'normal'), s = new MapScene(st); game.changeScene(s); s._syncBgm = () => {}; s.overlay = null; st.uprisings = []; st.provinces.kai.soldiers = 6000; st.daimyo.takeda.rice = 900; Object.values(st.provinces).forEach(q => { q.soldiers = Math.round(q.soldiers); });
+        s._openMarch('kai', 'suruga'); s.march.troops = 2000; s.march.maxSend = 5000; M.planSallies = (a, b, c) => plan(a, b, c, () => sally ? .01 : .999); s._confirmMarch(game, false); M.planSallies = plan; return s; };
+      const sum = st => Object.values(st.provinces).reduce((n, q) => n + q.soldiers, 0) + (st.marching ? st.marching.ctx.attacker.soldiers + st.marching.sallies.filter(x => x.state === 'out' || x.state === 'clash').reduce((n, x) => n + x.soldiers, 0) : 0);
+      const go = (s, until) => { for (let i = 0; i < 4000 && !until(s); i++) s.update(.05, game); return !!until(s); };
+      let s = setup(true), st = s.state, m = st.marching; const N0 = sum(st), P = m.path, len = M.total(P); o.start = m.phase === 'move' && !s.overlay && P.length > 10; o.ends = Math.hypot(P[0][0] - s._castlePx('kai')[0], P[0][1] - s._castlePx('kai')[1]) + Math.hypot(P.at(-1)[0] - s._castlePx('suruga')[0], P.at(-1)[1] - s._castlePx('suruga')[1]);
+      // 街道の上を歩いているか（道のりのうち、街道から3画素以内の割合）と、海を渡っていないか
+      const N = SENGOKU_NETWORK.roads.filter(q => q.k !== 9), seg = (q, a, b) => { const X = b[0] - a[0], Y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * X + (q[1] - a[1]) * Y) / (X * X + Y * Y || 1))); return Math.hypot(q[0] - a[0] - X * t, q[1] - a[1] - Y * t); }; let on = 0, wet = 0, n = 0;
+      const TK = M.path(s._castlePx('mikawa'), s._castlePx('suruga'), ASSETS.img.mapLayerField); // 東海道でつながる岡崎〜駿府
+      for (let d = 0; d < M.total(TK); d += 1.5, n++) { const q = M.pointAt(TK, d); if (M.isSea(q)) wet++; if (N.some(v => v.p.some((b, i) => i && seg(q, v.p[i - 1], b) < 3))) on++; } o.road = on / n; o.wet = wet;
+      const d0 = m.d; for (let i = 0; i < 12; i++) s.update(.05, game); o.moved = m.d - d0; const x = document.createElement('canvas').getContext('2d'); let drawn = 0; const da = M.drawArmy; M.drawArmy = (...a) => { drawn++; return da(...a); };
+      o.out = go(s, q => q.state.marching.sallies.some(x => x.state === 'out')); s.draw(document.querySelector('canvas').getContext('2d'), game); o.pieces = drawn; M.drawArmy = da; o.sum1 = sum(st) - N0;
+      // 途中で閉じても、保存した所から続く
+      const saved = JSON.parse(JSON.stringify(st)); s = new MapScene(saved); game.changeScene(s); s._syncBgm = () => {}; st = s.state; o.resume = !!st.marching && !s.overlay && Math.abs(st.marching.d - m.d) < 1;
+      o.clash = go(s, q => q.overlay && q.overlay.type === 'marchClash'); const sl = s.overlay.s, a = M.pointAt(st.marching.path, st.marching.d), b = M.pointAt(sl.path, sl.d); o.gap = Math.hypot(a[0] - b[0], a[1] - b[1]); o.sum2 = sum(st) - N0;
+      const save = JSON.stringify(st), arb = autoResolveBattle, owner = st.provinces[sl.pid].owner, res = w => () => ({ attackerWins: w, atkSurvivors: w ? 1500 : 400, defSurvivors: 300 });
+      window.autoResolveBattle = res(true); const lost = 2000 - 1500 + sl.soldiers - 300; st.marching.ctx.attacker.soldiers = 2000; const N1 = sum(st); s._fightSally(game, sl, false); o.win = [st.provinces[sl.pid].owner === owner, !!st.marching, s.overlay.type, N1 - sum(st) - lost];
+      s.overlay = null; st.pendingRewards = null; o.arrive = go(s, q => q.overlay && q.overlay.type === 'battleType'); o.troops = s.overlay && s.overlay.ctx && s.overlay.ctx.attacker.soldiers; o.gens0 = st.marching.ctx.attacker.generals.length; const N2 = sum(st); s._returnMarch(game); o.back = [!st.marching, sum(st) - N2, st.provinces.kai.generals.every(g => st.generals[g].location === 'kai')];
+      const L = JSON.parse(save); s = new MapScene(L); game.changeScene(s); s.state.marching.ctx.attacker.soldiers = 2000; const N3 = sum(L), q = L.marching.sallies.find(x => x.state === 'clash'), sent = L.marching.ctx.attacker.generals.slice(); window.autoResolveBattle = res(false); s._fightSally(game, q, false); window.autoResolveBattle = arb;
+      o.lose = [!L.marching, L.provinces.kai.owner, N3 - sum(L) - (1600 + q.soldiers - 300), sent.every(g => !L.generals[g].alive || L.provinces.kai.generals.includes(g))];
+      s = setup(false); o.quiet = !s.state.marching.sallies.length && go(s, q => q.overlay && q.overlay.type === 'battleType'); return o;
+    });
+    const j = JSON.stringify(r); say(12, r.start && r.ends < 1 && r.moved > 1 && r.pieces >= 2, '出陣すると駒が出陣元から出陣先へ進む', `${r.moved.toFixed(1)}画素 駒${r.pieces}`); say(12, r.road > .7 && r.wet === 0, '駒は街道に沿い、海を歩かない', `街道の上 ${Math.round(r.road * 100)}% 海 ${r.wet}`);
+    say(12, r.out && r.clash && r.gap <= 8 && r.quiet, '敵城が打って出て、駒が重なると野戦になる（出ない時はそのまま着く）', j); say(12, r.sum1 === 0 && r.sum2 === 0 && r.resume, '兵が増えも消えもせず、途中で閉じても続きから進む', `${r.sum1} ${r.sum2}`);
+    say(12, r.win[0] && r.win[1] && r.win[2] === 'battleResult' && r.win[3] === 0 && r.arrive && r.troops === 1500 && r.gens0 > 0, '野戦に勝っても城は取らず、残った兵で進む', j); say(12, r.back.every((v, i) => i === 1 ? v === 0 : v) && r.lose[0] && r.lose[1] === 'takeda' && r.lose[2] === 0 && r.lose[3], '引き返す・敗れると、兵と将が出陣元へ戻る', JSON.stringify([r.back, r.lose]));
+    await done(p);
+  })());
+  if (want(13)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(async () => {
+      for (let i = 0; i < 200 && !ASSETS.img.mapLayerField; i++) await new Promise(r => setTimeout(r, 50)); const o = {}, s = __map(); s._syncBgm = () => {}; s.overlay = null; const st = s.state, me = st.playerDaimyo, pid = ownedProvinces(st, me)[0], q = st.provinces[pid]; st.uprisings = []; q.soldiers = 3000; q.development = 60;
+      for (let i = 0; i < 200; i++) s._maybeUprise(st, pid, 60); o.calm = st.uprisings.length; let n = 0; q.minchu = 8; while (!st.uprisings.length && n++ < 200) s._maybeUprise(st, pid, 8); o.rise = st.uprisings.length; const u = st.uprisings[0], sc = s._uprisingScreen(u), a = s._uprisingAt(u), c = s._castlePx(pid); o.near = Math.hypot(a[0] - c[0], a[1] - c[1]); o.sea = SengokuMarch.isSea(a);
+      let drawn = 0; const dm = SengokuMarch.drawMob; SengokuMarch.drawMob = (...x) => { drawn++; return dm(...x); }; for (let i = 0; i < 10; i++) s.update(.05, game); s.draw(document.querySelector('canvas').getContext('2d'), game); o.seen = drawn > 0 && !s.overlay; for (let i = 0; i < 80 && !s.overlay; i++) s.update(.05, game); SengokuMarch.drawMob = dm;
+      o.ask = s.overlay && s.overlay.type; o.btn = s._overlayButtons().map(b => b.jp).join(); const no = s._overlayButtons().find(b => b.jp === 'いいえ'); no.action(game); o.no = !s.overlay && st.uprisings.length === 1; const d0 = q.development, n0 = u.n; s._processUprisings(st); o.grow = [d0 - q.development, u.n > n0, u.asked === false];
+      s.overlay = { type: 'uprising', u }; s._overlayButtons().find(b => b.jp.startsWith('はい')).action(game); await new Promise(r => setTimeout(r, 300)); const B = game.scene; o.battle = B.constructor.name + '/' + B.battleType + '/' + B.stacks.filter(x => x.side === 'def').every(x => !x.gen && /百姓|地侍/.test(x.name)); const sent = B.ctx.attacker.soldiers, s0 = q.soldiers, gens = q.generals.length, mc = q.minchu;
+      B._finishWithCounts(game, true, sent - 100, 0, ''); o.win = [st.uprisings.length === 0, s0 - q.soldiers === 100, q.minchu > mc, q.owner === me, st.pendingResult && st.pendingResult.uprising]; st.pendingResult = null;
+      st.uprisings = [{ pid, n: 900, months: 0, asked: true }]; const s2 = new MapScene(st); game.changeScene(s2); s2.overlay = null; const s1 = q.soldiers, f = s2._uprisingForce(st.uprisings[0]); applyBattleResult(st, { uprising: true, srcId: pid, dstId: pid, attacker: { daimyo: me, soldiers: f.soldiers, generals: [] }, defender: { daimyo: null, soldiers: 900, generals: [] } }, { attackerWins: false, atkSurvivors: 200, defSurvivors: 500 }); o.lose = [st.uprisings[0].n === 500, s1 - q.soldiers === f.soldiers - 200, q.owner === me];
+      for (let i = 0; i < 4; i++) s2._processUprisings(st); o.end = st.uprisings.length === 0; return o;
+    });
+    say(13, r.calm === 0 && r.rise === 1 && r.near < 30 && !r.sea && r.seen, '民忠が低い城のそばに一揆の駒が現れる（高ければ起きない）', JSON.stringify(r)); say(13, r.ask === 'uprising' && /はい/.test(r.btn) && r.no, '駒を見せてから「収めに出陣しますか」を尋ねる', r.btn);
+    say(13, r.battle === 'BattleScene/field/true', '「はい」で一揆勢との合戦が始まる', r.battle); say(13, r.win.every(Boolean) && r.lose.every(Boolean), '鎮めれば民忠が戻り、敗れれば居座る（城は奪われず、兵の数も合う）', JSON.stringify([r.win, r.lose])); say(13, r.grow[0] > 0 && r.grow[1] && r.grow[2] && r.end, '見送ると荒れて増え、四月で散る', JSON.stringify(r.grow));
+    await done(p);
+  })());
+  if (want(14)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(() => {
+      const T = SengokuTales, o = {}, mk = () => { const st = buildGameState(1560, 'oda', 'normal'), s = new MapScene(st); game.changeScene(s); s._syncBgm = () => {}; s.overlay = null; st.daimyo.oda.gold = 9000; return s; }; let s = mk(), st = s.state; const foe = q => s._isFoe(q), own = () => ownedProvinces(st, 'oda').length;
+      st.provinces.owari.soldiers = 9000; o.none = T.shaken(st, foe).length; T.afterBattle(st, { won: false, pid: 'owari', foe: 'imagawa', gens: [], mine: 1, theirs: 1 }); o.lost = st.rumors.length; T.afterBattle(st, { won: true, pid: 'owari', foe: 'imagawa', gens: [], mine: 2000, theirs: 5000 }); const r0 = T.reach(st.rumors[0]), g0 = st.daimyo.oda.gold; T.monthly(st); o.spread = T.reach(st.rumors[0]) - r0; o.far = T.shaken(st, foe).length;
+      let ev = null; for (let i = 0; i < 200 && !ev; i++) { st.lastEnvoy = -9; ev = T.envoy(st, foe); } o.envoy = !!ev; if (ev) { const n = own(), line = ev.choices[0].effect(st); o.join = own() - n; o.line = line; o.fix = reconcileAffiliations(st); } for (let i = 0; i < 4; i++) T.monthly(st); o.fade = st.rumors.length;
+      const e0 = T.roadEffect(st, 'owari'), G = st.daimyo.oda.gold; T.buildRoad(st, 'owari'); const e1 = T.roadEffect(st, 'owari'); T.buildRoad(st, 'owari'); T.buildRoad(st, 'owari'); o.road = [e1.speed > e0.speed, e1.rice < e0.rice, e1.sally < e0.sally, st.daimyo.oda.gold < G, !T.buildRoad(st, 'owari')]; const m = { route: ['owari', 'mikawa'], srcId: 'owari', dstId: 'mikawa' }, rice = s._marchLogistics(m, 9000).rice; st.provinces.owari.road = 0; o.rice = s._marchLogistics(m, 9000).rice > rice;
+      s = mk(); st = s.state; let w = null; for (let i = 0; i < 300 && !w; i++) { st.lastWish = -9; w = T.wish(st); } o.wish = !!w; const g = st.generals[w.gid]; w.choices[0].effect(st); o.promise = T.promises(st).length; o.counsel = (s._counselMemo = null, s._counsel().some(c => /との約束/.test(c.jp)));
+      const set = k => { st.wishes = [{ gid: w.gid, kind: k, from: g.location, until: st.turn + 3 }]; g.loyalty = 60; }; const f = won => T.afterBattle(st, { won, pid: 'owari', foe: 'imagawa', gens: [w.gid], mine: 1, theirs: 1 }); set('valor'); f(true); o.kept = g.loyalty; set('rest'); f(true); o.broke = g.loyalty; set('rest'); st.turn += 3; T.monthly(st); o.rested = g.loyalty; set('valor'); st.turn += 3; T.monthly(st); o.late = g.loyalty;
+      delete st.wishes; delete st.rumors; delete st.taleLog; T.monthly(st); return o;
+    });
+    say(14, r.none === 0 && r.lost === 0 && r.spread > 0 && r.far > 0 && r.fade === 0, '勝ち戦の風聞だけが広がり、やがて消える', JSON.stringify(r)); say(14, r.envoy && r.join === 1 && r.fix === 0, '使者を受け入れると城と武将が味方になる', r.line); say(14, r.road.every(Boolean) && r.rice, '道普請で行軍が速く、兵糧が軽く、迎撃が減る', JSON.stringify(r.road));
+    say(14, r.wish && r.promise === 1 && r.counsel && r.kept === 74 && r.broke === 50 && r.rested === 74 && r.late === 50, '家臣との約束は、果たせば忠誠が上がり破れば下がる', JSON.stringify([r.kept, r.broke, r.rested, r.late]));
     await done(p);
   })());
   // 1つが止まっても、ほかの検査は最後まで行う

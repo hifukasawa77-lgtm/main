@@ -211,6 +211,11 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   元服13歳・没年の判定は既存実装が持っており、シナリオごとの登場可否は自動で決まる
 - **一度に全部を要求しない**。後読みは同時4枚まで＋1枚60秒上限（`DEFERRED_LOAD_CONCURRENCY` / `DEFERRED_LOAD_TIMEOUT_MS`）。`ASSETS.img` は Proxy で、描画側が未ロードのキーに触れた瞬間そのアセットをキューの最優先へ引き上げる（先読み順の決め打ちに頼らない）
 - **施設・城グラフィックには未ロード時のフォールバック描画がある**（仮のベクター図形＝白い箱）。読み込みが遅いとこれが長時間表示され「画像が壊れている」ように見える。アイコンの不具合を調べるときは、primary が生きていると再現しないので `ASSETS.img` から該当キーを消してフォールバック経路を直接確かめること
+- **曲は「主題＋編成＋太鼓」の表 `SONGS` から組み立てる**（大河ドラマ風の合奏。音源ファイルは無い）。合奏音・太鼓・勝鬨の声は初回に作るので、`warm()` が奏者ひとりぶんずつ区切って用意し（一度に作ると画面が0.1秒単位で止まる）、`BGM.ready` まで曲の頭を待つ。検査も `ready` を待ってから測る
+- **海の波（`sengoku-map-gl.js` の `drawWaves`）と日本海の航路・船（`bake-sengoku-network.mjs` の `SEA`）**は「動きを減らす」で止まる。航路の湊を変えたら焼き直す（陸を通ると検査10が落ちる）
+- **出陣は確定した瞬間に兵が城を出て、`state.marching` の駒が街道を進む**（`sengoku-march.js`。着いてから戦の方式を選ぶ）。敵城の迎撃（`sallies`）は、打って出た瞬間に城の兵から引き、`settleSallies()` か `applyInterceptResult()` で必ず戻す（忘れると例外も出ずに兵が消える。検査12が総数を数える）。道中の野戦 `ctx.intercept` と一揆 `ctx.uprising` は**城の持ち主を変えない**ので `applyBattleResult` の先頭で分ける。行軍中の武将は `generalsInTransit()` に入れる（入れないと所属の後始末が浪人にする）
+- **一揆は自家の城だけ `state.uprisings` に駒として出す**（民忠35未満。`_maybeUprise`→`_askUprising`）。他家は従来どおり数値だけ。**風聞・道普請・家臣の願いは `sengoku-tales.js`**（`state.rumors` / `province.road` / `state.wishes`。無くても動くので古いセーブも読める）。合戦の結果を増やしたら `SengokuTales.afterBattle` も呼ぶ
+- **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁
 
