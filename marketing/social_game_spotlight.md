@@ -1231,13 +1231,13 @@ Free in your browser, no install required.
 #ブラウザゲーム #個人開発 #ボードゲーム
 ```
 
-## 百鬼演武録 / Hyakki Enburok (`hyakki`)
+## 百鬼演武録 / Hyakki Enburoku (`hyakki`)
 
 ### game-hyakki-x-ja
 ```
 ⚔️ 百鬼演武録
 
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1247,9 +1247,9 @@ Free in your browser, no install required.
 
 ### game-hyakki-x-en
 ```
-⚔️ Hyakki Enburok
+⚔️ Hyakki Enburoku
 
-Japanese-style 2D fighting game — blind swordsman vs demon thief
+Japanese-style 2D fighting game — 8 fighters, arcade, versus and training
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1260,7 +1260,7 @@ Free in your browser, no install required.
 ### game-hyakki-bsky-ja
 ```
 ⚔️ 百鬼演武録
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
 #ブラウザゲーム #個人開発 #アクションゲーム
