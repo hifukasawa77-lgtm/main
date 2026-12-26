@@ -140,10 +140,16 @@ node scripts/verify-castle-layouts.mjs                      # 全24城を機械�
 ## 三国志・天下三分の必須チェック（sanguo.html を触ったら必ず実行）
 
 ```bash
-node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（17項目）
+node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（19項目）
+node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入15種、--part=1/3 で分割）
 node scripts/verify-known-bug-patterns.mjs # GENERAL_IDSの末尾追加チェック含む（横断・全ゲーム共通）
 ```
 
+- **2026-12 の大改修で5つの部品に分けた**: `assets/js/sanguo-audio.js`（音）/ `-gfx.js`（描画。規則に触らない）/ `-movies.js`（絵巻の再生）/ `-systems.js`（国策・決断・成長・戦法・陣形）/ `-duel.js`（一騎打ち）。
+  規則の補正は `sanguo.html` から `SYS.◯◯` で呼ぶ。変えたら `sanguo.html` の `?v=` を上げる（sw.js は cache-first）。素材の出どころは `assets/sanguo/README.md`
+- **地図の座標は `GFX.MW`/`MH`（1774×887）基準**。絵（`art/map-hd.webp`）の実寸で計算しない。`art/provinces.webp` は州番号を色に詰めた**データ画像**なので、可逆のまま扱う（再圧縮すると州境が崩れる）
+- **型抜きは「塗ってから `destination-in`」**。`source-in` のままタイルを並べると、1枚貼るたびに前のタイルが消え、例外も出ずに森と水がのっぺりする（2026-12-27）
+- **決断待ち（`state.pending`）の間は巡が進まない**。新しい盤面を始める経路では必ず `SYS.reset()` を通す（残すと「次のターン」が無反応になる）
 - 検査は `window.__SANGUO_TEST=true` を `addInitScript` で立てて `window.SANGUO_DEBUG` ブリッジを開ける。
   新しい関数・定数を足したら**このブリッジにも追加する**（追加し忘れると検査側が `is not a function` で落ちる）
 - **AI の集計値（最大勢力の都市数・所有者交代の頻度）は乱数の種を固定していないので試行ごとに大きく揺れる**。

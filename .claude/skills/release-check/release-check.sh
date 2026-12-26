@@ -240,6 +240,7 @@ req_prefix(){ grep -q "^$1" <<< "$CHANGED_ALL" && printf '%s\n' "$2"; }
 REQ=$( {
   req_for sengoku.html      "node scripts/verify-sengoku-boot.mjs / verify-castle-csv.mjs / verify-castle-layouts.mjs / verify-map-assets.mjs / verify-force-list.mjs / verify-sengoku-balance.mjs / verify-sengoku-affiliation.mjs / verify-sengoku-presentation.mjs"
   req_for sanguo.html       "node scripts/verify-sanguo-boot.mjs"
+  req_for sanguo.html       "node scripts/verify-sanguo-plus.mjs"
   req_for synth-eq.html     "node scripts/verify-synth-eq.mjs（UI変更時は gen-synth-eq-og.mjs も）"
   req_for genpei.html       "node scripts/verify-genpei-boot.mjs / verify-genpei-kyoten.mjs / verify-genpei-balance.mjs"
   req_for siro_ichi.csv     "node scripts/verify-castle-csv.mjs"

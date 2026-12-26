@@ -33,7 +33,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
-  '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav'
+  '.m4a': 'audio/mp4', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav'
 };
 
 function serve(root) {
@@ -65,7 +65,12 @@ async function run(port) {
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + (e.message || String(e))));
   page.on('console', m => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
-  page.on('requestfailed', r => errors.push('requestfailed: ' + r.url().slice(-90)));
+  // 絵巻（動画）は、画面を離れると読み込みを自分で打ち切る。実体が在るものの中断だけを数えない
+  page.on('requestfailed', r => {
+    const rel = decodeURIComponent(new URL(r.url()).pathname).slice(1);
+    if (/\.mp4$/.test(rel) && (r.failure() || {}).errorText === 'net::ERR_ABORTED' && fs.existsSync(path.join(ROOT, rel))) return;
+    errors.push('requestfailed: ' + r.url().slice(-90));
+  });
   // Chrome の 404 由来 console.error は URL を持たない。応答側でも拾って場所を特定できるようにする。
   page.on('response', r => { if (r.status() >= 400) errors.push(`HTTP ${r.status()}: ${r.url().slice(-90)}`); });
 
