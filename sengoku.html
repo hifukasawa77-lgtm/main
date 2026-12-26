@@ -1623,6 +1623,7 @@
 <script src="assets/sengoku/general_lifespans.js"></script>
 <script src="assets/sengoku/general_chronicles_researched.js"></script>
 <script src="achievements/sengoku-achievements.js"></script>
+<script src="assets/js/sengoku-history.js?v=1"></script>
 <script>
 'use strict';
 
@@ -10001,7 +10002,7 @@ class TitleScene extends GameKit.Scene {
         const pd=daimyoOf(st).find(d=>d.id===st.playerDaimyo);
         const diff=DIFFICULTIES[st.difficulty];
         T(ctx, (pd?pd.nameJP:'?')+'家　'+(st.scenarioNameJP||''), b.x+36, b.y+60, {size:30, weight:'bold', color: enabled?'#f1e6cf':'#8b93a3'});
-        T(ctx, st.year+'年 / ターン'+st.turn+(diff?(' / '+diff.jp):''), b.x+36, b.y+100, {size:20, color:'#9fb2c6'});
+        T(ctx, st.year+'年 / ターン'+st.turn+(diff?(' / '+diff.jp):'')+(st.historical?' / 史実モード':''), b.x+36, b.y+100, {size:20, color:'#9fb2c6'});
       } else {
         T(ctx, '（空きスロット） / Empty', b.x+36, b.y+66, {size:26, color:'#6b7688'});
       }
@@ -10174,7 +10175,7 @@ class ScenarioSelectScene extends GameKit.Scene {
     setCanvasViewportMode('fit');
     BGM.setMood('title'); BGM.start();
     this.particles = new GameKit.Particles(W, H, {count:56, colors:['#e8c07a','#a78bfa','#22d3ee']});
-    this.t=0; this.step='scenario'; this.scn=null; this.scenarioPage=0; this.scrollDaimyo=0; this.difficulty='normal';
+    this.t=0; this.step='scenario'; this.scn=null; this.scenarioPage=0; this.scrollDaimyo=0; this.difficulty='normal'; this.historical=false;
     this.buttons=[]; this._daimyoMaxScroll=0; this._daimyoViewport=null;
     // 導入画面のグラフィックを先読み（表示時のちらつき防止）。1枚ずつ順に温める。
     prefetchScenarioIntroArt((DATA.scenarios||[]).map(s=>s.id));
@@ -10225,6 +10226,7 @@ class ScenarioSelectScene extends GameKit.Scene {
     } else if (this.step==='difficulty'){
       const keys=['easy','normal','hard'];
       const cardW=1440, cardH=210, gap=54, startY=470;
+      [false,true].forEach((h,i)=>this.buttons.push({x:cx-cardW/2+i*(cardW/2+12), y:352, w:cardW/2-12, h:88, mode:h?'historical':'free', action:()=>{ this.historical=h; this._rebuild(); }}));
       keys.forEach((k,i)=>{
         this.buttons.push({x:cx-cardW/2, y:startY+i*(cardH+gap), w:cardW, h:cardH, diff:k, action:()=>{ this.difficulty=k; this.step='daimyo'; this.scrollDaimyo=0; this._rebuild(); }});
       });
@@ -10254,7 +10256,7 @@ class ScenarioSelectScene extends GameKit.Scene {
         if (y+layout.ch < layout.viewport.y || y > layout.viewport.y+layout.viewport.h) return;
         this.buttons.push({x:layout.gx+c*(layout.cw+layout.gapX), y, w:layout.cw, h:layout.ch, daimyo:d, accent:'rgba(255,255,255,0.3)', action:()=>{
           game.audio.jingle([{f:392,d:0.1},{f:523,d:0.1},{f:659,d:0.18}]);
-          const st=buildGameState(this.scn.id, d.id, this.difficulty); st.saveSlot=this.slot;
+          const st=buildGameState(this.scn.id, d.id, this.difficulty); st.saveSlot=this.slot; if (this.historical) st.historical=true;
           game.changeScene(new MapScene(st));
         }});
       });
@@ -10297,10 +10299,16 @@ class ScenarioSelectScene extends GameKit.Scene {
         } else { drawButton(ctx, b, this.t); }
       }
     } else if (this.step==='difficulty'){
-      T(ctx,'難易度を選択 / Choose Difficulty', W/2, 220, {size:60, weight:'bold', color:'#e8c07a', align:'center', shadow:true});
-      T(ctx, this.scn.year+'年 '+this.scn.nameJP+'　AIの強さと攻勢を決めます', W/2, 320, {size:28, color:'#9fb2c6', align:'center'});
+      T(ctx,'進め方と難易度を選択 / Choose Mode & Difficulty', W/2, 170, {size:60, weight:'bold', color:'#e8c07a', align:'center', shadow:true});
+      T(ctx, this.scn.year+'年 '+this.scn.nameJP+'　'+(this.historical?'AI大名は年表の年月に、史実どおりの城を攻めます。あなたの采配だけが歴史を変えます':'AI大名は国力と情勢を見て、思い思いに攻めます'), W/2, 280, {size:28, color:'#9fb2c6', align:'center'});
       for (const b of this.buttons){
-        if (b.diff){
+        if (b.mode){
+          const pick=(b.mode==='historical')===this.historical;
+          ctx.save(); ctx.beginPath(); ctx.roundRect(b.x,b.y,b.w,b.h,18);
+          ctx.fillStyle=pick?'rgba(232,192,122,0.26)':(b._hot?'rgba(232,192,122,0.12)':'rgba(255,255,255,0.05)'); ctx.fill();
+          ctx.strokeStyle=pick?'#e8c07a':'rgba(159,178,198,0.4)'; ctx.lineWidth=pick?4:2; ctx.stroke(); ctx.restore();
+          T(ctx, (pick?'● ':'○ ')+(b.mode==='historical'?'史実モード / Historical':'通常モード / Free'), b.x+b.w/2, b.y+24, {size:36, weight:'bold', color:pick?'#f6dfae':'#9fb2c6', align:'center'});
+        } else if (b.diff){
           const D=DIFFICULTIES[b.diff];
           ctx.save();
           ctx.beginPath(); ctx.roundRect(b.x,b.y,b.w,b.h,22);
@@ -12224,6 +12232,7 @@ class MapScene extends GameKit.Scene {
         '◆ 調略: 敵将の寝返り・流言。捕らえた敵将は戦後に登用可能',
         '◆ 寿命/下剋上: 武将は史実没年で死去、低忠誠は出奔。名将は補充が肝心',
         '◆ 難易度(新規時): AIの収入・攻勢・包囲志向が変化する',
+        '◆ 史実モード(新規時): 他家は史実の年月に史実の城を攻める。1591年まで',
       ]},
     ];
   }
@@ -12615,6 +12624,7 @@ class MapScene extends GameKit.Scene {
     if (st.delegateInternal) this._autoManagePlayer(st);
     // AI 各大名
     st.pendingDefenses=[];
+    SengokuHistory.month(st, aiLog); // 史実モード: 年表の月に当たる侵攻・独立・国替え
     daimyoOf(st).forEach(d=>{
       if (d.id===st.playerDaimyo || !(st.daimyo[d.id] && st.daimyo[d.id].alive)) return;
       runStrategicAI(st, d, aiLog);
@@ -12842,6 +12852,7 @@ class MapScene extends GameKit.Scene {
     Object.keys(st.generals).forEach(gid=>{
       const g=st.generals[gid]; if(!g||!g.alive) return;
       const owner=g.daimyo; if(!owner||lordSet.has(gid)) return;   // 当主自身は対象外
+      if (owner!==me && SengokuHistory.on(st)) return;             // 史実モードの他家は、年表に無い寝返り・謀叛を起こさない
       const gd=DATA.genById[gid]; if(!gd) return;
       const amb=(g.ambition!=null)?g.ambition:deriveAmbition(gd);
       const loy=(g.loyalty!=null)?g.loyalty:60;
@@ -16013,6 +16024,7 @@ class MapScene extends GameKit.Scene {
     const atk=c.attacker.daimyo?daimyoDef(st,c.attacker.daimyo):null;
     T(ctx, (c.attackerNameJP||(atk?atk.nameJP:'敵'))+'家が '+DATA.provById[c.dstId].nameJP+' へ侵攻', px+pw/2, py+104, {size:26, weight:'bold', color:'#f1e6cf', align:'center'});
     T(ctx, (c.attackerNameEN||(atk?atk.nameEN:'Enemy'))+' invades '+DATA.provById[c.dstId].nameEN, px+pw/2, py+146, {size:19, color:'#cbb6b6', align:'center'});
+    if (c.historical) T(ctx, '【史実】'+c.historical, px+pw/2, py+174, {size:20, weight:'bold', color:'#e8c07a', align:'center'});
     // 兵力比較
     const dGen=c.defender.generals.length, aGen=c.attacker.generals.length;
     T(ctx, '― 攻 / Attacker ―', px+pw*0.28, py+210, {size:22, color:'#f87171', align:'center'});
@@ -16432,9 +16444,10 @@ class MapScene extends GameKit.Scene {
     T(ctx, '諸国の動向 / News of the realm', px+pw/2, py+74, {size:18, color:'#9fb2c6', align:'center'});
     const D=difficultyOf(st);
     T(ctx, '難易度 '+D.jp, px+pw-34, py+34, {size:20, weight:'bold', color:D.color, align:'right'});
+    if (st.historical) T(ctx, '史実モード', px+pw-34, py+68, {size:18, weight:'bold', color:'#e8c07a', align:'right'});
     if (!log || !log.length){ T(ctx,'目立った動きはなかった。', px+pw/2, py+150, {size:22, color:'#9fb2c6', align:'center'}); }
     else {
-      log.slice(0,9).forEach((line,i)=>{ T(ctx, '・'+line, px+50, py+130+i*42, {size:20, color:'#cbd5e1'}); });
+      log.slice(0,9).forEach((line,i)=>{ if (line.startsWith('【史実')){ ctx.save(); ctx.font='20px "Hiragino Sans","Yu Gothic","Segoe UI",sans-serif'; if (ctx.measureText('・'+line).width>pw-100) line=line.split('  /  ')[0]; ctx.restore(); } T(ctx, '・'+line, px+50, py+130+i*42, {size:20, color:'#cbd5e1'}); });
       if (log.length>9) T(ctx, '…他 '+(log.length-9)+' 件', px+50, py+130+9*42, {size:18, color:'#7d93ab'});
     }
   }
@@ -16543,6 +16556,7 @@ function runAIDiplomacy(st, d, log){
     if (ally){ const dip=getDip(st,d.id,ally.id); dip.ally=false; dip.allianceUntil=0; adjustDip(st,d.id,ally.id,{relation:-8,trust:-10,hostility:5}); changeDiplomaticCredit(st,d.id,-5); }
   }
 }
+daimyoOf=SengokuHistory.wrapDaimyoOf(daimyoOf); // 史実モードで途中から興る家と、年代ごとの当主を加える
 function runStrategicAI(st, d, log){
   const diff=difficultyOf(st);
   runAIDiplomacy(st, d, log);
@@ -16581,7 +16595,7 @@ function runStrategicAI(st, d, log){
     if (prov.hasActed || prov.soldiers<800) continue;
     const legionPlan=legionForProvince(st,d.id,pid);
     // 敵隣接洲
-    const targets = neighborsOf(pid).filter(nb=>{ const pnb=st.provinces[nb]; if (!pnb) return false; const o=pnb.owner; return o!==d.id && !areAllied(st,d.id,o) && !inTruce(st,d.id,o) && !isVassalBond(st,d.id,o); });
+    const targets = neighborsOf(pid).filter(nb=>{ const pnb=st.provinces[nb]; if (!pnb) return false; const o=pnb.owner; return o!==d.id && SengokuHistory.mayAttack(st,d.id,nb) && !areAllied(st,d.id,o) && !inTruce(st,d.id,o) && !isVassalBond(st,d.id,o); });
     if (!targets.length) continue;
     // 最も弱い/価値ある標的（難易度が高いほどプレイヤー領を優先的に狙う）
     let best=null, bestScore=-1;
