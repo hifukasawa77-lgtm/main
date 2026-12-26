@@ -48,7 +48,7 @@ function strike(st,kind,seed){
     else if (kind==='quake'){ const k=braceOf(p)?.4:1; dev(pid,9*s*k); men(pid,.05*s*k); mind(pid,-5*k); if (!braceOf(p)&&(p.castleLevel||1)>2&&srand(st)<.25){ p.castleLevel--; L(pid,'wall',-1); } p.shook=st.turn; }
     else if (kind==='erupt'){ dev(pid,8*s); take(pid,4*s); mind(pid,-6); }
     else if (kind==='flood'){ const k=[1,.6,.3,.06][dikeOf(p)]; dev(pid,11*s*k); men(pid,.05*s*k); take(pid,4*s*k); mind(pid,-8*k); p.flooded=st.turn; if (p.owner===me&&dikeOf(p)) (e.held=e.held||[]).push(pid); if (p.owner!==me&&dikeOf(p)<3&&srand(st)<.4) p.dike=dikeOf(p)+1; }
-    else if (kind==='famine') hunger(st,p);
+    else if (kind==='famine'){ const b=[p.soldiers,p.development||0,p.minchu??60]; hunger(st,p); L(pid,'men',p.soldiers-b[0]); L(pid,'dev',p.development-b[1]); if (p.owner===me) sum.mind=Math.min(sum.mind||0,p.minchu-b[2]); }
   }
   e.sum=sum; (Array.isArray(st.omens)?st.omens:(st.omens=[])).push(e); if (e.pids.some(p=>st.provinces[p].owner===me)&&(!st.omenAsk||KINDS[st.omenAsk.kind].good)){ st.omenAsk=e; art(kind); } return e;
 }
@@ -73,7 +73,7 @@ function monthly(st){
   if (on(.06)) put('quake',pick());
   if (on(.022)){ const V=(window.SENGOKU_NETWORK&&SENGOKU_NETWORK.peaks)||[]; if (V.length) put('erupt',V[Math.floor(srand(st)*V.length)].ja); }
   // 不作の土地は、蔵が細いと飢える
-  const lean=[]; P.forEach(pid=>{ const p=st.provinces[pid], d=st.daimyo[p.owner]; if (!(p.lean>0)) return; p.lean--; if (p.lean<=0) delete p.lean; if (!d||st.omens.some(e=>e.kind==='famine'&&e.pids.includes(pid))) return; const eat=riceConsumptionOf(st,p.owner), thin=(d.rice||0)<eat*3; if (srand(st)<(thin?.4:.012)*[1,.5,.2][granaryOf(p)]) lean.push(pid); });
+  const lean=[]; P.forEach(pid=>{ const p=st.provinces[pid], d=st.daimyo[p.owner]; if (!(p.lean>0)) return; const fresh=p.lean>=4; p.lean--; if (fresh) return; /* 凶作の月は飢えない。裁きで防ぐ間を置く */ if (p.lean<=0) delete p.lean; if (!d||st.omens.some(e=>e.kind==='famine'&&e.pids.includes(pid))) return; const eat=riceConsumptionOf(st,p.owner), thin=(d.rice||0)<eat*3; if (srand(st)<(thin?.4:.012)*[1,.5,.2][granaryOf(p)]) lean.push(pid); });
   if (lean.length){ lean.forEach(p=>delete st.provinces[p].lean); put('famine',lean); }
   return log;
 }
@@ -90,7 +90,7 @@ function ask(st){
     {jp:'残らず蔵へ納める',en:'Fill the storehouses',sub:'兵糧+'+R(n*2.5)+' / 民忠-3',effect:s=>{ s.daimyo[me].rice=R((s.daimyo[me].rice||0)+n*2.5); mind(s,-3); return T+'俵が天井まで積まれた（兵糧+'+R(n*2.5)+'・民忠-3）'; }},
     {jp:'余りを凶年に取り置く',en:'Lay it by for lean years',sub:'義倉+1段',on:granaryOf(st.provinces[m[0]])<2,effect:s=>{ const p=s.provinces[m[0]]; p.granary=clamp(granaryOf(p)+1,0,2); return T+castle(m[0])+'の義倉に取り置いた（義倉+1段）'; }}];
   else {
-    C=[{jp:'蔵を開いて民を救う（兵糧'+gift+'）',en:'Open the granaries',sub:'民忠+12'+(e.kind==='famine'?' / 飢饉が収まる':e.kind==='poor'?' / 飢饉を防ぐ':''),on:(d.rice||0)>=gift,effect:s=>{ s.daimyo[me].rice=R((s.daimyo[me].rice||0)-gift); mind(s,12); each(s,p=>{ delete p.lean; }); if (e.kind==='famine') (s.omens||[]).forEach(o=>{ if (o.kind==='famine') o.pids=o.pids.filter(p=>!m.includes(p)); }); return T+'蔵を開き、粥を配った（民忠+12'+(e.kind==='famine'?'・飢饉が収まった':'')+'）'; }}];
+    C=[{jp:'蔵を開いて民を救う（兵糧'+gift+'）',en:'Open the granaries',sub:'民忠+12'+(e.kind==='famine'?' / 飢饉が収まる':e.kind==='poor'?' / 飢饉を防ぐ':''),on:(d.rice||0)>=gift,effect:s=>{ s.daimyo[me].rice=R((s.daimyo[me].rice||0)-gift); mind(s,12); each(s,p=>{ delete p.lean; }); if (e.kind==='famine'||e.kind==='poor') (s.omens||[]).forEach(o=>{ if (o.kind==='famine') o.pids=o.pids.filter(p=>!m.includes(p)); }); return T+'蔵を開き、粥を配った（民忠+12'+(e.kind==='famine'?'・飢饉が収まった':'')+'）'; }}];
     if (e.kind==='flood'){ const low=m.slice().sort((a,b)=>dikeOf(st.provinces[a])-dikeOf(st.provinces[b]))[0]; C.push({jp:'堤を築き直す（'+(fix+40)+'貫）',en:'Rebuild the levee',sub:'堤+1段 / 開発+3',on:d.gold>=fix+40&&dikeOf(st.provinces[low])<3,effect:s=>{ s.daimyo[me].gold-=fix+40; const p=s.provinces[low]; p.dike=clamp(dikeOf(p)+1,0,3); each(s,q=>add(q,'development',3,0,100,0)); return T+castle(low)+'の堤を築き直した（堤+1段・開発+3）'; }}); }
     else C.push({jp:'金と人手を出して立て直す（'+fix+'貫）',en:'Pay for rebuilding',sub:'開発+7 / 民忠+4',on:d.gold>=fix,effect:s=>{ s.daimyo[me].gold-=fix; each(s,p=>{ add(p,'development',7,0,100,0); add(p,'minchu',4,0,100,60); }); return T+'普請の者を送り、暮らしを立て直した（開発+7・民忠+4）'; }});
     C.push({jp:'耐えてもらう',en:'Ask them to endure',sub:'費えなし / 民忠-5',effect:s=>{ mind(s,-5); return T+'手を打たなかった。民の目が冷たい（民忠-5）'; }});
