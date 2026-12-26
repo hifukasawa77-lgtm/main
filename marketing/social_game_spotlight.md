@@ -47,7 +47,7 @@ Free in your browser, no install required.
 ```
 🗡️ ファーレンクエスト
 
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -59,7 +59,7 @@ Canvas APIで作ったトップビューRPG
 ```
 🗡️ FAHREN QUEST
 
-Top-down RPG built with Canvas API
+Seamless-world action RPG with 8 dungeons, combos, dodges, levelling and quests. Mobile friendly
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -70,7 +70,7 @@ Free in your browser, no install required.
 ### game-zelda-bsky-ja
 ```
 🗡️ ファーレンクエスト
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
 #ブラウザゲーム #個人開発 #RPG

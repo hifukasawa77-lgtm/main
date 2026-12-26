@@ -5,7 +5,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 
 ## ファイル構成
 - `index.html` — メインポートフォリオページ（シングルページ）
-- `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
+- `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG。中身は `assets/fahren/js/`、詳細は `assets/fahren/README.md`）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
@@ -549,6 +549,20 @@ HandLandmarker）／判定層（`GestureEngine`・純粋ロジック）／作用
   向こうの**開発サーバ（`npm run dev`）はファイル・SQLite・statfs に触れず**「operation not permitted」・ディスク0GBになる（既存機能も同じ）。
   画面の確認は `npm run build && npm start` で行う。カメラを使う機能は Chromium の `--use-fake-device-for-media-stream
   --use-file-for-fake-video-capture=<写真から ffmpeg で作った .y4m>` で本物のモデルに映像を見せて確かめられる
+
+## ファーレンクエストの必須チェック（fahren_quest.html / assets/fahren/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-fahren-quest.mjs           # 世界の到達性→地面の継ぎ目→歩行→戦闘→迷宮→依頼→セーブ互換→転移→XSS→操作と画面幅（約20秒）
+node scripts/verify-fahren-quest.mjs --inject  # 故障を仕込んで検出できるか
+node scripts/bake-fahren-art.mjs [名前]        # 原画（assets/zelda-like/hd/*.svg）を変えたら焼き直す
+```
+
+- **地面は区画（チャンク）ごとに焼く。模様・ノイズは必ず世界座標で決め、影は「余白つきマスク」をずらして描く**。
+  切り取った後の絵をずらすと、区画の上端だけ影が欠けて水際に段差が出る（例外は出ない。2026-12-26 に踏んだ）
+- **格子に詰めた模様画像は、圧縮で隣のマスの色が端に滲む**。繰り返すと細い線に見えるので `heal()` で端をつなぐ
+- `assets/fahren/js/*.js` を変えたら `fahren_quest.html` の `?v=` を上げる（sw.js は cache-first）
+- セーブは v3。旧版 v1/v2 も読める（`parse()`）。読み込みは必ず `parse()` を通す
 
 ## Web Audio ページの必須チェック（synth-eq.html を触ったら必ず実行）
 
