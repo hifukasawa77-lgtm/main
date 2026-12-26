@@ -3,10 +3,10 @@
 (function (root) {
   'use strict';
   const B = root.BAKU, DIR = 'assets/bakumatsu/video/', V = '?v=1', NARRATOR = '語り / NARRATION　VOICEVOX:青山龍星', errors = [];
-  /* できている動画だけを並べる。ここに無い事件は取りに行かず（404を出さない）、合戦場の絵で代える */
   /* 語りを収録して多重化した動画だけ NARRATED に足す（利用条件の表記は、語りが入っているものにだけ出す） */
   const NARRATED = new Set([]);
-  const READY = new Set([]), ready = (id) => READY.has(id);
+  /* できている動画だけを並べる。ここに無い事件は取りに行かず（404を出さない）、合戦場の絵で代える */
+  const READY = new Set(['kurofune', 'washin', 'ansei', 'sakurada', 'namamugi', 'satuei', 'seihen', 'ikedaya', 'kinmon', 'first-choshu', 'shimonoseki', 'kozanji', 'ooda', 'satcho', 'second-choshu', 'taisei', 'toba', 'katsunuma', 'edojo', 'utsunomiya', 'funabashi', 'shirakawa', 'ueno', 'hatcho', 'nihonmatsu', 'akita', 'bonari', 'aizu-war', 'hakodate']), ready = (id) => READY.has(id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const poster = (id) => (ready(id) ? DIR + id + '.webp' + V : B.desk ? B.desk.eventArt(B.eventById[id]) : ''); let box = null, vid = null, done = null;
   const vol = () => { const s = B.audio.set; return s.muted ? 0 : Math.min(1, 0.25 + s.bgm * 1.1); };

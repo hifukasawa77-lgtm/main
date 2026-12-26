@@ -1,239 +1,63 @@
 #!/usr/bin/env node
 /*
- * verify-bakumatsu-map.mjs — 幕末風雲記の拠点が地図の正しい場所に載っているか機械検査する
+ * verify-bakumatsu-map.mjs — 幕末風雲記（藩主編）の拠点と街道が、日本地図の正しい場所に載っているか
  *
- * ★ 拠点のずれは例外もエラーも出さない。「起動して例外0件」の検査は素通りするので、
- *   実際に描かれた拠点の画面座標を地図画像へ逆写像して陸/海を確かめるところまでやる。
- * ★ 地図の敷き方は CSS の background-size / position と game.js の MAP_FIT / MAP_FOCUS の
- *   二箇所にある。片方だけ直すと拠点だけが無言で地図から浮くので、一致を機械検査する。
- * ★ map-stage は画面サイズで縦横比が 0.9〜1.5 まで動く。cover にすると横が最大48%
- *   切り取られ、どんな background-position を選んでも九州が枠外へ出る（検査#5が落ちる）。
+ * 拠点のずれは例外もエラーも出さない（海の上に城が浮くだけ）。地図は太平風雲記と同じ絵・同じ国境
+ * （assets/taihei/map/）を使うので、向こうの地図を焼き直したときにも、ここが落ちて教えてくれる。
  *
- * 検査:
- *   1. game.js の MAP_FIT / MAP_FOCUS と bakumatsu.css の background-size / position が一致するか
- *   2. 全拠点が地図画像の陸に載っているか（絵地図の陸/海判定はブロック平均で行う）
- *   3. 港（kind:'港'）は海に接しているか
- *   4. 実際にページを開いて描かれた拠点の画面座標が、上と同じ陸判定を通るか
- *      （projectPoint と CSS のズレ・切り取りの取り違えはここでしか出ない）
- *   5. 全拠点が表示領域の内側に十分な余白を持って収まっているか（フレームでの見切れ）
- *   6. 拠点どうしのラベルが重なりすぎていないか（警告のみ）
+ *   1. 拠点が、自分の治める国の中にあるか（箱館は国境の情報が無いので絵の画素で見る）
+ *   2. 全拠点が、地図の絵の上で陸に載っているか（別の角度からの確かめ）
+ *   3. 海へ出られる拠点（港）が海のそばにあるか／船路の両端が、どちらも海へ出られるか
+ *   4. 街道が海をまたいでいないか・同じ道が二重に無いか・拠点どうしが近すぎないか
+ *   5. 国の色分けに、持ち主のいない国・地図に無い国が無いか
+ *   6. 実画面（390px と 1440px）: いちばん引いた地図で全拠点を枠に入れられ、寄せても入り、押すとその拠点が選ばれ、
+ *      城の札どうしが重ならず、描画の例外が無いか
  *
- * 陸判定は絵地図（写実CG）向けのヒューリスティック。北西の雲は陸と誤判定するが、
- * 拠点は一つもその領域に無いので実害はない。閾値を触ったら検査4の結果で校正すること。
- *
- * 使い方: node scripts/verify-bakumatsu-map.mjs
- * 終了コード: 全PASS=0 / FAILあり=1
+ * 使い方: node scripts/verify-bakumatsu-map.mjs [--inject]
  */
-import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), DATA = 'assets/bakumatsu/js/data.js', MAP = 'assets/bakumatsu/js/map.js';
+const FAULTS = [
+  { name: '城が海の上', want: 1, file: DATA, from: "'津軽', 3405, 530,", to: "'津軽', 3205, 530," },
+  { name: '城が隣の国', want: 1, file: DATA, from: "'南部', 3443, 810,", to: "'南部', 3242, 760," },
+  { name: '箱館が津軽の海', want: 2, file: DATA, from: "'蝦夷地', 3586, 267,", to: "'蝦夷地', 3480, 385," },
+  { name: '山の城に港', want: 3, file: DATA, from: "['nagoya', 'hikone'],", to: "['nagoya', 'hikone', 1]," },
+  { name: '街道が海を渡る', want: 4, file: DATA, from: "['wakayama', 'tokushima', 1]", to: "['wakayama', 'tokushima']" },
+  { name: '押した所と拠点がずれる', want: 6, file: MAP, from: 'const [x, y] = this.toMap(px, py); let best = null;', to: 'px += 60; const [x, y] = this.toMap(px, py); let best = null;' },
+  { name: '端の拠点が、帳面や帯の下に隠れたまま出てこない', want: 6, file: MAP, from: 'const lo = half - p0 / v.s, hi = size - half + p1 / v.s;', to: 'const lo = half + 500, hi = size - half - 500;' },
+];
+const inside = (ring, x, y) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [d, e] = ring[j]; if ((b > y) !== (e > y) && x < ((d - a) * (y - b)) / (e - b) + a) c = !c; } return c; };
+let browser = null, l0 = null;
+async function open() { if (browser) return; let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch (e) { pw = createRequire('/opt/node-tools/x.js')('playwright'); } browser = await pw.chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}).catch(() => pw.chromium.launch({ channel: 'chrome' })); }
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MAP = 'assets/maps/strategic-japan.png';
-const MAP_W = 1672, MAP_H = 941;
-const EDGE_MARGIN_PX = 14;   // .strategic-map:after の内枠と同値。ここより外は見切れ扱い
-const MIN_LABEL_GAP_PX = 8;  // ラベル矩形どうしの許容余白（下回ったら警告）
-const PORT_SEA_RADIUS = 40;  // 港はこの画素距離以内に海があること（絵地図の湾は描き込みが粗い）
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
-  '.jpg': 'image/jpeg', '.json': 'application/json; charset=utf-8',
-};
-
-const fails = [], warns = [];
-const fail = m => fails.push(m);
-const warn = m => warns.push(m);
-
-/* ============ ソースから拠点座標と切り取り位置を読み出す ============ */
-const gameJs = fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8');
-const css = fs.readFileSync(path.join(ROOT, 'bakumatsu.css'), 'utf8');
-
-const regionsSrc = gameJs.match(/const regions=\[([\s\S]*?)\n {2}\];/);
-if (!regionsSrc) { console.error('✗ game.js の regions 配列を読み取れない'); process.exit(1); }
-const regions = [...regionsSrc[1].matchAll(
-  /\{id:'([^']+)',name:'([^']+)',area:'[^']*',x:([\d.]+),y:([\d.]+),[^}]*?kind:'([^']+)'/g)]
-  .map(m => ({ id: m[1], name: m[2], x: +m[3], y: +m[4], kind: m[5] }));
-if (regions.length === 0) { console.error('✗ 拠点を1件も読み取れない'); process.exit(1); }
-
-/* ---- 検査1: MAP_FIT / MAP_FOCUS と background-size / position の一致 ---- */
-const fitM = gameJs.match(/const MAP_FIT='(contain|cover)'/);
-const focusM = gameJs.match(/MAP_FOCUS=\{x:([\d.]+),y:([\d.]+)\}/);
-if (!fitM) fail("game.js に MAP_FIT がない");
-if (!focusM) fail('game.js に MAP_FOCUS がない');
-const fitMode = fitM ? fitM[1] : 'cover';
-const focus = focusM ? { x: +focusM[1], y: +focusM[2] } : { x: 0.5, y: 0.5 };
-// 例: background: #081b20 url("assets/maps/strategic-japan.png") center / contain no-repeat;
-const bgM = css.match(/url\(["']?assets\/maps\/strategic-japan\.png["']?\)([^;]*)/);
-if (!bgM) fail('bakumatsu.css の .strategic-map の背景指定を読み取れない');
-if (bgM) {
-  const rest = bgM[1].replace(/no-repeat|fixed|scroll|local|border-box|padding-box|content-box/g, '').trim();
-  const [posPart, sizePart = ''] = rest.split('/');
-  const cssFit = sizePart.trim() || 'auto';
-  const [px = 'center', py = 'center'] = posPart.trim().split(/\s+/).filter(Boolean);
-  const toRatio = v => v === 'center' ? 0.5 : v === 'left' || v === 'top' ? 0
-    : v === 'right' || v === 'bottom' ? 1 : /%$/.test(v) ? parseFloat(v) / 100 : NaN;
-  const cssFocus = { x: toRatio(px), y: toRatio(py) };
-  if (cssFit !== fitMode)
-    fail(`敷き方の不一致: CSS の background-size は ${cssFit} だが `
-       + `game.js の MAP_FIT は ${fitMode} — 拠点だけ地図から浮く`);
-  if (!(Math.abs(cssFocus.x - focus.x) < 1e-6 && Math.abs(cssFocus.y - focus.y) < 1e-6))
-    fail(`切り取り位置の不一致: CSS は ${posPart.trim()}（${cssFocus.x}, ${cssFocus.y}）だが `
-       + `game.js の MAP_FOCUS は (${focus.x}, ${focus.y}) — 拠点だけ地図から浮く`);
+async function check(fault) {
+  const WHERE = fault ? fault.want : 6;
+  const out = [], ok = (n, name, good, more = '') => out.push({ n, name, good: !!good, more: String(more).slice(0, 500) }), source = (f) => { const s = read(f); if (!fault || fault.file !== f) return s; if (!s.includes(fault.from)) throw Error('故障を仕込む場所が見つからない: ' + fault.name); return s.replace(fault.from, () => fault.to); };
+  const c = vm.createContext({ console }); c.window = c; c.globalThis = c; for (const f of ['assets/taihei/map/geo.js', 'assets/bakumatsu/js/fields.js', DATA]) vm.runInContext(source(f), c); const B = c.BAKU, GEO = c.TAIHEI_GEO, S = B.SITES, at = Object.fromEntries(S.map((s) => [s.id, s]));
+  const prov = Object.fromEntries(Object.entries(GEO.provinces).map(([k, v]) => [k, v.p.map((p) => { const r = []; let x = 0, y = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; r.push([x, y]); } return r; })])), of = (x, y) => Object.keys(prov).filter((k) => prov[k].some((r) => inside(r, x, y)));
+  /* 1. 国の中 */
+  /* 国境の線は間引いてあり、国と国の間に 10 ほどの隙間がある（大坂がちょうど載る）。8 だけ緩める */
+  const w1 = S.filter((s) => s.provs.length && ![[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([i, j]) => of(s.x + i, s.y + j).some((k) => s.provs.includes(k)))); ok(1, `拠点${S.length}件が、自分の国の中にある`, S.length >= 30 && !w1.length, w1.map((s) => `${s.name} は ${of(s.x, s.y).join('/') || '海'}（治める国 ${s.provs}）`).join('、')); ok(1, '国境の無い拠点は箱館だけ', S.filter((s) => !s.provs.length).map((s) => s.id).join() === 'ezo');
+  /* 2. 絵の画素。幅1024に縮めて、まわり3×3の多数決で見る。海は青が緑に並ぶ（陸は緑が勝つ。箱館・新潟の砂地で差 12〜21、津軽海峡の浅瀬で −3） */
+  await open(); if (!l0) { const p = await browser.newPage(), d = 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'assets/taihei/map/l0.webp')).toString('base64'); l0 = await p.evaluate(async (d) => { const i = new Image(); i.src = d; await i.decode(); const c = document.createElement('canvas'), w = c.width = 1024, h = c.height = 576, g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, w, h); const D = g.getImageData(0, 0, w, h).data; let o = ''; for (let k = 0; k < D.length; k += 4) o += D[k + 2] > D[k + 1] - 10 ? '~' : '#'; return { w, h, o }; }, d); await p.close(); }
+  const sea = (x, y) => { const k = l0.w / GEO.w, a = Math.round(x * k), b = Math.round(y * k); let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (l0.o[(b + j) * l0.w + a + i] !== '#') n++; return n > 4; };
+  const w2 = S.filter((s) => sea(s.x, s.y)); ok(2, '全拠点が、地図の絵の陸に載っている', !w2.length, w2.map((s) => s.name).join('、')); ok(2, '海と陸を見分けられている（日本海・太平洋・瀬戸の沖は海）', [[2400, 700], [3700, 1500], [700, 500], [3500, 390], [2250, 1130]].every(([x, y]) => sea(x, y)));
+  /* 3. 港 */
+  const shore = (s) => { for (let r = 8; r <= 130; r += 8) for (let a = 0; a < 32; a++) { const x = s.x + Math.cos(a / 16 * Math.PI) * r, y = s.y + Math.sin(a / 16 * Math.PI) * r; if (s.provs.length ? !of(x, y).length && sea(x, y) : sea(x, y)) return r; } return 999; }, w3 = S.filter((s) => s.sea && shore(s) > 130); ok(3, '海へ出られる拠点は、海のそばにある', !w3.length, w3.map((s) => s.name).join('、')); const w3b = B.EDGES.filter(([a, b, z]) => z && !(at[a].sea && at[b].sea)); ok(3, '船路の両端は、どちらも海へ出られる', !w3b.length, w3b.map((e) => e.join('-')).join(' '));
+  /* 4. 街道 */
+  const bend = new Function('return function ' + source(MAP).match(/bend\(a, b, sea, by\) \{.*\}/)[0])(), wet = (a, b, by) => { let run = 0, best = 0; const n = 60, m = bend(a, b, 0, by), q = (t, i) => (1 - t) ** 2 * [a.x, a.y][i] + 2 * (1 - t) * t * m[i] + t * t * [b.x, b.y][i]; for (let i = 1; i < n; i++) { const x = q(i / n, 0), y = q(i / n, 1); if (of(x, y).length || !sea(x, y)) run = 0; else best = Math.max(best, run += Math.hypot(b.x - a.x, b.y - a.y) / n); } return best; }, key = B.EDGES.map(([a, b]) => [a, b].sort().join()), w4 = B.EDGES.filter(([a, b, z, by]) => !z && wet(at[a], at[b], by) > 60).map(([a, b, , by]) => `${at[a].name}-${at[b].name} ${Math.round(wet(at[a], at[b], by))}`); ok(4, '街道が（曲がりを含めて）海をまたがない', !w4.length, w4.join('、')); ok(4, '同じ道が二重に無い', new Set(key).size === key.length, key.filter((k, i) => key.indexOf(k) !== i).join()); const near = []; S.forEach((a, i) => S.slice(i + 1).forEach((b) => { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < 60) near.push(`${a.name}-${b.name} ${Math.round(d)}`); })); ok(4, '拠点どうしが近すぎない', !near.length, near.join('、'));
+  /* 5. 国の割り当て */
+  const own = {}; S.forEach((s) => s.provs.forEach((k) => { (own[k] = own[k] || []).push(s.id); })); const none = Object.keys(prov).filter((k) => !own[k]), unk = Object.keys(own).filter((k) => !prov[k]); ok(5, `${Object.keys(prov).length}か国のどれにも治める拠点があり、知らない国が無い`, !none.length && !unk.length, `持ち主なし ${none} 知らない ${unk}`);
+  if (WHERE < 6 || process.argv.includes('--quick')) return out;
+  /* 6. 実画面 */
+  const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.json': 'application/json', '.m4a': 'audio/mp4', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' }, srv = http.createServer((q, r) => { const u = decodeURIComponent(new URL(q.url, 'http://x').pathname).slice(1), f = path.join(ROOT, u); if (u === 'favicon.ico') { r.writeHead(204); return r.end(); } if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); r.end(fault && fault.file === u ? source(u) : fs.readFileSync(f)); }); await new Promise((k) => srv.listen(0, k)); const base = `http://127.0.0.1:${srv.address().port}`;
+  await Promise.all([[390, 844], [1440, 900]].map(async ([W, H]) => { const x = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: 'block' }), p = await x.newPage(), err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(base)) err.push(r.status() + r.url().slice(base.length)); }); await p.route('**/*', (r) => (r.request().url().startsWith(base) || r.request().url().startsWith('data:') ? r.continue() : r.abort()));
+    await p.goto(base + '/bakumatsu.html'); await p.waitForFunction(() => window.BAKU && BAKU.app && BAKU.app.view); const r = await p.evaluate(async () => { const R = BAKU.rules, S = R.newGame({ scenario: 'kyoto', faction: 'satsuma', seed: 5 }); S.queue = []; BAKU.app.play(S); document.getElementById('start-dialog').close(); await new Promise((k) => setTimeout(k, 500)); const v = BAKU.app.view, o = { cut: [], off: [], miss: [], lap: [], n: 0 }, P = v.pad, tick = () => new Promise((k) => requestAnimationFrame(k)), box = [P.l - 2, P.t - 2, v.w - P.r + 2, v.h - P.b + 2];
+      v.goal = null; BAKU.SITES.forEach((s) => { Object.assign(v.view, { x: s.x, y: s.y, s: v.minS() }); v.clampView(v.view); const [x, y] = v.toScreen(s.x, s.y); if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) o.cut.push(s.name + Math.round(x) + ',' + Math.round(y)); });
+      for (const s of BAKU.SITES) { v.goal = null; Object.assign(v.view, { x: s.x, y: s.y, s: 0.9 }); v.clampView(v.view); v.dirty = true; await tick(); const [x, y] = v.toScreen(s.x, s.y); if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) o.off.push(s.name); if (v.siteAt(x, y - 8) !== s.id) o.miss.push(s.name + '→' + v.siteAt(x, y - 8)); const T = v.tickets; o.n += T.length; T.forEach((a, i) => T.slice(i + 1).forEach((b) => { const w = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2), h = Math.min(a.y, b.y) + Math.min(a.h, b.h) - Math.max(a.y, b.y); if (w > 3 && h > 3 && Math.abs(a.y - b.y) < Math.min(a.h, b.h) - 3) o.lap.push(a.id + '/' + b.id); })); } o.ve = v.errors.map(String); return o; });
+    ok(6, `${W}px: いちばん引いた地図で、どの拠点も枠に入れられる（帳面や帯に隠れない）`, !r.cut.length, r.cut.join(' ')); ok(6, `${W}px: 寄せた拠点が画面に入り、押すとその拠点が選ばれる`, !r.off.length && !r.miss.length, r.off.concat(r.miss).join(' ')); ok(6, `${W}px: 城の札どうしが重ならない（のべ${r.n}枚）`, r.n > 40 && !r.lap.length, [...new Set(r.lap)].join(' ')); ok(6, `${W}px: 例外・404が無い`, !err.length && !r.ve.length, err.concat(r.ve).join(' | ')); await x.close(); })); srv.close(); return out;
 }
-
-/* ============ 地図画像の陸/海判定（ブロック平均） ============ */
-const SAMPLER = ({ src, w, h, points, radius }) => new Promise(resolve => {
-  const im = new Image();
-  im.onload = () => {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data;
-    const BL = 6;
-    // 絵地図なので画素単位では谷影・街道・河川が海色に落ちる。必ずブロック平均で判定する。
-    const isLand = (cx, cy) => {
-      let r = 0, gg = 0, b = 0, n = 0;
-      for (let y = cy - BL; y <= cy + BL; y++) for (let x = cx - BL; x <= cx + BL; x++) {
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        const i = (y * w + x) * 4; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++;
-      }
-      if (!n) return false;
-      r /= n; gg /= n; b /= n;
-      return (gg - b >= 8) && (gg >= r - 14);   // 陸は緑～黄土、海は青緑
-    };
-    resolve(points.map(p => {
-      const cx = Math.round(p.x), cy = Math.round(p.y);
-      let land = 0, n = 0;
-      for (let dy = -12; dy <= 12; dy += 6) for (let dx = -12; dx <= 12; dx += 6) {
-        n++; if (isLand(cx + dx, cy + dy)) land++;
-      }
-      let seaPx = Infinity;
-      for (let rr = 4; rr <= radius && seaPx === Infinity; rr += 4)
-        for (let a = 0; a < 32; a++) {
-          const x = Math.round(cx + rr * Math.cos(a / 32 * 2 * Math.PI));
-          const y = Math.round(cy + rr * Math.sin(a / 32 * 2 * Math.PI));
-          if (!isLand(x, y)) { seaPx = rr; break; }
-        }
-      return { landRatio: land / n, seaPx };
-    }));
-  };
-  im.onerror = () => resolve(null);
-  im.src = src;
-});
-
-const dataUri = 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, MAP)).toString('base64');
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH
-    || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
-});
-
-/* ---- 検査2・3: データ上の座標が陸に載っているか ---- */
-const probe = await browser.newPage();
-await probe.goto('about:blank');
-const dataRes = await probe.evaluate(SAMPLER, {
-  src: dataUri, w: MAP_W, h: MAP_H, radius: PORT_SEA_RADIUS,
-  points: regions.map(r => ({ x: r.x / 100 * MAP_W, y: r.y / 100 * MAP_H })),
-});
-await probe.close();
-if (!dataRes) fail('地図画像を読み込めない');
-else regions.forEach((r, i) => {
-  const { landRatio, seaPx } = dataRes[i];
-  if (landRatio < 0.7)
-    fail(`${r.name}（${r.id}）が陸に載っていない: x=${r.x} y=${r.y}（陸率 ${landRatio.toFixed(2)}）`);
-  if (r.kind === '港' && !(seaPx <= PORT_SEA_RADIUS))
-    fail(`${r.name}（${r.id}）は港だが半径${PORT_SEA_RADIUS}px以内に海がない`);
-});
-
-/* ---- 検査4・5・6: 実際に描かれた拠点で確かめる ---- */
-const srv = http.createServer((req, res) => {
-  const u = decodeURIComponent(req.url.split('?')[0]);
-  if (u === '/favicon.ico') { res.writeHead(204).end(); return; }   // 本物のアセット404だけ拾うため黙らせる
-  const f = path.join(ROOT, u === '/' ? '/bakumatsu.html' : u);
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404).end(); return; }
-  res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
-  fs.createReadStream(f).pipe(res);
-});
-await new Promise(r => srv.listen(0, '127.0.0.1', r));
-const port = srv.address().port;
-
-const page = await browser.newPage({ viewport: { width: 1220, height: 860 } });
-const pageErrors = [];
-page.on('pageerror', e => pageErrors.push(String(e)));
-page.on('response', r => { if (r.status() >= 400) pageErrors.push(`HTTP ${r.status()} ${r.url()}`); });
-await page.goto(`http://127.0.0.1:${port}/bakumatsu.html`, { waitUntil: 'networkidle' });
-await page.click('#title-start');
-await page.click('[data-s="boshin"]');
-await page.click('[data-f="aizu"]');
-await page.click('[data-d="hard"]');
-await page.waitForSelector('#map .node');
-const drawn = await page.evaluate(() => {
-  const map = document.getElementById('map');
-  const mr = map.getBoundingClientRect();
-  return {
-    map: { w: map.clientWidth, h: map.clientHeight },
-    // .node は transform:translate(-50%,-50%) で投影点に中心が乗る。矩形の中心＝投影点。
-    // マーカー i の位置ではなく矩形中心を使う（UI改修でラベル構成が変わっても壊れない）。
-    nodes: [...map.querySelectorAll('.node')].map(n => {
-      const r = n.getBoundingClientRect();
-      return {
-        name: n.querySelector('span').firstChild.textContent,
-        anchorX: r.left + r.width / 2 - mr.left, anchorY: r.top + r.height / 2 - mr.top,
-        left: r.left - mr.left, top: r.top - mr.top, right: r.right - mr.left, bottom: r.bottom - mr.top,
-      };
-    }),
-  };
-});
-await browser.close();
-srv.close();
-
-if (pageErrors.length) fail(`ページ読み込みで異常: ${pageErrors.slice(0, 3).join(' / ')}`);
-if (drawn.nodes.length !== regions.length)
-  fail(`描かれた拠点が ${drawn.nodes.length} 件（データは ${regions.length} 件）`);
-
-// 画面座標 → 地図画像座標へ逆写像（projectPoint の逆。CSS の background-size と同じ敷き方）
-const fitFn = fitMode === 'contain' ? Math.min : Math.max;
-const scale = fitFn(drawn.map.w / MAP_W, drawn.map.h / MAP_H);
-const rw = MAP_W * scale, rh = MAP_H * scale;
-const ox = (drawn.map.w - rw) * focus.x, oy = (drawn.map.h - rh) * focus.y;
-const back = drawn.nodes.map(n => ({ x: (n.anchorX - ox) / scale, y: (n.anchorY - oy) / scale }));
-
-const probe2 = await (await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH
-    || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined),
-})).newPage();
-await probe2.goto('about:blank');
-const drawnRes = await probe2.evaluate(SAMPLER, { src: dataUri, w: MAP_W, h: MAP_H, points: back, radius: 0 });
-await probe2.context().browser().close();
-
-drawn.nodes.forEach((n, i) => {
-  if (drawnRes && drawnRes[i].landRatio < 0.7)
-    fail(`描画位置が陸から外れている: ${n.name}（陸率 ${drawnRes[i].landRatio.toFixed(2)}）`);
-  if (n.left < EDGE_MARGIN_PX || n.top < EDGE_MARGIN_PX
-      || n.right > drawn.map.w - EDGE_MARGIN_PX || n.bottom > drawn.map.h - EDGE_MARGIN_PX)
-    fail(`${n.name} のラベルが表示領域からはみ出す（左${n.left.toFixed(0)} 上${n.top.toFixed(0)} `
-       + `右余${(drawn.map.w - n.right).toFixed(0)} 下余${(drawn.map.h - n.bottom).toFixed(0)}px）`);
-});
-
-for (let i = 0; i < drawn.nodes.length; i++)
-  for (let j = i + 1; j < drawn.nodes.length; j++) {
-    const a = drawn.nodes[i], b = drawn.nodes[j];
-    const gapX = Math.max(a.left - b.right, b.left - a.right);
-    const gapY = Math.max(a.top - b.bottom, b.top - a.bottom);
-    if (Math.max(gapX, gapY) < MIN_LABEL_GAP_PX)
-      warn(`ラベルが近接: ${a.name} と ${b.name}（余白 ${Math.max(gapX, gapY).toFixed(0)}px）`);
-  }
-
-/* ================= 報告 ================= */
-console.log(`拠点 ${regions.length}件 — 敷き方 ${fitMode} / MAP_FOCUS(${focus.x}, ${focus.y})`);
-console.log(`表示領域 ${drawn.map.w}×${drawn.map.h}px / 地図の描画域 ${rw.toFixed(0)}×${rh.toFixed(0)}px / `
-  + `可視範囲 x ${Math.max(0, -ox / rw * 100).toFixed(1)}%〜${Math.min(100, (drawn.map.w - ox) / rw * 100).toFixed(1)}%`);
-if (dataRes) console.log('陸率: ' + regions.map((r, i) => `${r.name}${dataRes[i].landRatio.toFixed(2)}`).join(' '));
-for (const w of warns) console.log(`⚠ ${w}`);
-if (fails.length) {
-  console.error(`\n✗ FAIL ${fails.length}件`);
-  for (const f of fails) console.error('  -', f);
-  process.exit(1);
-}
-console.log('\n✓ PASS — 拠点の位置に問題なし');
+let bad = 0;
+if (process.argv.includes('--inject')) { for (const f of FAULTS) { const r = await check(f).catch((e) => [{ n: 0, good: false, name: e.message }]), hit = r.find((x) => !x.good && x.n === f.want); if (!hit) bad++; console.log(hit ? `✓ 検出した: ${f.name} — ${hit.name}（${hit.more.slice(0, 90)}）` : `✗ すり抜けた: ${f.name} ${JSON.stringify(r.filter((x) => !x.good))}`); } console.log(`\n故障注入 ${FAULTS.length - bad}/${FAULTS.length} 検出`); }
+else { const r = await check(null); r.sort((a, b) => a.n - b.n).forEach((x) => { if (!x.good) bad++; console.log(`${x.good ? '✓' : '✗'} ${x.n}. ${x.name}${x.good ? '' : ' — ' + x.more}`); }); console.log(`\n${bad ? '✗' : '✓'} 合格 ${r.length - bad}・不合格 ${bad}`); }
+await browser.close(); process.exit(bad ? 1 : 0);

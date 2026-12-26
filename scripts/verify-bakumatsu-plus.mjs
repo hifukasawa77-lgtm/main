@@ -29,7 +29,7 @@ const FAULTS = [
   { name: '規則だけが石垣を通す', sec: 'battle', file: JS + 'battle.js', from: "return p === 'open' || (p === 'breakable' && t === 'G' && u.side === 'def');", to: "return p !== 'blocked';" },
   { name: '壊せるマスの枠が消える', sec: 'fight', file: JS + 'battleview.js', from: 'ctx.strokeStyle = B.PASS_STROKE.breakable; ctx.lineWidth = legend ? 3 : 1.6;', to: 'ctx.strokeStyle = B.PASS_STROKE.open; ctx.lineWidth = legend ? 3 : 1.6;' },
   { name: '凡例から「入れない」が消える', sec: 'fight', file: JS + 'fight.js', from: "k('water', P.water,", to: "k('open', P.open," },
-  { name: '本陣へ道の無い戦場', sec: 'field', file: JS + 'fields.js', from: "'tbwW.f....WWwt', '..wWWWWWGWWwwt', '..wwwwwwwbww.t'", to: "'tbwW.f....WWwt', '..wwwwwwwwwwwt', '..wwwwwwwwww.t'" },
+  { name: '本陣へ道の無い戦場', sec: 'field', file: JS + 'fields.js', from: "'ffwWWWWWWWWwtt', 'tbwW.f....WWwt', '..wWWWWWGWWwwt', '..wwwwwwwbww.t'", to: "'ffwwwwwwwwwwwt', 'tbwW.f....WWwt', '..wWWWWWGWWwwt', '..wwwwwwwwwwwt'" },
   { name: '月の収支が壊れる', sec: 'camp', file: JS + 'rules.js', from: 'S.drill = clamp(S.drill - 0.6);', to: 'S.drill = clamp(S.drill - 0.6 * undefined);' },
   { name: '記録から同盟が落ちる', sec: 'camp', file: JS + 'rules.js', from: 'S.pact[f] = int(num(O(x.pact)[f], 0, 2, 0));', to: 'S.pact[f] = 0;' },
   { name: '旧版の記録を捨てる', sec: 'save', file: JS + 'rules.js', from: 'const ctl = x.control || x.regionControl;', to: 'const ctl = x.control;' },

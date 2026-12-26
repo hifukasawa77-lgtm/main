@@ -48,7 +48,7 @@
     p('sendai', '仙台', 'Sendai', '陸奥', 3228, 1140, 'sendai', '城', 92, 'nihonmatsu', ['mutsu'], '伊達六十二万石。奥羽諸藩の盟主。', 1),
     p('yonezawa', '米沢', 'Yonezawa', '置賜', 3041, 1156, 'yonezawa', '城', 40, 'bonari', ['dewa'], '倹約と義を重んじる上杉の城下。'),
     p('tohoku', '若松', 'Wakamatsu', '会津', 2962, 1244, 'aizu', '城', 74, 'aizu-war', ['mutsu'], '奥羽の要衝。会津武士の忠節は京の秩序を支える。'),
-    p('echigo', '新潟', 'Niigata', '越後', 2831, 1066, 'bakufu', '港', 46, 'hatcho', ['echigo', 'sado'], '日本海交易の要。海路を制する者が情報を制する。', 1),
+    p('echigo', '新潟', 'Niigata', '越後', 2868, 1070, 'bakufu', '港', 46, 'hatcho', ['echigo', 'sado'], '日本海交易の要。海路を制する者が情報を制する。', 1),
     p('nagaoka', '長岡', 'Nagaoka', '越後', 2739, 1171, 'nagaoka', '城', 60, 'hatcho', ['echigo'], '近代兵器と機動戦に活路を見いだす雪国の藩。'),
     p('fukui', '福井', 'Fukui', '越前', 2077, 1266, 'fukui', '城', 72, 'campaign', ['echizen', 'wakasa'], '松平春嶽のもと、改革と公議政体を模索する。', 1),
     p('kaga', '金沢', 'Kanazawa', '加賀', 2217, 1185, 'kaga', '城', 128, 'katsunuma', ['kaga', 'noto', 'etchu'], '加賀百万石。動かぬ大藩の去就が天下を量る。', 1),
@@ -78,12 +78,12 @@
     p('kumamoto', '熊本', 'Kumamoto', '肥後', 635, 1582, 'kumamoto', '城', 78, 'shirakawa', ['higo'], '難攻不落の銀杏城。', 1),
     p('satsuma', '鹿児島', 'Kagoshima', '薩摩', 474, 1859, 'satsuma', '城', 118, 'satuei', ['satsuma', 'osumi', 'hyuga'], '豊かな財政と対外交易を持つ西南の大藩。', 1),
   ];
-  /* 隣接はこの1つの表だけが正本。侵攻・進軍の可否も地図の街道もここから作る。末尾が1なら海路 */
+  /* 隣接はこの1つの表だけが正本。侵攻・進軍の可否も地図の街道もここから作る。3つめが1なら海路、4つめは道の曲げ方（海をまたがないように指定する） */
   B.EDGES = [
-    ['ezo', 'hirosaki', 1], ['hirosaki', 'akita'], ['hirosaki', 'morioka'], ['morioka', 'akita'], ['morioka', 'sendai'], ['akita', 'shonai'], ['shonai', 'yonezawa'], ['shonai', 'echigo'], ['shonai', 'sendai'], ['sendai', 'yonezawa'], ['sendai', 'tohoku'],
-    ['yonezawa', 'tohoku'], ['tohoku', 'echigo'], ['tohoku', 'nagaoka'], ['tohoku', 'utsunomiya'], ['sendai', 'mito'], ['echigo', 'nagaoka'], ['nagaoka', 'kaga'], ['nagaoka', 'utsunomiya'], ['nagaoka', 'kofu'], ['kaga', 'fukui'], ['mito', 'utsunomiya'],
+    ['ezo', 'hirosaki', 1], ['hirosaki', 'akita'], ['hirosaki', 'morioka'], ['morioka', 'akita'], ['morioka', 'sendai'], ['akita', 'shonai'], ['shonai', 'yonezawa'], ['shonai', 'echigo', 0, -0.2], ['shonai', 'sendai'], ['sendai', 'yonezawa'], ['sendai', 'tohoku'],
+    ['yonezawa', 'tohoku'], ['tohoku', 'echigo'], ['tohoku', 'nagaoka'], ['tohoku', 'utsunomiya'], ['sendai', 'mito'], ['echigo', 'nagaoka'], ['nagaoka', 'kaga', 0, -0.08], ['nagaoka', 'utsunomiya'], ['nagaoka', 'kofu'], ['kaga', 'fukui'], ['mito', 'utsunomiya'],
     ['mito', 'edo'], ['utsunomiya', 'edo'], ['edo', 'kofu'], ['edo', 'sunpu'], ['kofu', 'sunpu'], ['kofu', 'nagoya'], ['sunpu', 'nagoya'], ['nagoya', 'kuwana'], ['nagoya', 'hikone'], ['kuwana', 'hikone'], ['kuwana', 'kyoto'], ['hikone', 'fukui'],
-    ['hikone', 'kyoto'], ['fukui', 'kyoto'], ['kyoto', 'osaka'], ['kyoto', 'tottori'], ['osaka', 'wakayama'], ['osaka', 'okayama'], ['osaka', 'tokushima', 1], ['osaka', 'tosa', 1], ['osaka', 'satsuma', 1], ['wakayama', 'tokushima', 1], ['okayama', 'tottori'],
+    ['hikone', 'kyoto'], ['fukui', 'kyoto'], ['kyoto', 'osaka'], ['kyoto', 'tottori'], ['osaka', 'wakayama'], ['osaka', 'okayama', 0, 0.18], ['osaka', 'tokushima', 1], ['osaka', 'tosa', 1], ['osaka', 'satsuma', 1], ['wakayama', 'tokushima', 1], ['okayama', 'tottori'],
     ['okayama', 'hiroshima'], ['okayama', 'tokushima', 1], ['tottori', 'matsue'], ['matsue', 'hiroshima'], ['matsue', 'choshu'], ['hiroshima', 'choshu'], ['hiroshima', 'matsuyama', 1], ['tokushima', 'tosa'], ['tokushima', 'matsuyama'], ['matsuyama', 'tosa'],
     ['tosa', 'satsuma', 1], ['choshu', 'kokura', 1], ['kokura', 'fukuoka'], ['kokura', 'kumamoto'], ['fukuoka', 'saga'], ['fukuoka', 'kumamoto'], ['saga', 'nagasaki'], ['saga', 'kumamoto'], ['kumamoto', 'satsuma'], ['nagasaki', 'satsuma', 1],
   ];
