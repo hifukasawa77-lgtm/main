@@ -15,7 +15,7 @@
  *   7. 献策: 兵糧・忠誠・守将の不在に気づく。在番の割り振りで人が消えたり増えたりしない
  *   9. 地理: 湊・水軍・漁村は海沿い、ほかの拠点と城は陸の上。建物に川が重ならない。街道と川が海をまたがない。
  *      端末に残った古い拠点の座標は捨て、自分で動かした座標は残す
- *  10. 海: 波が動き続け、陸は動かない／「動きを減らす」では止まる。日本海の航路は海だけを通り、船がその上を進む
+ *  10. 海: 波が動き続け、陸は動かない／「動きを減らす」では止まる。船路は北前船の湊（松前〜下関〜大坂）を順にたどり、海だけを通り、船がその上を進む
  *  11. 勝鬨: 合戦に勝つと「えい、えい、おー」が三度聞こえ、負けたときは鳴らない。場面を移ると止む
  *  12. 行軍: 駒が街道に沿って進む。敵城が打って出て、重なると野戦。城は取らず、兵の数が合い、保存した所から続く
  *  13. 一揆: 民忠が低い城に駒が現れ、窓で尋ね、「はい」で合戦。鎮める・敗れる・見送る、それぞれの成り行き
@@ -55,7 +55,9 @@ const FAULTS = [
   ['波が止まったまま', GL, 'gl.uniform1f(U.uTime,now/1000%3600);', '', 10],
   ['動きを減らす設定でも波が動く', GL, 'api.motion && !waveOff && !still()', 'api.motion && !waveOff', 10],
   ['船が動かない', HT, 's.at+=s.dir*s.sp*dt;', '', 10],
-  ['航路が陸を通る', NET, /"sea":\[\{"ja":"日本海航路","en":"[^"]*","p":\[/, m => m + '[1300,420],', 10],
+  ['船路が大きく遠回りする', NET, /"sea":\[\{"ja":[^\[]*\[/, m => m + '[1385,38],[700,200],', 10],
+  ['船路が下関を回らない', NET, '["下関",', '["萩の沖",', 10],
+  ['航路が陸を通る', NET, /"sea":\[\{"ja":"[^"]*","en":"[^"]*","p":\[/, m => m + '[1300,420],', 10],
   ['勝鬨の声だけ無音', AU, 'g.gain.value=v; s.connect(g); g.connect(d); send(g,.75,true); s.start(t); }', 'g.gain.value=0; s.connect(g); }', 11],
   ['勝っても勝鬨が呼ばれない', HT, "SFX.play(playerWon?'victory':'defeat'", "SFX.play(playerWon?'paper':'defeat'", 11],
   ['出陣しても駒が進まない', MA, 'm.d=Math.min(T,m.d+v*dt);', '', 12],
@@ -184,13 +186,13 @@ async function run(browser, fault, quiet, only) {
       const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height; G.drawSea(m.getContext('2d')); const mask = grab(m), a = grab(cv); await wait(900); const b = grab(cv); await wait(900); const d = grab(cv);
       let sea = 0, seaMove = 0, still2 = 0, land = 0, landMove = 0; for (let i = 0; i < a.length; i += 4) { const e = Math.abs(a[i + 1] - b[i + 1]), f = Math.abs(b[i + 1] - d[i + 1]); if (mask[i + 3] > 250) { sea++; seaMove += e; still2 += f; } else if (mask[i + 3] === 0) { land++; if (e > 12) landMove++; } }
       s._drawSeaLanes = sl; await wait(200); const F = L.fleet[0], p0 = F.ships.map(q => q.at); await wait(1500); const moved = F.ships.filter((q, i) => Math.abs(q.at - p0[i]) > .5).length;
-      return { waving: G.ready && G.waving, sea, move: seaMove / sea, move2: still2 / sea, landMove: landMove / land, moved, ships: F.ships.length, p: lane.o.p, ports: lane.o.ports.length };
+      return { waving: G.ready && G.waving, sea, move: seaMove / sea, move2: still2 / sea, landMove: landMove / land, moved, ships: F.ships.length, p: lane.o.p, ports: lane.o.ports.length, legs: lane.o.ports.slice(1).map((q, i) => { const a = lane.o.ports[i][1], P = lane.o.p; let n = 0; for (let k = a + 1; k <= q[1]; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return [q[0], n / (Math.hypot(P[q[1]][0] - P[a][0], P[q[1]][1] - P[a][1]) + 5)]; }), names: lane.o.ports.slice().sort((x, y) => x[1] - y[1]).map(q => q[0]) };
     });
     // 航路が陸に触れていないか（海陸の地図 terrain-field の R が 128 未満なら海）
     const wet = r.none ? 1e9 : await p.evaluate(async P => { const im = new Image(); im.src = 'assets/sengoku/map/terrain-field.webp'; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const D = x.getImageData(0, 0, c.width, c.height).data, k = c.width / 1672; let n = 0; for (let i = 1; i < P.length; i++) for (let j = 0; j <= 8; j++) { const X = Math.round((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * j / 8) * k), Y = Math.round((P[i - 1][1] + (P[i][1] - P[i - 1][1]) * j / 8) * k); if (D[(Y * c.width + X) * 4] > 130) n++; } return n; }, r.p);
     if (calm) say(10, Math.min(r.move, r.move2) < .2 && r.moved === 0, '「動きを減らす」では波も船も止まる', `波の変化 ${(r.move ?? 0).toFixed(2)} 動いた船 ${r.moved}`);
     else { say(10, r.move > 1.2 && r.move2 > 1.2 && r.landMove < .05, '海の波が動き続け、陸は動かない', `海の変化 ${(r.move ?? 0).toFixed(1)}→${(r.move2 ?? 0).toFixed(1)} 陸 ${((r.landMove ?? 0) * 100).toFixed(1)}%`);
-      say(10, wet === 0 && r.ports >= 15 && r.moved >= r.ships * .5, '日本海の航路が海だけを通り、船が進む', `湊${r.ports} 陸に触れる点${wet} 動いた船${r.moved}/${r.ships}`); }
+      const must = ['松前', '酒田湊', '小木', '福浦', '柴山', '温泉津', '下関', '兵庫津', '大坂'], at = must.map(n => r.names.indexOf(n)); say(10, at.every((v, i) => v >= 0 && (!i || v > at[i - 1])) && at[0] === 0 && at[8] === r.ports - 1 && r.legs.every(l => l[1] < 2.4), '船路が松前から下関を回って大坂まで、北前船の湊を順にたどる', r.names.join('→') + ' 遠回り: ' + (r.legs.filter(l => l[1] >= 2.4).map(l => l[0]).join() || 'なし')); say(10, wet === 0 && r.ports >= 15 && r.moved >= r.ships * .5, '船路が海だけを通り、船が進む', `湊${r.ports} 陸に触れる点${wet} 動いた船${r.moved}/${r.ships}`); }
     await done(p);
   })());
   if (want(11)) jobs.push((async () => {
