@@ -82,7 +82,7 @@ async function run(patch, quiet, shot) {
     const drift = await p.evaluate(PINS => { let n = 0; const miss = [], orphan = []; DATA.scenarios.forEach((s, i) => { const t = DATA.scenarios[i + 1]; if (!t) return;
       const at = (y, m) => ({ scenarioId: s.id, year: y, month: m }); Object.keys(t.own).forEach(pid => { if (!t.own[pid]) return; n++;
         const near = [at(t.year, 1), at(t.year + 1, 1)].map(x => SengokuHistory.claim(x, pid).clan); if (!near.includes(t.own[pid])) miss.push(t.year + ' ' + pid + ':' + near[0] + '≠' + t.own[pid]); }); });
-      
+
       // 本能寺の後、どのシナリオから始めても織田の城が宙に浮かない
       DATA.scenarios.filter(s => s.id < 1583).forEach(s => DATA.provinces.forEach(q => { if (SengokuHistory.claim({ scenarioId: s.id, year: 1582, month: 12 }, q.id).clan === 'oda') orphan.push(s.id + ' ' + q.id); }));
       // 動かない史実。年表を直しても、ここは変わってはならない [開始, 年, 月, 城, 主]
