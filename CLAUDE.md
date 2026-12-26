@@ -7,6 +7,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `index.html` — メインポートフォリオページ（シングルページ）
 - `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG。中身は `assets/fahren/js/`、詳細は `assets/fahren/README.md`）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
+- `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
@@ -212,6 +213,23 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
   代わりに `portraitKind`（`ninja`/`monk`/`shinto`/`naval`/`kokujin`）で `drawProceduralPortrait()` の手描き風肖像に落ちる
 - **マーカーと勢力の対応はID照合**。マーカーIDは `<勢力ID>_marker` / `_pirates` / `_ninja_marker` の規約。
   名前一致に頼ると勢力名の改称で対応が無言で切れる（軒猿→軒猿衆の改称で実際に切れていた）
+
+## 太平風雲記の必須チェック（taihei.html / assets/taihei/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-taihei-boot.mjs            # 実クリックで開始→内政→月送り／札／国の位置／合戦／効果音／保存／390px／全時代（41項目・約20秒）
+node scripts/verify-taihei-boot.mjs --inject   # 故障を10種仕込んで、狙った検査が ✗ になることを確認
+node scripts/verify-taihei-balance.mjs         # 最終年まで進めて停止・膠着・一強がないか
+python3 scripts/build-taihei-map.py --cache <作業フォルダ>  # 地図の作り直し（標高を取得・約80秒）→ gen-taihei-provinces.mjs → gen-taihei-embed.mjs の順に続ける
+node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用の画像を撮り直し、目で見る
+```
+
+- 中身は `assets/taihei/js/`（data＝データ／rules＝規則／battle＝合戦／map＝全国地図／sfx＝効果音／app＝画面と進行）。変えたら `taihei.html` の `?v=` を上げる（sw.js は cache-first）
+- **地図画像・国の形・国の札の位置は同じスクリプトから出る**。画像だけ差し替えると札が海に落ちる（例外は出ない）。配色は戦国風雲記の全国地図に合わせてある
+- **描画の例外は `MapView.errors` / `BattleView.errors` に溜まる**（ループは止まらない）。`pageerror` だけ見る検査は素通りする
+- **効果音は音声ファイルを使わずその場で合成**。つなぎ間違えても無音になるだけなので、足したら `SOUNDS` と、必要なら `GAIN`（大きさの釣り合い）に入れる。検査が全部を書き出して大きさを見る
+- **表の検索に利用者の保存データをそのまま使わない**。`FACILITIES['constructor']` は真になり、壊れた保存で起動ごと落ちた。`migrateState()` で表の prototype を外している
+- 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
 
 ## 幕末風雲記の必須チェック（bakumatsu.html / game.js / bakumatsu.css を触ったら必ず実行）
 
