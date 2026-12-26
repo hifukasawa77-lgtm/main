@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const social = require(path.join(ROOT, 'scripts', 'post-social.js'));
-const { buildSpotlights } = await import(path.join(ROOT, 'scripts', 'gen-game-spotlight-posts.mjs'));
+const { buildSpotlights } = await import(new URL('./gen-game-spotlight-posts.mjs', import.meta.url).href);
 
 let fail = 0;
 const ok   = (m) => console.log(`  ✓ ${m}`);
