@@ -183,9 +183,11 @@ await browser.close(); server.close();
 const { W, H } = G, raw = Buffer.from(G.sdf, 'base64');
 const sdf = (x, y) => { x = Math.max(0, Math.min(W - 1.01, x)); y = Math.max(0, Math.min(H - 1.01, y)); const i = x | 0, j = y | 0, u = x - i, v = y - j, a = (p, q) => (raw[q * W + p] - 128) / 8; return (a(i, j) * (1 - u) + a(i + 1, j) * u) * (1 - v) + (a(i, j + 1) * (1 - u) + a(i + 1, j + 1) * u) * v; };
 
-/* 戦国期の日本海の航路。三津七湊に数えられた湊（博多・敦賀・三国・輪島・直江津・土崎・十三湊など）を順にたどる */
+/* 北前船の道すじ（西廻り航路）。松前から日本海を下り、下関を回って瀬戸内を大坂へ。寄港地は河村瑞賢が定めた
+   小木・福浦・柴山・温泉津・下関・大坂を軸に、北前船の主な湊を順にたどる。戦国の世の話なので、画面の名は「上方への船路」とする。
+   @x,y は地図の画素（絵地図が実際の経緯度とずれる所） */
 const SEA = `
-日本海航路|Sea of Japan route|博多湊130.40,33.63 萩131.39,34.46 浜田132.05,34.92 温泉津132.34,35.10 美保関133.33,35.58 賀露134.18,35.56 小浜135.73,35.52 敦賀湊136.06,35.68 三国湊136.12,36.24 福浦136.68,37.09 輪島136.90,37.42 直江津138.24,37.21 新潟139.05,37.97 酒田湊139.81,38.94 土崎湊140.03,39.77 能代湊139.98,40.22 深浦139.90,40.66 十三湊140.28,41.03
+上方への船路|Sea road to Kamigata|松前@1384,36 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 輪島136.90,37.42 福浦136.68,37.09 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66
 `;
 /* 薄板スプライン（少しならして、1城だけずれた座標に引きずられないようにする） */
 const ctl = CONTROL.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+)$/); const p = G.castles[m[1]]; if (!p) throw new Error('城が見つからない: ' + m[1]); return { n: m[1], u: [(+m[2] - 135.5) * Math.cos(35.5 * Math.PI / 180), +m[3] - 35.5], p }; });
@@ -293,22 +295,26 @@ function seaPath(a, b) {
   const D = new Float64Array(W * H).fill(1e9), F = new Int32Array(W * H).fill(-1), id = p => Math.round(p[1]) * W + Math.round(p[0]), s = id(a), t = id(b), B = [[s]]; D[s] = 0;
   for (let q = 0; q < B.length; q++) for (const i of B[q] || []) {
     if (Math.floor(D[i] * 2) !== q) continue; if (i === t) { const o = []; for (let j = t; j >= 0; j = F[j]) o.push([j % W, j / W | 0]); return o.reverse(); }
-    const x = i % W, y = i / W | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if ((!dx && !dy) || nx < 6 || ny < 6 || nx >= W - 6 || ny >= H - 6) continue; const j = ny * W + nx, d = -sdf(nx, ny); if (d < .6) continue; const c = D[i] + Math.hypot(dx, dy) * (d < 3 ? 4 : d < 7 ? 2.2 : d < 12 ? 1.3 : 1); if (c < D[j]) { D[j] = c; F[j] = i; const k = Math.floor(c * 2); (B[k] ||= []).push(j); } }
+    const x = i % W, y = i / W | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if ((!dx && !dy) || nx < 6 || ny < 6 || nx >= W - 6 || ny >= H - 6) continue; const j = ny * W + nx, d = -sdf(nx, ny); if (d < .12 || sdf(x + dx / 2, y + dy / 2) > -.1) continue; /* 関門や来島のような狭い瀬戸も通す */ const c = D[i] + Math.hypot(dx, dy) * (d < .6 ? 5 : d < 3 ? 4 : d < 7 ? 2.2 : d < 12 ? 1.3 : 1); if (c < D[j]) { D[j] = c; F[j] = i; const k = Math.floor(c * 2); (B[k] ||= []).push(j); } }
   } return null;
 }
+/* 噴火の舞台になる実在の火の山（経度,緯度） */
+const peaks = '岩木山140.30,40.66 鳥海山140.05,39.10 磐梯山140.07,37.60 那須岳139.96,37.12 浅間山138.52,36.41 焼岳137.59,36.23 白山136.77,36.16 富士山138.73,35.36 雲仙岳130.30,32.76 阿蘇山131.10,32.88 桜島130.66,31.59'.split(' ').map(q => { const m = q.match(/^(.+?)([\d.]+),([\d.]+)$/); return { ja: m[1], p: r1([toLand(map(+m[2], +m[3]), 3)])[0] }; });
 const toSea = p => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < -1.2) { z = d; b = q; } } return b; };
-const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)([\d.]+),([\d.]+)$/), site = G.sites.find(s => s.n === m[1]); const at = toSea(site ? site.c : map(+m[2], +m[3])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
-  let P = [ports[0].at]; const idx = [0];
+const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), site = G.sites.find(s => s.n === m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
+  let P = [ports[0].at]; const idx = [0], bad = [];
   for (let i = 1; i < ports.length; i++) { let q = seaPath(ports[i - 1].at, ports[i].at); if (!q) throw new Error('海でつながらない: ' + ports[i].n); q = q.filter((p, k) => k % 3 === 0 || k === q.length - 1);
     for (let t = 0; t < 14; t++) q = q.map((p, k) => { if (!k || k === q.length - 1) return p; const s = [(q[k - 1][0] + p[0] * 2 + q[k + 1][0]) / 4, (q[k - 1][1] + p[1] * 2 + q[k + 1][1]) / 4]; return sdf(...s) < -.8 ? s : p; });
+    const L = q.reduce((n, p, k) => k ? n + Math.hypot(p[0] - q[k - 1][0], p[1] - q[k - 1][1]) : 0, 0), D0 = Math.hypot(ports[i].at[0] - ports[i - 1].at[0], ports[i].at[1] - ports[i - 1].at[1]); console.log('  ', ports[i - 1].n, '→', ports[i].n, Math.round(L), (L / D0).toFixed(2)); if (L > D0 * 2.4 + 12) bad.push(ports[i - 1].n + '→' + ports[i].n);
     P.push(...q.slice(1)); idx.push(P.length - 1); }
+  if (bad.length) throw new Error('遠回りしている: ' + bad.join(' '));
   const wet = P.filter((p, i) => i && (() => { for (let k = 0; k <= 8; k++) if (sdf(P[i - 1][0] + (p[0] - P[i - 1][0]) * k / 8, P[i - 1][1] + (p[1] - P[i - 1][1]) * k / 8) > 0) return true; return false; })()).length;
   console.log('航路', ja, P.length + '点', '陸に触れる区間', wet, '湊', ports.map(p => p.n + (p.known ? '*' : '') + p.at).join(' ')); if (wet) throw new Error('航路が陸を通っている');
   return { ja, en, p: r1(P), ports: ports.map((p, i) => [p.n, idx[i], p.known ? 1 : 0]) }; });
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し
    sea=海の航路（ports: 湊の名, 点の番号, 1=地図に拠点がある） */
-window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea })};\n`);
+window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea, peaks })};\n`);
 const wetRoad = roads.filter(r => r.k !== 9).map(r => [r.ja, r.p.filter(p => sdf(...p) < 0).length]).filter(x => x[1]);
 const hop = [...roads.filter(r => r.k !== 9), ...rivers].map(r => [r.ja, r.p.slice(1, r.k ? undefined : -6).filter((p, i) => crosses(r.p[i], p, -.3)).length]).filter(x => x[1]);
 const dry = rivers.filter(r => !/渡良瀬|鬼怒|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);

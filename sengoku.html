@@ -1621,13 +1621,14 @@
 }</script>
 <script src="gamekit/gamekit.js"></script>
 <script src="assets/js/sengoku-map-gl.js?v=1"></script>
-<script src="assets/js/sengoku-map-network.js?v=1"></script>
-<script src="assets/js/sengoku-audio.js?v=3"></script>
+<script src="assets/js/sengoku-map-network.js?v=3"></script>
+<script src="assets/js/sengoku-audio.js?v=4"></script>
 <script src="assets/js/sengoku-battle-fx.js?v=1"></script>
 <script src="assets/js/sengoku-march.js?v=1"></script>
 <script src="assets/js/sengoku-tales.js?v=1"></script>
-<script src="assets/js/sengoku-hearth.js?v=1"></script>
-<script src="assets/js/sengoku-bounty.js?v=1"></script>
+<script src="assets/js/sengoku-hearth.js?v=2"></script>
+<script src="assets/js/sengoku-omen.js?v=1"></script>
+<script src="assets/js/sengoku-bounty.js?v=2"></script>
 <script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
@@ -12675,6 +12676,7 @@ class MapScene extends GameKit.Scene {
         '◆ 風聞: 勝ち戦の噂は月ごとに広がる。輪の届いた手薄な城が、降りたいと使者をよこすことがある',
         '◆ 家臣の願い: 約束して果たせば忠誠が上がり、破れば下がる。交わした約束は「献策」に並ぶ',
         '◆ 囲炉裏ばなし: 家臣が考えを木札で出す。見立ては人柄で偏るので、当たり外れの記録も見て選ぶ',
+        '◆ 天の巡り: 豊作・飢饉・地震・噴火・洪水が地域ごとに起きる。堤・義倉・石垣の根固めがあると傷が浅い',
         '◆ 土地の恵み: 地図を寄せると特産品の産地が見える。押して育てると、毎月の稼ぎと旬の恵みが増える',
         '◆ 合戦の計略: 毎ラウンドたまる「機」を使う。火は風下へ、水は川辺へ及び、味方も巻き込む。同じ計は読まれやすい',
       ]},
@@ -13167,7 +13169,7 @@ class MapScene extends GameKit.Scene {
       });
     }
     // 民忠低下 & 一揆チェック
-    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[], window.SengokuHearth?SengokuHearth.monthly(st,o=>this._isFoe(o)):[], window.SengokuBounty?SengokuBounty.monthly(st):[]);
+    const ikkiLog=this._processUprisings(st).concat(window.SengokuOmen?SengokuOmen.monthly(st):[], window.SengokuTales?SengokuTales.monthly(st):[], window.SengokuHearth?SengokuHearth.monthly(st,o=>this._isFoe(o)):[], window.SengokuBounty?SengokuBounty.monthly(st):[]);
     Object.keys(st.provinces).forEach(pid=>{
       const prov=st.provinces[pid]; if (!prov.owner) return;
       // 毎ターン民忠-1（課税の歪み）。一揆判定は減算後の民忠で行う
@@ -13238,7 +13240,7 @@ class MapScene extends GameKit.Scene {
       st.pendingMerchantEvent=null;
       const merchant=merchantPending && MERCHANT_HOUSES.find(h=>h.id===merchantPending.merchantId);
       const merchantEvent=merchant ? merchantChoiceEvent(st,st.playerDaimyo,merchant) : null;
-      const majorEvent=merchantEvent ? null : ((window.SengokuTales && (SengokuTales.envoy(st,o=>this._isFoe(o)) || SengokuTales.wish(st))) || this._rollMajorEvent(st));
+      const majorEvent=merchantEvent ? null : ((window.SengokuOmen && SengokuOmen.ask(st)) || (window.SengokuTales && (SengokuTales.envoy(st,o=>this._isFoe(o)) || SengokuTales.wish(st))) || this._rollMajorEvent(st));
       if (merchantEvent){
         this.overlay={type:'event', ev:merchantEvent, log:aiLog};
         game.audio.beep(600,0.12,'triangle');
@@ -13437,11 +13439,9 @@ class MapScene extends GameKit.Scene {
       const pid=provs[Math.floor(R()*provs.length)]; const prov=st.provinces[pid];
       const pname=DATA.provById[pid]?.nameJP||pid;
       const roll=R();
-      if (roll<0.18){ const g=200+Math.round(R()*300); treas.gold+=g; if (isP) log.push('【豊作】'+pname+'で収穫豊か。金+'+g); }
-      else if (roll<0.34){ const g=400+Math.round(R()*600); treas.gold+=g; if (isP) log.push('【金山発見】'+pname+'で金脈を発見！金+'+g); }
+      if (roll<0.18 || (roll>=0.50 && roll<0.84)) return; // 豊作・凶作・洪水は、地域ごとに起きる SengokuOmen（天の巡り）が受け持つ
+      if (roll<0.34){ const g=400+Math.round(R()*600); treas.gold+=g; if (isP) log.push('【金山発見】'+pname+'で金脈を発見！金+'+g); }
       else if (roll<0.50){ if (R()<0.5){ treas.horse=(treas.horse||0)+50; if (isP) log.push('【名馬】'+pname+'に良馬が集まる。馬+50'); } else { treas.gun=(treas.gun||0)+40; if (isP) log.push('【鉄砲伝来】'+pname+'に鉄砲がもたらされる。鉄砲+40'); } }
-      else if (roll<0.68){ const r=Math.round(20+R()*30); treas.rice=Math.max(0,(treas.rice||0)-r); prov.minchu=Math.max(0,(prov.minchu??60)-8); if (isP) log.push('【凶作】'+pname+'で不作。兵糧-'+r+'・民忠低下'); }
-      else if (roll<0.84){ const dv=Math.round(6+R()*8); prov.development=Math.max(0,prov.development-dv); prov.minchu=Math.max(0,(prov.minchu??60)-6); if (isP) log.push('【洪水】'+pname+'で水害。城下開発-'+dv+'・民忠低下'); }
       else { const loss=Math.round(prov.soldiers*(0.08+R()*0.08)); prov.soldiers=Math.max(0,prov.soldiers-loss); prov.minchu=Math.max(0,(prov.minchu??60)-6); if (isP) log.push('【疫病】'+pname+'で疫病が流行。兵'+loss+'を失う'); }
     });
     return log;
@@ -14135,6 +14135,7 @@ class MapScene extends GameKit.Scene {
     const kind=ev.merchantId?'merchant':({'一揆の兆し':'ikki','謀反の兆し':'muhon','流浪の武将':'ronin','瑞祥の報せ':'zuisho'}[ev.titleJP]||(ev.taleKind?'ronin':''));
     const art={merchant:'firearms-arrival',ikki:'higo-uprising',muhon:'nobukatsu-purge',ronin:'kinoshita-service',zuisho:'azuchi-completion'}[kind];
     const info={id:ev.id||art||'', nameJP:ev.nameJP||(kind==='merchant'?'豪商の献策':ev.titleJP)||'', nameEN:ev.nameEN||ev.titleEN||'', year:ev.year};
+    if (ev.omen && window.SengokuOmen){ const c=new window.SengokuCinema({id:'',nameJP:ev.titleJP,nameEN:ev.titleEN},(x,a,b,w,hh)=>SengokuOmen.drawArt(ev.omen,x,a,b,w,hh),null); c.kind=ev.omen; c.theme=SengokuOmen.KINDS[ev.omen].fx; Object.defineProperty(ov,'_cine',{value:c,enumerable:false,writable:true}); return c; }
     const UA=window.SengokuUnitArt, field=/^battle/.test(EVENT_ART_KEYS[ev.id]||(HISTORICAL_EVENTS.find(h=>h.id===ev.id)||{}).assetKey||'');
     // 風景だけの古戦場の絵には、両軍の兵を進ませる
     const c=new window.SengokuCinema(info,(x,a,b,w,hh)=>drawGameEventArt(x,ev.id||art,a,b,w,hh),(field&&UA)?{sprite:type=>UA.sprite(type,ASSETS.img[UNIT_ASSET_KEYS[type]]),banner:UA.banner}:null);
@@ -14520,7 +14521,7 @@ class MapScene extends GameKit.Scene {
       const bh=104, gap=22, bw=pw-160;
       const startY=py+ph-120-choices.length*(bh+gap);
       choices.forEach((ch,i)=>{
-        bs.push({x:px+80, y:startY+i*(bh+gap), w:bw, h:bh, jp:ch.jp, en:ch.en, sz:26, ensz:15,
+        bs.push({x:px+80, y:startY+i*(bh+gap), w:bw, h:bh, jp:ch.jp, en:ch.en, note:ch.sub, sz:26, ensz:15,
           accent:ev.color||'rgba(232,192,122,0.6)', on: ch.on!==false, _hitFirst:true,
           action:g=>{
             const line=ch.effect(this.state);
@@ -14578,10 +14579,11 @@ class MapScene extends GameKit.Scene {
     this._drawTerrainScreenCached(ctx);
     if (this.showTerritory){ const cv=this._territoryLayer(), L=this._terrLayer; if (cv){ const a=this._worldToScreen(L.x,L.y), b=this._worldToScreen(L.x+L.w,L.y+L.h), c=MAP.clip; ctx.save(); ctx.beginPath(); ctx.rect(c.x,c.y,c.w,c.h); ctx.clip(); ctx.globalAlpha=0.6; ctx.drawImage(cv,a.x,a.y,b.x-a.x,b.y-a.y); ctx.restore(); } }
     this._drawRivers(ctx);  // 実在の川（88本）
-    this._drawSeaLanes(ctx);// 日本海の航路と、そこを行き来する船
+    this._drawSeaLanes(ctx);// 上方への船路（北前船の道すじ）と、行き来する船
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
     this._drawCustomRoads(ctx);
     this._drawCheckpoints(ctx);
+    if (window.SengokuOmen) SengokuOmen.drawMap(ctx, this); // 堤と、続いている天災・豊作
     if (window.SengokuBounty) SengokuBounty.drawMap(ctx, this); // 特産品の産地（城とラベルの下）
     ctx.save();
     this._camApply(ctx);
@@ -14782,12 +14784,12 @@ class MapScene extends GameKit.Scene {
     if (z>=3.2) this._networkNames(ctx, L.rivers.filter(r=>r.o.w>=(z<6?2:1)), '#c4d8d2', 210);
     ctx.restore();
   }
-  // 日本海の航路（戦国期の湊づたい）と、行き来する船。船は航路の点の上だけを動くので陸へは上がらない
+  // 上方への船路（北前船の道すじ。松前〜日本海〜下関〜瀬戸内〜大坂）と、行き来する船。船は航路の点の上だけを動くので陸へは上がらない
   _seaShips(L){
     if (L.fleet) return L.fleet;
     return L.fleet=L.sea.map(r=>{
       const len=[0]; for (let i=1;i<r.pts.length;i++) len.push(len[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));
-      const total=len[len.length-1], stops=r.o.ports.map(p=>len[p[1]]), n=14, ships=[];
+      const total=len[len.length-1], stops=r.o.ports.map(p=>len[p[1]]), n=22, ships=[];
       for (let i=0;i<n;i++) ships.push({at:total*(i+0.5)/n, dir:i%2?1:-1, sp:MAP.world.w/1672*(2.1+((i*7)%5)*0.22), rest:0, seen:0, ph:i*2.4, size:0.9+((i*3)%4)*0.09});
       return {r,len,total,stops,ships,t:0};
     });
@@ -16646,6 +16648,9 @@ class MapScene extends GameKit.Scene {
       else if (b._ployTarget){ this._drawPloyTargetRow(ctx, b); }
       else if (b._rowGid){ this._drawRetainerRow(ctx, b); }
       else drawButton(ctx,b,this.t);
+      if (b.note){ // 出来事の選択肢の効果。見出しに重なる長さなら字を詰める
+        ctx.save(); ctx.font='700 '+(b.sz||26)+'px "Noto Sans JP",sans-serif'; const room=b.w/2-ctx.measureText(b.jp).width/2-48; let z=20; for (;z>13;z--){ ctx.font=z+'px "Noto Sans JP",sans-serif'; if (ctx.measureText(b.note).width<=room) break; } ctx.restore();
+        T(ctx, b.note, b.x+b.w-22, b.y+b.h/2, {size:z, color:b.on===false?'#7b8797':'#a7efbd', align:'right'}); }
     }
     OVERLAY_DRAW = false;
     ctx.restore();
@@ -17178,12 +17183,7 @@ class MapScene extends GameKit.Scene {
     const bh=104, gap=22;
     const startY=py+ph-120-choices.length*(bh+gap);
     T(ctx, '― いかに処するか / Choose your response ―', px+pw/2, startY-46, {size:22, color:'#c4b5fd', align:'center'});
-    // 各選択肢の効果サブテキストをボタン右側に表示
-    choices.forEach((ch,i)=>{
-      if (!ch.sub) return;
-      const by=startY+i*(bh+gap);
-      T(ctx, ch.sub, px+pw-100, by+bh/2-10, {size:18, color: ch.on===false?'#64748b':'#86efac', align:'right'});
-    });
+    // 各選択肢の効果（ch.sub）は、ボタンの地に隠れないようボタンの後で描く（オーバーレイのボタン描画の b.note）
   }
   _drawBattleResult(ctx, d){
     const st=this.state;
