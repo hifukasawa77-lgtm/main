@@ -26,7 +26,12 @@ const BT = {
     rally: { jp: '鼓舞', en: 'Rally', cost: 2, note: { jp: '味方全隊の士気 +16', en: 'All units +16 morale' } },
     charge: { jp: '突撃', en: 'Charge', cost: 3, note: { jp: 'この手番の攻め +35%', en: '+35% attack this turn' } },
     shield: { jp: '堅陣', en: 'Hold Fast', cost: 2, note: { jp: '次の手番まで守り +40%', en: '+40% defence until next turn' } },
-    fire: { jp: '火計', en: 'Fire Attack', cost: 3, note: { jp: '敵1隊へ火を放つ（雨・雪では使えない）', en: 'Burn one enemy unit (not in rain or snow)' } },
+    fire: { jp: '火矢の計', en: 'Fire Arrows', cost: 3, plan: true, aim: 3, note: { jp: '敵1隊へ火矢を放つ（雨・雪では使えない）', en: 'Burn one enemy unit (not in rain or snow)' } },
+    kagyu: { jp: '火牛の計', en: 'Fire Oxen', cost: 5, plan: true, aim: 4, note: { jp: '松明を付けた牛の群れが敵1隊とその隣を蹴散らす', en: 'Torch-horned oxen trample a unit and its neighbours' } },
+    youchi: { jp: '夜討ちの計', en: 'Night Raid', cost: 4, plan: true, once: true, note: { jp: '近くの敵すべてを襲い、士気を大きく下げる（一度だけ）', en: 'Strike every nearby foe and break morale (once)' } },
+    mizu: { jp: '水攻めの計', en: 'Flood', cost: 4, plan: true, once: true, note: { jp: '川・渡し・田と、その隣にいる敵を押し流す（一度だけ）', en: 'Sweep away foes on or beside water and paddies (once)' } },
+    rakuseki: { jp: '落石の計', en: 'Rockfall', cost: 3, plan: true, note: { jp: '丘・山・城壁にいる味方が、近くの敵へ岩を落とす', en: 'Units on heights or ramparts drop boulders on nearby foes' } },
+    skill: { jp: '固有技', en: 'Signature', cost: 4, once: true, note: { jp: '名将だけの技（一度だけ）', en: 'A hero’s own technique (once)' } },
   },
 };
 const UNIT_KANJI = { kachi: '徒', yumi: '弓', kiba: '騎', naginata: '薙', souhei: '僧', akutou: '悪', nobushi: '伏', kaizoku: '海' };
@@ -47,7 +52,7 @@ class BattleModel {
     opts = opts || {};
     this.state = state; this.order = order; this.rng = () => srand(state);
     this.turn = 1; this.side = 'atk'; this.over = null; this.events = []; this.nextId = 1;
-    this.season = [12, 1, 2].includes(state.month) ? 'winter' : state.month <= 5 ? 'spring' : state.month <= 8 ? 'summer' : 'autumn';
+    this.season = seasonOf(state.month);
     const w = this.rng();
     this.weather = w < 0.6 ? 'clear' : (w < 0.78 ? 'mist' : (this.season === 'winter' ? 'snow' : 'rain'));
     const ev = order.kind === 'event', to = state.provinces[order.toId], di = ev ? { terrain: DATA.provById[order.toId].terrain, fort: (order.fort || 0) * 0.25, castle: order.fort || 0, stand: 1 } : defenceInfo(state, to);
@@ -56,7 +61,7 @@ class BattleModel {
     const defTroops = order.defTroops != null ? order.defTroops : to.garrison;
     const mul = (camp, foe, train) => trainMul(train) * campCombatMul(state, camp, foe);
     this.sides = {
-      atk: this.makeSide('atk', order.campId, order.genId, order.troops, mul(order.campId, order.defCampId, order.train), order.fromId),
+      atk: this.makeSide('atk', order.campId, order.genId, order.troops, mul(order.campId, order.defCampId, order.train) * seasonMul(state, order.toId), order.fromId),
       def: this.makeSide('def', order.defCampId, order.defGenId, defTroops, mul(order.defCampId, order.campId, ev ? 55 : to.train) * di.stand * (di.castle ? 0.94 : 0.98), order.toId),
     };
     this.units = [];
@@ -104,7 +109,7 @@ class BattleModel {
   makeSide(id, campId, genId, troops, mul, provId) {
     const st = this.state, g = st.generals[genId] || null;
     const subs = campId && st.camps[campId] ? campGenerals(st, campId).filter((x) => x.id !== genId && !x.isEmperor && x.province === provId).sort((a, b) => b.stats.tosotsu - a.stats.tosotsu).slice(0, 2) : [];
-    return { id, campId, gen: g, subs, troops: Math.round(troops), mul, gauge: 2 + (g ? Math.round(g.stats.chiryaku / 28) : 1), max: 8, charge: false, shield: false, routed: 0 };
+    return { id, campId, gen: g, subs, troops: Math.round(troops), mul, gauge: 2 + (g ? Math.round(g.stats.chiryaku / 28) : 1), max: 8, charge: false, shield: false, routed: 0, used: {}, free: planOf(this.order, id), trait: g ? traitOf(g) : null };
   }
   pickDoctrine(id) { const k = this.kind === 'mountain' ? ['guerrilla', 'archers', 'balanced'] : ['balanced', 'cavalry', 'balanced', 'archers']; return id === 'def' && this.castle ? 'archers' : k[Math.floor(this.rng() * k.length)]; }
   deploy(id, doctrine) {
@@ -173,7 +178,7 @@ class BattleModel {
     if (a.type === 'akutou' && d.men === d.max) m *= 1 + UNITS.akutou.ambushBonus;
     if (a.type === 'kiba' && (dt === 'wall' || dt === 'gate' || dt === 'forest' || dt === 'mountain')) m *= 0.72;
     if (a.type === 'kiba' && dt === 'plain' && !counter) m *= 1.12;
-    if (A.charge && !counter) m *= 1.35;
+    if (A.charge && !counter) m *= A.trait === 'mou' ? 1.45 : 1.35;
     const flank = this.units.filter((x) => x.side === a.side && x.men > 0 && x !== a && hexDist(x, d) === 1).length; m *= 1 + Math.min(3, flank) * 0.09;
     m *= 0.62 + Math.min(100, a.morale) / 230;
     const D = this.sides[d.side], res = this.defMul(d, dt) * D.mul * (0.8 + 0.2 * generalMul(D.gen));
@@ -223,17 +228,41 @@ class BattleModel {
       for (const x of this.alive(u.side)) x.morale -= u.lead ? 16 : (hexDist(x, u) <= 2 ? 6 : 2);
     }
   }
-  canTactic(side, kind) { const s = this.sides[side], t = BT.tactics[kind]; return !this.over && s.gauge >= t.cost && !(kind === 'fire' && (this.weather === 'rain' || this.weather === 'snow')) && !(kind === 'charge' && s.charge) && !(kind === 'shield' && s.shield); }
-  fireTargets(side) { const own = this.alive(side); return this.alive(side === 'atk' ? 'def' : 'atk').filter((e) => own.some((u) => hexDist(u, e) <= 3)); }
+  /* 計略。出陣前に選んだものは、一度だけ采配を使わない */
+  costOf(side, kind) { return this.sides[side].free === kind ? 0 : BT.tactics[kind].cost; }
+  foes(side) { return this.alive(side === 'atk' ? 'def' : 'atk'); }
+  canTactic(side, kind) {
+    const s = this.sides[side], t = BT.tactics[kind]; if (this.over || s.gauge < this.costOf(side, kind) || (t.once && s.used[kind])) return false;
+    if (kind === 'skill') return !!(s.gen && HERO_SKILLS[s.gen.id] && this.alive(side).some((u) => u.lead));
+    if (kind === 'fire' && (this.weather === 'rain' || this.weather === 'snow')) return false;
+    return !(kind === 'charge' && s.charge) && !(kind === 'shield' && s.shield) && !(t.plan && !this.planTargets(side, kind).length);
+  }
+  /* その計略が届く敵。aim のある計略は、この中から一隊を選ぶ */
+  planTargets(side, kind) {
+    const own = this.alive(side), near = (e, n) => own.some((u) => hexDist(u, e) <= n), t = BT.tactics[kind], wet = (c, r) => { const x = this.cell(c, r); return x && ['river', 'ford', 'field'].includes(x.t); }, high = own.filter((u) => ['hill', 'mountain', 'wall', 'gate'].includes(this.terrainAt(u)));
+    if (t.aim) return this.foes(side).filter((e) => near(e, t.aim)); if (kind === 'youchi') return this.foes(side).filter((e) => near(e, 2));
+    if (kind === 'mizu') return this.foes(side).filter((e) => wet(e.c, e.r) || hexNeighbors(e.c, e.r).some(([c, r]) => ['river', 'ford'].includes(this.cell(c, r).t)));
+    if (kind === 'rakuseki') return this.foes(side).filter((e) => high.some((u) => hexDist(u, e) <= 2) && !['wall', 'mountain'].includes(this.terrainAt(e))).sort((a, b) => b.men - a.men).slice(0, 2); return [];
+  }
+  fireTargets(side) { return this.planTargets(side, 'fire'); }
   tactic(side, kind, target) {
-    if (!this.canTactic(side, kind) || side !== this.side) return false;
-    const s = this.sides[side];
-    if (kind === 'fire' && (!target || !this.fireTargets(side).includes(target))) return false;
-    s.gauge -= BT.tactics[kind].cost; this.emit({ t: 'tactic', side, kind, id: target ? target.id : null });
-    if (kind === 'rally') for (const u of this.alive(side)) u.morale = Math.min(110, u.morale + 16);
+    if (side !== this.side || !this.canTactic(side, kind)) return false;
+    const s = this.sides[side], t = BT.tactics[kind], can = t.plan ? this.planTargets(side, kind) : []; if (t.aim && (!target || !can.includes(target))) return false;
+    s.gauge -= this.costOf(side, kind); if (s.free === kind) s.free = null; s.used[kind] = true;
+    const e = { t: 'tactic', side, kind, id: target ? target.id : null, gen: s.gen ? s.gen.id : null, hits: [] }, wit = (0.85 + (s.gen ? s.gen.stats.chiryaku : 45) / 300) * (s.trait === 'chi' || (s.trait === 'umi' && kind === 'mizu') ? 1.2 : 1), hit = (u, rate, mor) => { if (u.men <= 0) return; const m0 = u.men; u.morale -= mor; this.hurt(u, u.men * rate * wit); e.hits.push({ id: u.id, out: m0 - u.men }); }; this.emit(e);
+    if (kind === 'rally') for (const u of this.alive(side)) u.morale = Math.min(110, u.morale + (s.trait === 'ryo' ? 22 : 16));
     if (kind === 'charge') s.charge = true; if (kind === 'shield') s.shield = true;
-    if (kind === 'fire') { const t = this.terrainAt(target), k = { forest: 0.3, field: 0.16, wall: 0.24, gate: 0.24, keep: 0.22, river: 0.05, sea: 0.12 }[t] || 0.18; target.morale -= 10; this.hurt(target, target.men * k * (0.85 + (s.gen ? s.gen.stats.chiryaku : 45) / 300)); this.checkOver(); }
-    return true;
+    if (kind === 'fire') hit(target, { forest: 0.3, field: 0.16, wall: 0.24, gate: 0.24, keep: 0.22, river: 0.05, sea: 0.12 }[this.terrainAt(target)] || 0.18, 10);
+    if (kind === 'kagyu') { const by = this.foes(side).filter((x) => x !== target && hexDist(x, target) === 1), soft = (u) => (['wall', 'gate', 'keep'].includes(this.terrainAt(u)) ? 0.5 : 1); hit(target, 0.26 * soft(target), 16); for (const u of by) hit(u, 0.11 * soft(u), 8); }
+    if (kind === 'youchi') for (const u of can) hit(u, 0.07, 12); if (kind === 'mizu') for (const u of can) hit(u, 0.2, 9); if (kind === 'rakuseki') for (const u of can) hit(u, 0.17, 8);
+    if (kind === 'skill') this.useSkill(side, HERO_SKILLS[s.gen.id][2], hit);
+    this.checkOver(); return true;
+  }
+  useSkill(side, fx, hit) {
+    const s = this.sides[side], own = this.alive(side), lead = own.find((u) => u.lead), foes = this.foes(side).sort((a, b) => hexDist(a, lead) - hexDist(b, lead)), up = (n) => { for (const u of own) u.morale = Math.min(110, u.morale + n); };
+    if (fx === 'storm') { s.charge = true; up(10); } if (fx === 'wall') { s.shield = true; up(12); } if (fx === 'awe') for (const u of foes) u.morale = Math.max(19, u.morale - 14);
+    if (fx === 'ambush') for (const u of foes.slice(0, 3)) hit(u, 0.14, 8); if (fx === 'volley') for (const u of foes.filter((x) => own.some((o) => hexDist(o, x) <= 3))) hit(u, 0.1, 5);
+    if (fx === 'mend') { for (const u of own) u.men = Math.min(u.max, Math.round(u.men + u.max * 0.1)); up(8); }
   }
   endSide() {
     if (this.over) return;
@@ -279,7 +308,11 @@ class BattleModel {
   aiTactics(side) {
     const s = this.sides[side], own = this.alive(side), avg = own.reduce((x, u) => x + u.morale, 0) / Math.max(1, own.length), close = own.filter((u) => this.targets(u).length || this.fireTargets(side).some((f) => hexDist(f, u) <= 3)).length;
     if (avg < 48 && this.canTactic(side, 'rally')) return this.tactic(side, 'rally');
-    const fire = this.fireTargets(side).sort((a, b) => b.men - a.men)[0];
+    const top = (k) => this.planTargets(side, k).sort((a, b) => b.men - a.men)[0], n = (k) => this.planTargets(side, k).length;
+    if (s.free && this.canTactic(side, s.free) && (BT.tactics[s.free].aim || n(s.free) >= 2 || this.turn > 5)) return this.tactic(side, s.free, BT.tactics[s.free].aim ? top(s.free) : null);
+    if (close >= 2 && this.canTactic(side, 'skill') && this.rng() < 0.5) return this.tactic(side, 'skill');
+    for (const [k, min, p] of [['mizu', 3, 0.6], ['kagyu', 1, 0.3], ['youchi', 3, 0.3], ['rakuseki', 1, 0.45]]) if (n(k) >= min && this.canTactic(side, k) && this.rng() < p) return this.tactic(side, k, BT.tactics[k].aim ? top(k) : null);
+    const fire = top('fire');
     if (fire && s.gauge >= 4 && this.canTactic(side, 'fire') && this.rng() < 0.5) return this.tactic(side, 'fire', fire);
     if (close >= own.length * 0.5 && this.canTactic(side, 'charge') && this.rng() < 0.6) return this.tactic(side, 'charge');
     if (side === 'def' && close >= 2 && this.canTactic(side, 'shield') && this.rng() < 0.35) return this.tactic(side, 'shield');
@@ -302,10 +335,10 @@ class BattleView {
     this.onPress = (e) => { this.drag = { x: e.clientX, y: e.clientY, ox: this.ox, oy: this.oy, moved: false }; };
     this.onMove = (e) => { const d = this.drag; if (d) { const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.hypot(dx, dy) > 8) d.moved = true; if (d.moved) { this.ox = d.ox + dx; this.oy = d.oy + dy; this.goal = null; this.clampPan(); this.dirty = true; return; } } this.hover = this.pick(e); this.dirty = true; };
     this.onDown = (e) => { const d = this.drag; this.drag = null; if (d && d.moved) return; const h = this.pick(e); if (h) this.click(h.c, h.r); }; this.onCancel = () => { this.drag = null; }; this.onKey = (e) => this.key(e);
-    canvas.addEventListener('pointerdown', this.onPress); canvas.addEventListener('pointercancel', this.onCancel); canvas.addEventListener('pointermove', this.onMove); canvas.addEventListener('pointerup', this.onDown); canvas.addEventListener('keydown', this.onKey); this.onSize = () => this.resize(); window.addEventListener('resize', this.onSize);
+    canvas.addEventListener('pointerdown', this.onPress); canvas.addEventListener('pointercancel', this.onCancel); canvas.addEventListener('pointermove', this.onMove); canvas.addEventListener('pointerup', this.onDown); canvas.addEventListener('keydown', this.onKey); this.onSize = () => this.resize(); window.addEventListener('resize', this.onSize); if (window.ResizeObserver) { this.ro = new ResizeObserver(() => { const r = canvas.getBoundingClientRect(); if (Math.abs(r.width - this.w) > 1 || Math.abs(r.height - this.h) > 1) this.resize(); }); this.ro.observe(canvas); }
     this.resize(); this.loop = this.loop.bind(this); requestAnimationFrame(this.loop); TaiheiSfx.play('horagai'); if (player === 'def') this.runAI('atk');
   }
-  destroy() { this.closed = true; window.removeEventListener('resize', this.onSize); this.cv.removeEventListener('pointerdown', this.onPress); this.cv.removeEventListener('pointercancel', this.onCancel); this.cv.removeEventListener('pointermove', this.onMove); this.cv.removeEventListener('pointerup', this.onDown); this.cv.removeEventListener('keydown', this.onKey); }
+  destroy() { this.closed = true; if (this.ro) this.ro.disconnect(); window.removeEventListener('resize', this.onSize); this.cv.removeEventListener('pointerdown', this.onPress); this.cv.removeEventListener('pointercancel', this.onCancel); this.cv.removeEventListener('pointermove', this.onMove); this.cv.removeEventListener('pointerup', this.onDown); this.cv.removeEventListener('keydown', this.onKey); }
   /* 盤の座標は 1マス=高さ約92 の論理単位。画面へは拡大率だけ掛ける */
   center(c, r) { return [60 + c * 92 + (r & 1) * 46, 64 + r * 80]; }
   get bw() { return 60 * 2 + (BT.cols - 1) * 92 + 46; }
@@ -319,7 +352,7 @@ class BattleView {
   setSel(u) { this.sel = u; this.reachMap = u && !u.moved ? this.m.reach(u) : null; this.dirty = true; if (this.hooks.status) this.hooks.status(); }
   click(c, r) {
     if (!this.mine()) return; const m = this.m, o = m.unitAt(c, r);
-    if (this.mode === 'fire') { if (o && m.fireTargets(this.player).includes(o)) { m.tactic(this.player, 'fire', o); this.sync(); } this.mode = null; return this.setSel(null); }
+    if (this.mode) { if (o && m.planTargets(this.player, this.mode).includes(o)) { m.tactic(this.player, this.mode, o); this.sync(); } this.mode = null; return this.setSel(null); }
     if (o && o.side === this.player) return this.setSel(o === this.sel ? null : o);
     const u = this.sel; if (!u || u.acted) return;
     if (o) {
@@ -339,7 +372,7 @@ class BattleView {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (d) { e.preventDefault(); this.cursor = { c: clamp(this.cursor.c + d[0], 0, BT.cols - 1), r: clamp(this.cursor.r + d[1], 0, BT.rows - 1) }; this.hover = this.cursor; this.dirty = true; } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.hover = this.cursor; this.click(this.cursor.c, this.cursor.r); } else if (e.key === 'Tab' && this.mine() && !e.shiftKey) { const l = this.m.alive(this.player).filter((u) => !u.acted); if (l.length && this.sel !== l[l.length - 1]) { e.preventDefault(); const u = l[(l.indexOf(this.sel) + 1) % l.length]; this.cursor = { c: u.c, r: u.r }; this.setSel(u); } }
   }
-  useTactic(kind) { if (!this.mine() || !this.m.canTactic(this.player, kind)) return; if (kind === 'fire') { this.mode = this.mode === 'fire' ? null : 'fire'; this.dirty = true; return this.hooks.status && this.hooks.status(); } this.m.tactic(this.player, kind); this.sync(); this.setSel(null); }
+  useTactic(kind) { if (!this.mine() || !this.m.canTactic(this.player, kind)) return; if (BT.tactics[kind].aim) { this.mode = this.mode === kind ? null : kind; this.dirty = true; return this.hooks.status && this.hooks.status(); } this.m.tactic(this.player, kind); this.sync(); this.setSel(null); }
   endTurn() { if (!this.mine()) return; this.setSel(null); this.m.endSide(); this.sync(); if (!this.m.over) this.runAI(this.m.side); }
   toggleAuto() { this.auto = !this.auto; if (this.auto && !this.busy && !this.m.over) this.runAI(this.m.side); if (this.hooks.status) this.hooks.status(); }
   skip() { if (this.m.over) return; this.auto = true; this.m.playOut(); this.anim = []; this.seen = this.m.events.length; this.settle(); this.finishIfOver(); }
@@ -356,23 +389,23 @@ class BattleView {
   async finishIfOver() { if (!this.m.over || this.finished) return; this.finished = true; await this.idle(); await this.wait(700); if (!this.closed) this.hooks.done && this.hooks.done(this.m.result()); }
   step(now) {
     const e = this.anim[0]; if (!e) return false; if (e.t0 == null) { e.t0 = now; this.begin(e); }
-    const dur = REDUCED.matches ? 0 : ({ move: 120 * Math.max(1, (e.path || []).length - 1), attack: 430, gate: 520, rocks: 620, rout: 260, tactic: 620, side: 420, over: 100 }[e.t] || 100) / this.speed, k = dur ? clamp((now - e.t0) / dur, 0, 1) : 1; e.k = k;
+    const dur = REDUCED.matches ? 0 : ({ move: 120 * Math.max(1, (e.path || []).length - 1), attack: 430, gate: 520, rocks: 620, rout: 260, tactic: BT.tactics[e.kind] && (BT.tactics[e.kind].plan || e.kind === 'skill') ? 1250 : 620, side: 420, over: 100 }[e.t] || 100) / this.speed, k = dur ? clamp((now - e.t0) / dur, 0, 1) : 1; e.k = k;
     if (e.t === 'move' && e.path.length > 1) { const f = k * (e.path.length - 1), i = Math.min(e.path.length - 2, Math.floor(f)), a = this.center(...e.path[i]), b = this.center(...e.path[i + 1]), t = f - i; this.pos.set(e.id, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
-    if (k >= 1) { if (e.t === 'gate') { const p = this.center(e.c, e.r); this.pops.push({ x: p[0], y: p[1] - 30, text: e.broke ? '城門破り！' : '門 -' + e.out, color: '#ffe0a0', t0: performance.now() }); this.gateHp = Math.max(0, (this.gateHp == null ? this.m.gate.max : this.gateHp) - e.out); if (e.broke) { TaiheiSfx.play('gatebreak'); this.gnd = null; } } if (e.t === 'rocks') { this.pop(e.d, '-' + e.out, '#ffd2c4'); this.shown.set(e.d, Math.max(0, this.shown.get(e.d) - e.out)); } if (e.t === 'attack' && e.ranged) TaiheiSfx.play('arrowhit'); if (e.t === 'attack') { this.pop(e.d, '-' + e.out, '#ffd2c4'); if (e.back) this.pop(e.a, '-' + e.back, '#ffd2c4'); this.shown.set(e.d, Math.max(0, this.shown.get(e.d) - e.out)); this.shown.set(e.a, Math.max(0, this.shown.get(e.a) - e.back)); } if (e.t === 'rout') { this.shown.set(e.id, 0); this.pop(e.id, '潰走', '#f8b4a0'); } this.anim.shift(); if (!this.anim.length) { for (const u of this.m.units) this.shown.set(u.id, u.men); } }
+    if (k >= 1) { if (e.t === 'tactic') for (const x of e.hits) if (x.out > 0) { this.pop(x.id, '-' + x.out, '#ffd2c4'); this.shown.set(x.id, Math.max(0, this.shown.get(x.id) - x.out)); } if (e.t === 'gate') { const p = this.center(e.c, e.r); this.pops.push({ x: p[0], y: p[1] - 30, text: e.broke ? '城門破り！' : '門 -' + e.out, color: '#ffe0a0', t0: performance.now() }); this.gateHp = Math.max(0, (this.gateHp == null ? this.m.gate.max : this.gateHp) - e.out); if (e.broke) { TaiheiSfx.play('gatebreak'); this.gnd = null; } } if (e.t === 'rocks') { this.pop(e.d, '-' + e.out, '#ffd2c4'); this.shown.set(e.d, Math.max(0, this.shown.get(e.d) - e.out)); } if (e.t === 'attack' && e.ranged) TaiheiSfx.play('arrowhit'); if (e.t === 'attack') { this.pop(e.d, '-' + e.out, '#ffd2c4'); if (e.back) this.pop(e.a, '-' + e.back, '#ffd2c4'); this.shown.set(e.d, Math.max(0, this.shown.get(e.d) - e.out)); this.shown.set(e.a, Math.max(0, this.shown.get(e.a) - e.back)); } if (e.t === 'rout') { this.shown.set(e.id, 0); this.pop(e.id, '潰走', '#f8b4a0'); } this.anim.shift(); if (!this.anim.length) { for (const u of this.m.units) this.shown.set(u.id, u.men); } }
     return true;
   }
   begin(e) {
     const at = this.pos.get(e.a || e.id); if (at && !this.drag) { const sx = at[0] * this.s + this.ox; if (sx < this.w * 0.18 || sx > this.w * 0.82) this.look(at[0], at[1]); }
     const u = this.m.units.find((x) => x.id === e.a || x.id === e.id), horse = u && u.type === 'kiba';
-    if (e.t === 'move' && e.path.length > 1) TaiheiSfx.play(horse ? 'gallop' : 'step');
-    if (e.t === 'attack') { if (e.ranged) TaiheiSfx.play('bow'); else if (this.m.sides[u.side].charge || horse) { TaiheiSfx.play('charge', { gap: 900 }); TaiheiSfx.play('clash', { delay: 0.18 }); } else TaiheiSfx.play(u.type === 'naginata' ? 'spear' : 'clash'); }
+    if (e.t === 'move' && e.path.length > 1) { const wet = e.path.some(([c, r]) => ['river', 'ford', 'sea', 'field'].includes(this.m.cell(c, r).t)); TaiheiSfx.play(horse ? 'gallop' : wet ? 'splash' : 'step'); if (horse && e.path.length > 3) TaiheiSfx.play('neigh', { gap: 6000 }); }
+    if (e.t === 'attack') { if (e.ranged) TaiheiSfx.play('bow'); else if (this.m.sides[u.side].charge || horse) { TaiheiSfx.play('charge', { gap: 900 }); TaiheiSfx.play('clash', { delay: 0.18 }); } else TaiheiSfx.play({ naginata: 'naginata', souhei: 'monk', nobushi: 'spear', akutou: 'spear', kaizoku: 'splash' }[u.type] || (u.id % 2 ? 'sword' : 'clash')); const d = this.m.units.find((x) => x.id === e.d); if (!e.ranged && d && this.m.sides[d.side].shield) TaiheiSfx.play('shieldhit', { delay: 0.12 }); TaiheiSfx.play('melee', { gap: 5200, delay: 0.1 }); }
     const plain = { gate: 'gate', rocks: 'rocks', rout: 'rout' }[e.t]; if (plain) TaiheiSfx.play(plain);
-    if (e.t === 'tactic') TaiheiSfx.play({ rally: 'rally', charge: 'charge', shield: 'shield', fire: 'fire' }[e.kind]);
+    if (e.t === 'tactic') TaiheiSfx.play({ rally: 'rally', charge: 'charge', shield: 'shield', fire: 'firearrow', kagyu: 'oxen', youchi: 'nightraid', mizu: 'flood', rakuseki: 'rocks', skill: 'skill' }[e.kind]);
     if (e.t === 'side') TaiheiSfx.play('taiko', { gap: 600 });
-    if (e.t === 'over') TaiheiSfx.play(e.winner === this.player ? 'win' : 'lose');
-    if (e.t === 'tactic') this.banner = { jp: BT.tactics[e.kind].jp, side: e.side, t0: performance.now() }; if (e.t === 'side') this.banner = { jp: e.side === this.player ? '我が方の手番' : '敵方の手番', side: e.side, t0: performance.now() }; if (e.t === 'tactic' && e.kind === 'fire') { const p = this.pos.get(e.id); this.fire = { p: p.slice(), t0: performance.now() }; } }
+    if (e.t === 'over') TaiheiSfx.play(e.winner === this.player ? 'kachidoki' : 'lose');
+    if (e.t === 'tactic') { const sk = e.kind === 'skill' && HERO_SKILLS[e.gen], big = sk || BT.tactics[e.kind].plan; this.banner = { jp: sk ? sk[0] : BT.tactics[e.kind].jp, side: e.side, t0: performance.now(), len: big ? 1400 : 900, gen: big && e.gen && !NO_FACE.has(e.gen) ? e.gen : null }; if (big) this.fx = { kind: e.kind, t0: performance.now(), dir: e.side === 'atk' ? 1 : -1, at: (e.id != null ? [e.id] : e.hits.map((x) => x.id)).map((id) => this.pos.get(id).slice()) }; } if (e.t === 'side') this.banner = { jp: e.side === this.player ? '我が方の手番' : '敵方の手番', side: e.side, t0: performance.now() }; }
   pop(id, text, color) { const p = this.pos.get(id); this.pops.push({ x: p[0], y: p[1] - 30, text, color, t0: performance.now() }); }
-  loop(now) { if (this.closed) return; try { const a = this.step(now); this.pops = this.pops.filter((p) => now - p.t0 < 1000); if (this.banner && now - this.banner.t0 > 900) this.banner = null; if (this.fire && now - this.fire.t0 > 1100) this.fire = null; if (a || this.dirty || this.pops.length || this.banner || this.fire || (!REDUCED.matches && this.m.weather !== 'clear')) { this.dirty = false; this.draw(now); } } catch (e) { if (this.errors.length < 20) { this.errors.push(String(e && e.stack || e)); console.error('[Taihei battle]', e); } this.anim.shift(); } requestAnimationFrame(this.loop); }
+  loop(now) { if (this.closed) return; try { const a = this.step(now); this.pops = this.pops.filter((p) => now - p.t0 < 1000); if (this.banner && now - this.banner.t0 > (this.banner.len || 900)) this.banner = null; if (this.fire && now - this.fire.t0 > 1100) this.fire = null; if (this.fx && now - this.fx.t0 > 1500) this.fx = null; if (a || this.fx || this.dirty || this.pops.length || this.banner || this.fire || (!REDUCED.matches && this.m.weather !== 'clear')) { this.dirty = false; this.draw(now); } } catch (e) { if (this.errors.length < 20) { this.errors.push(String(e && e.stack || e)); console.error('[Taihei battle]', e); } this.anim.shift(); } requestAnimationFrame(this.loop); }
 
   /* ---- 地面: ヘックスの地形から高さの場を作り、斜面の光と影をつけて一枚の絵に焼く ---- */
   ground() {
@@ -434,8 +467,8 @@ class BattleView {
     if (m.gate) { const hp = this.gateHp == null ? m.gate.max : this.gateHp, [x, y] = this.center(m.gate.c, m.gate.r); if (hp > 0) { if (u && this.mine() && !u.acted && u.side === 'atk' && (m.canBatter(u) || (!u.moved && this.reachMap && [...this.reachMap.values()].some((n) => !n.pass && m.canBatter(u, n.c, n.r))))) { g.beginPath(); this.hexPath(g, x, y, 49); g.fillStyle = 'rgba(240,190,90,.3)'; g.fill(); g.strokeStyle = '#ffd98a'; g.lineWidth = 2.4; g.stroke(); } } this.gatehouse(g, x - 47, y, hp / m.gate.max); }
     const rk = this.anim[0] && this.anim[0].t === 'rocks' ? this.anim[0] : null; if (rk && rk.k != null) { const a = this.pos.get(rk.a), b = this.pos.get(rk.d); for (let i = 0; i < 9; i++) { const t = clamp(rk.k * 1.4 - i * 0.045, 0, 1); if (t <= 0 || t >= 1) continue; const X = a[0] + (b[0] - a[0]) * t + ((i * 37) % 40) - 20, Y = a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * 24 + ((i * 23) % 24) - 12, R = 5 + (i * 7) % 6; g.fillStyle = '#3d372e'; g.beginPath(); g.arc(X + 1.5, Y + 2, R, 0, 7); g.fill(); g.fillStyle = '#9a9080'; g.beginPath(); g.arc(X, Y, R * 0.86, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.arc(X - R * 0.3, Y - R * 0.3, R * 0.35, 0, 7); g.fill(); } }
     if (this.fire) { const k = (now - this.fire.t0) / 1100; for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 10 + (i % 7) * 6, y = this.fire.p[1] + Math.sin(a) * r * 0.6 - ((k * 90 + i * 9) % 70), f = 1 - ((k * 90 + i * 9) % 70) / 70; g.fillStyle = `rgba(${255},${120 + f * 110},${50 + f * 40},${f * (1 - k) * 0.9})`; g.beginPath(); g.arc(this.fire.p[0] + Math.cos(a) * r, y, 4 + f * 8, 0, 7); g.fill(); } }
-    this.drawWeather(g, now); for (const p of this.pops) { const k = (now - p.t0) / 1000; g.globalAlpha = 1 - k * k; g.font = '800 25px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,8,4,.9)'; g.lineJoin = 'round'; g.strokeText(p.text, p.x, p.y - k * 34); g.fillStyle = p.color; g.fillText(p.text, p.x, p.y - k * 34); g.globalAlpha = 1; }
-    if (this.banner) { const k = clamp((now - this.banner.t0) / 900, 0, 1); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.globalAlpha = Math.min(1, k * 6, (1 - k) * 4); g.fillStyle = 'rgba(8,11,18,.78)'; g.fillRect(0, this.h / 2 - 40, this.w, 80); g.fillStyle = this.banner.side === this.player ? '#b9f0f8' : '#f3c3b4'; g.font = '42px "Yuji Boku","Hiragino Mincho ProN",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.banner.jp, this.w / 2, this.h / 2 + 2); g.textBaseline = 'alphabetic'; g.globalAlpha = 1; }
+    if (this.fx) this.drawPlan(g, now); this.drawWeather(g, now); for (const p of this.pops) { const k = (now - p.t0) / 1000; g.globalAlpha = 1 - k * k; g.font = '800 25px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,8,4,.9)'; g.lineJoin = 'round'; g.strokeText(p.text, p.x, p.y - k * 34); g.fillStyle = p.color; g.fillText(p.text, p.x, p.y - k * 34); g.globalAlpha = 1; }
+    if (this.banner) { if (this.banner.low == null && this.fx && this.fx.at.length) this.banner.low = this.fx.at.reduce((t, p) => t + p[1], 0) / this.fx.at.length * this.s + this.oy > this.h / 2; const k = clamp((now - this.banner.t0) / (this.banner.len || 900), 0, 1), im = this.banner.gen && getImage(`assets/taihei/characters/${encodeURIComponent(this.banner.gen)}.webp`, () => { this.dirty = true; }), bh = this.banner.gen ? 124 : 80, by = this.banner.low == null ? this.h / 2 : this.h * (this.banner.low ? 0.2 : 0.8); g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.globalAlpha = Math.min(1, k * 6, (1 - k) * 4); g.fillStyle = 'rgba(8,11,18,.78)'; g.fillRect(0, by - bh / 2, this.w, bh); if (im) { const x = this.w / 2 - Math.min(300, this.w * 0.46) - (REDUCED.matches ? 0 : (1 - Math.min(1, k * 7)) * 60), z = bh / im.naturalWidth; g.save(); g.beginPath(); g.rect(x, by - bh / 2, bh, bh); g.clip(); g.drawImage(im, x, by - bh / 2 - Math.max(0, im.naturalHeight * z - bh) * 0.12, bh, im.naturalHeight * z); g.restore(); } g.fillStyle = this.banner.side === this.player ? '#b9f0f8' : '#f3c3b4'; g.font = '42px "Yuji Boku","Hiragino Mincho ProN",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${this.w < 600 && im ? 30 : 42}px "Yuji Boku","Hiragino Mincho ProN",serif`; g.fillText(this.banner.jp, this.w / 2 + (im ? Math.min(60, this.w * 0.12) : 0), by + 2); g.textBaseline = 'alphabetic'; g.globalAlpha = 1; }
   }
   token(g, u, atk) {
     let [x, y] = this.pos.get(u.id); if (atk && !atk.ranged && atk.a === u.id && atk.k != null) { const b = this.pos.get(atk.d), k = Math.sin(atk.k * Math.PI) * 0.45; x += (b[0] - x) * k; y += (b[1] - y) * k; }
@@ -447,6 +480,16 @@ class BattleView {
     g.fillStyle = shade(color, -0.3); g.strokeStyle = '#f6efdc'; g.lineWidth = 1.5; g.beginPath(); g.arc(x - R * 0.74, y - R * 0.74, 13, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fffaf0'; g.font = '700 16px "Hiragino Mincho ProN","Yu Mincho",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(UNIT_KANJI[u.type], x - R * 0.74, y - R * 0.74 + 0.5);
     g.font = '800 17px system-ui,sans-serif'; const t = String(men), w = g.measureText(t).width + 14; g.fillStyle = 'rgba(8,11,18,.9)'; g.beginPath(); if (g.roundRect) g.roundRect(x - w / 2, y + R * 0.6, w, 22, 6); else g.rect(x - w / 2, y + R * 0.6, w, 22); g.fill(); g.strokeStyle = shade(color, 0.3); g.lineWidth = 1.2; g.stroke(); g.fillStyle = '#fffaf0'; g.fillText(t, x, y + R * 0.6 + 11.5); g.textBaseline = 'alphabetic';
     if (u.gen && (this.s > 0.7 || u.lead || u === this.sel)) { const gen = this.m.state.generals[u.gen]; g.font = '15px "Yuji Boku","Hiragino Mincho ProN",serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(12,8,4,.9)'; g.strokeText(gen.jp, x, y - R - 10); g.fillStyle = '#fdf3d8'; g.fillText(gen.jp, x, y - R - 10); } g.restore();
+  }
+  /* 計略の見せ場: 火矢・火牛・夜討ち・水・岩 */
+  drawPlan(g, now) {
+    const f = this.fx, k = REDUCED.matches ? 0.6 : clamp((now - f.t0) / 1500, 0, 1), out = Math.min(1, (1 - k) * 4), W = this.bw, H = this.bh, flame = (x, y, r, i) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,236,170,${0.95 * out})`); q.addColorStop(0.4, `rgba(255,150,50,${0.75 * out})`); q.addColorStop(1, 'rgba(180,40,10,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y + Math.sin(now / 60 + i) * 2, r, 0, 7); g.fill(); };
+    if (f.kind === 'youchi') { g.fillStyle = `rgba(4,8,26,${0.62 * Math.min(1, k * 5) * out})`; g.fillRect(-W, -H, W * 3, H * 3); for (const [x, y] of f.at) for (let i = 0; i < 7; i++) { const a = i * 0.9 + k * 2, r = 74 - k * 46; flame(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.75, 13, i); } }
+    if (f.kind === 'fire') for (const [x, y] of f.at) { for (let i = 0; i < 12; i++) { const t = clamp(k * 2.6 - i * 0.06, 0, 1), X = x - f.dir * 420 * (1 - t) + (i % 4) * 15 - 22, Y = y - Math.sin(t * Math.PI) * 150 + (i % 3) * 14 - 14; if (t > 0 && t < 1) { g.strokeStyle = '#3b2413'; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - f.dir * 24, Y + Math.cos(t * Math.PI) * 18); g.stroke(); flame(X, Y, 11, i); } } if (k > 0.4) for (let i = 0; i < 22; i++) { const a = i * 2.4, r = 8 + (i % 7) * 7, u = ((k * 130 + i * 11) % 76) / 76; flame(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6 - u * 62, 16 * (1 - u) + 4, i); } }
+    if (f.kind === 'kagyu') for (const [x, y] of f.at) for (let i = 0; i < 9; i++) { const X = x + f.dir * (-560 + k * 820 - (i % 3) * 62), Y = y - 58 + i * 15 + Math.sin(k * 34 + i) * 5; g.save(); g.translate(X, Y); g.scale(f.dir, 1); g.globalAlpha = out; g.fillStyle = 'rgba(20,12,6,.4)'; g.beginPath(); g.ellipse(0, 18, 28, 7, 0, 0, 7); g.fill(); g.fillStyle = i % 2 ? '#2c211b' : '#3f2f24'; g.beginPath(); g.ellipse(-2, 0, 25, 13, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(25, -3, 11, 9, 0.3, 0, 7); g.fill(); g.strokeStyle = '#2c211b'; g.lineWidth = 5; for (const a of [-16, -8, 9, 16]) { g.beginPath(); g.moveTo(a, 8); g.lineTo(a + Math.sin(k * 60 + a + i) * 8, 21); g.stroke(); } g.strokeStyle = '#e8dcc0'; g.lineWidth = 3; g.beginPath(); g.moveTo(26, -10); g.quadraticCurveTo(34, -18, 40, -14); g.stroke(); g.restore(); flame(X + f.dir * 38, Y - 18, 17, i); flame(X - f.dir * 26, Y - 2, 11, i + 3); }
+    if (f.kind === 'mizu') { const F = -160 + k * (W + 420); g.save(); g.globalAlpha = out; const q = g.createLinearGradient(F - 420, 0, F, 0); q.addColorStop(0, 'rgba(70,130,160,0)'); q.addColorStop(0.7, 'rgba(70,140,170,.55)'); q.addColorStop(1, 'rgba(225,242,248,.85)'); g.fillStyle = q; g.beginPath(); g.moveTo(F - 420, 0); for (let y = 0; y <= H; y += 14) g.lineTo(F + Math.sin(y / 38 + now / 130) * 26 + Math.sin(y / 11) * 8, y); g.lineTo(F - 420, H); g.fill(); g.fillStyle = 'rgba(245,252,255,.8)'; for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(F - (i * 37) % 120 + Math.sin(i + now / 90) * 10, (i * 53) % H, 2 + i % 5, 0, 7); g.fill(); } g.restore(); }
+    if (f.kind === 'rakuseki') for (const [x, y] of f.at) for (let i = 0; i < 13; i++) { const t = clamp(k * 1.9 - i * 0.05, 0, 1); if (t <= 0 || t >= 1) continue; const X = x + ((i * 41) % 92) - 46, Y = y - 230 * (1 - t * t), R = 8 + (i * 7) % 11; g.fillStyle = '#37322a'; g.beginPath(); g.arc(X + 2, Y + 3, R, 0, 7); g.fill(); g.fillStyle = '#958a78'; g.beginPath(); g.arc(X, Y, R * 0.88, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(X - R * 0.3, Y - R * 0.3, R * 0.34, 0, 7); g.fill(); }
+    if (f.kind === 'skill') for (const [x, y] of f.at) { g.strokeStyle = `rgba(255,232,170,${out})`; g.lineWidth = 5; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x - 60 + i * 26, y - 50 + k * 20); g.lineTo(x + 10 + i * 26, y + 50 * Math.min(1, k * 4)); g.stroke(); } }
   }
   drawWeather(g, now) { const w = this.m.weather, t = REDUCED.matches ? 0 : now / 1000; if (w === 'rain') { g.fillStyle = 'rgba(20,32,48,.24)'; g.fillRect(0, 0, this.bw, this.bh); g.strokeStyle = 'rgba(200,220,235,.32)'; g.lineWidth = 1.3; g.beginPath(); for (let i = 0; i < 150; i++) { const x = (i * 97.3 + t * 90) % this.bw, y = (i * 61.7 + t * 860) % this.bh; g.moveTo(x, y); g.lineTo(x - 4, y + 19); } g.stroke(); } else if (w === 'snow') { g.fillStyle = 'rgba(248,251,255,.85)'; for (let i = 0; i < 120; i++) { const x = (i * 97.3 + Math.sin(t + i) * 18 + t * 14) % this.bw, y = (i * 61.7 + t * (38 + i % 5 * 9)) % this.bh; g.beginPath(); g.arc(x, y, 1.6 + i % 3 * 0.8, 0, 7); g.fill(); } } else if (w === 'mist') { for (let i = 0; i < 5; i++) { const x = ((i * 330 + t * 14) % (this.bw + 700)) - 350, y = 90 + i * 140, q = g.createRadialGradient(x, y, 10, x, y, 330); q.addColorStop(0, 'rgba(222,228,232,.3)'); q.addColorStop(1, 'rgba(222,228,232,0)'); g.fillStyle = q; g.fillRect(x - 330, y - 330, 660, 660); } } }
 }

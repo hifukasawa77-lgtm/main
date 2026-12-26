@@ -42,6 +42,7 @@ const RULE = {
   ap: { base: 3, perProvinces: 4, max: 9 },
   war: { minSortie: 40, keepGarrison: 40, courtBetrayalRel: 20, courtBetrayalPrestige: 10 },
   difficulty: { easy: { foe: 0.85, income: 1.2 }, normal: { foe: 1, income: 1 }, hard: { foe: 1.14, income: 0.9 } },
+  simple: { foe: 0.82, income: 1.4 },
   loyalty: { defectBelow: 20, driftPerTurn: 0.6, initialDefault: 60 },
   akutou: { hireCostPerUnit: 15, cooldownTurns: 2, poolCap: 12 },
   court: {
@@ -1072,3 +1073,41 @@ const REASON_TEXT = {
   same_court: ['すでに同じ朝廷に仕えています', 'Already serving this court'], leader: ['当主は動かせません', 'The head of a house cannot be turned'], fief_full: ['この国にはもう知行地がありません', 'No fiefs left here'], hostile_courts: ['敵対する朝廷に仕える家とは結べません', 'You serve rival courts'], relation_low: ['まだ相手の信用が足りません（友好40以上）', 'Relations must reach 40'], no_general: ['率いる武将がいません', 'No general to lead'], cannot: ['いまはできません', 'Not possible now'],
 };
 function reasonText(code, lang) { const r = REASON_TEXT[code]; return r ? r[lang === 'en' ? 1 : 0] : (lang === 'en' ? 'Not possible now' : 'いまはできません'); }
+
+/* ---- 名将録（周回をまたいで残る収集） ----
+ * 名将を大将にして勝つ、または名将の率いる軍に勝つと録に載る。
+ * 史実の合戦に勝った数で、次に始めるとき招ける「客将」の人数が増える。 */
+const MEISHO = ['kusunoki_masashige', 'kitabatake_akiie', 'ashikaga_takauji', 'nitta_yoshisada', 'ko_moronao', 'kusunoki_masatsura', 'kusunoki_masanori', 'kikuchi_takemitsu', 'ashikaga_yoshimitsu', 'imagawa_sadayo',
+  'wada_masataka', 'kusunoki_masasue', 'nagasaki_takashige', 'hojo_tokiyuki', 'akamatsu_enshin', 'hosokawa_kiyouji', 'hosokawa_yoriyuki', 'utsunomiya_kimitsuna', 'momonoi_tadatsune', 'ko_moroyasu',
+  'ashikaga_tadafuyu', 'nanbu_masanaga', 'shiba_takatsune', 'shiba_yoshimasa', 'hatakeyama_kunikiyo', 'ogasawara_sadamune', 'kikuchi_taketoshi', 'ouchi_hiroyo', 'ouchi_yoshihiro', 'kyogoku_takauji'];
+const GUEST_AT = [1, 4, 8]; // 史実の合戦の勝ち数 → 客将の人数
+
+/* ---- 計略 ---- 出陣や守りのときに一つ選ぶ。手で指揮する合戦では、選んだ計略を一度だけ采配なしで使える */
+const PLANS = {
+  fire: { jp: '火矢の計', en: 'Fire Arrows', cost: 60, note: { jp: '城や砦に強い。梅雨は湿って弱まる', en: 'Best against forts; weak in the rains' } },
+  kagyu: { jp: '火牛の計', en: 'Fire Oxen', cost: 100, note: { jp: '角に松明を付けた牛を放つ。山国で強い', en: 'Oxen with torches on their horns; best in mountains' } },
+  youchi: { jp: '夜討ちの計', en: 'Night Raid', cost: 70, note: { jp: '寝込みを襲う。兵が少ないほど効く', en: 'Strike the camp by night; best when outnumbered' } },
+  mizu: { jp: '水攻めの計', en: 'Flood', cost: 80, note: { jp: '堰を切る。平地と梅雨に強い', en: 'Break the dam; best on plains and in the rains' } },
+  rakuseki: { jp: '落石の計', en: 'Rockfall', cost: 50, def: true, note: { jp: '守りのときだけ。山国と城で強い', en: 'Defence only; best in mountains and forts' } },
+};
+/* 名将の固有技。fx の中身は battle.js の useSkill() */
+const HERO_SKILLS = {
+  kusunoki_masashige: ['千早の奇略', 'Wiles of Chihaya', 'ambush'], kitabatake_akiie: ['奥州疾風', 'Gale of Ōshū', 'storm'], ashikaga_takauji: ['天下の器', 'Born to Rule', 'mend'], nitta_yoshisada: ['稲村ヶ崎', 'Inamuragasaki', 'storm'], ko_moronao: ['婆娑羅の猛攻', 'Basara Onslaught', 'storm'],
+  kusunoki_masatsura: ['四條畷の誓い', 'Oath of Shijōnawate', 'storm'], kusunoki_masanori: ['三代の智略', 'Third-Generation Cunning', 'ambush'], kikuchi_takemitsu: ['筑後川突破', 'Chikugo Breakthrough', 'storm'], ashikaga_yoshimitsu: ['花の御所の威', 'Majesty of the Flower Palace', 'awe'], imagawa_sadayo: ['探題の調略', 'The Tandai’s Scheme', 'awe'],
+  wada_masataka: ['金剛の伏兵', 'Kongō Ambush', 'ambush'], kusunoki_masasue: ['七生の誓い', 'Seven Lives', 'wall'], nagasaki_takashige: ['鎌倉最後の太刀', 'Last Blade of Kamakura', 'storm'], hojo_tokiyuki: ['中先代の旗', 'Nakasendai Banner', 'mend'], akamatsu_enshin: ['白旗城の守り', 'Shirahata Stand', 'wall'],
+  hosokawa_kiyouji: ['讃岐の荒武者', 'Wild Warrior of Sanuki', 'storm'], hosokawa_yoriyuki: ['管領の采配', 'The Kanrei’s Command', 'wall'], utsunomiya_kimitsuna: ['坂東一の弓取り', 'First Bow of Bandō', 'volley'], momonoi_tadatsune: ['越中の剛槍', 'Spear of Etchū', 'storm'], ko_moroyasu: ['石川河原の矢衾', 'Ishikawa Arrow Wall', 'volley'],
+  ashikaga_tadafuyu: ['鎮西の旗風', 'Banner of the West', 'mend'], nanbu_masanaga: ['南部騎馬', 'Nanbu Riders', 'storm'], shiba_takatsune: ['越前の堅陣', 'Echizen Bulwark', 'wall'], shiba_yoshimasa: ['管領の威光', 'Prestige of the Kanrei', 'awe'], hatakeyama_kunikiyo: ['関東執事の策', 'Kantō Stratagem', 'ambush'],
+  ogasawara_sadamune: ['小笠原流弓術', 'Ogasawara Archery', 'volley'], kikuchi_taketoshi: ['多々良浜の突撃', 'Tatarahama Charge', 'storm'], ouchi_hiroyo: ['周防の大船団', 'Great Fleet of Suō', 'mend'], ouchi_yoshihiro: ['西国の大将', 'Lord of the West', 'storm'], kyogoku_takauji: ['佐々木の婆娑羅', 'Sasaki Flamboyance', 'awe'],
+};
+const SKILL_FX = { storm: { jp: '突撃の勢いと士気 +10', en: 'Charge, +10 morale' }, ambush: { jp: '近くの敵3隊に伏兵', en: 'Ambush 3 nearby units' }, awe: { jp: '敵全隊の士気 −14', en: 'All foes −14 morale' }, volley: { jp: '近くの敵すべてに矢の雨', en: 'Arrows on every nearby foe' }, mend: { jp: '味方全隊の兵を立て直す', en: 'Rally stragglers back' }, wall: { jp: '堅陣と士気 +12', en: 'Hold fast, +12 morale' } };
+const TRAITS = { mou: { jp: '猛将', en: 'Fierce', note: { jp: '突撃がいっそう強い', en: 'Stronger charges' } }, chi: { jp: '智将', en: 'Cunning', note: { jp: '計略がいっそう効く', en: 'Stronger stratagems' } }, ryo: { jp: '良将', en: 'Steady', note: { jp: '鼓舞がいっそう効く', en: 'Stronger rallies' } }, umi: { jp: '海将', en: 'Seafarer', note: { jp: '水攻めがいっそう効く', en: 'Stronger floods' } } };
+/* 短編（ひと勝負）: 決めた月数のうちに、決めた数の国を治めれば勝ち */
+const SHORT = {
+  turns: 24,
+  // 家ごとの目標（scripts/gen-taihei-short-goals.mjs で測った値）
+  goals: {"genko:nancho":29,"genko:ashikaga":22,"genko:ouchi":6,"genko:shimazu":4,"genko:date":4,"genko:soma":5,"genko:ogasawara":5,"genko:hatakeyama":4,"genko:kyogoku":7,"genko:momonoi":4,"genko:shiba":11,"kenmu:nancho":25,"kenmu:ashikaga":21,"kenmu:ouchi":8,"kenmu:shimazu":3,"kenmu:date":5,"kenmu:soma":7,"kenmu:ogasawara":4,"kenmu:hatakeyama":4,"kenmu:kyogoku":9,"kenmu:momonoi":4,"kenmu:shiba":11,"nanboku:nancho":28,"nanboku:ashikaga":12,"nanboku:ouchi":4,"nanboku:shimazu":3,"nanboku:date":2,"nanboku:soma":3,"nanboku:ogasawara":3,"nanboku:hatakeyama":3,"nanboku:kyogoku":5,"nanboku:momonoi":2,"nanboku:shiba":4,"nanboku:hosokawa":6,"nanboku:yamana":3,"nanboku:akamatsu":3,"nanboku:toki":5,"nanboku:imagawa":2,"nanboku:kanto":8,"nanboku:otomo":7,"kanno:nancho":16,"kanno:ashikaga":15,"kanno:ouchi":3,"kanno:shimazu":4,"kanno:date":2,"kanno:soma":3,"kanno:ogasawara":3,"kanno:hatakeyama":3,"kanno:kyogoku":6,"kanno:momonoi":3,"kanno:shiba":4,"kanno:hosokawa":5,"kanno:yamana":4,"kanno:akamatsu":4,"kanno:toki":5,"kanno:imagawa":3,"kanno:kanto":11,"kanno:otomo":7,"yoshimitsu:nancho":14,"yoshimitsu:ashikaga":9,"yoshimitsu:ouchi":4,"yoshimitsu:shimazu":4,"yoshimitsu:date":2,"yoshimitsu:soma":2,"yoshimitsu:ogasawara":2,"yoshimitsu:hatakeyama":3,"yoshimitsu:kyogoku":6,"yoshimitsu:momonoi":2,"yoshimitsu:shiba":4,"yoshimitsu:hosokawa":8,"yoshimitsu:yamana":8,"yoshimitsu:akamatsu":3,"yoshimitsu:toki":5,"yoshimitsu:imagawa":6,"yoshimitsu:kanto":11,"yoshimitsu:otomo":3,"genchu_itto:nancho":6,"genchu_itto:ashikaga":11,"genchu_itto:ouchi":5,"genchu_itto:shimazu":4,"genchu_itto:date":2,"genchu_itto:soma":2,"genchu_itto:ogasawara":2,"genchu_itto:hatakeyama":5,"genchu_itto:kyogoku":5,"genchu_itto:momonoi":2,"genchu_itto:shiba":3,"genchu_itto:hosokawa":7,"genchu_itto:yamana":4,"genchu_itto:akamatsu":3,"genchu_itto:toki":4,"genchu_itto:imagawa":6,"genchu_itto:kanto":11,"genchu_itto:otomo":2},
+};
+Object.assign(ENDING_TEXTS, {
+  short_win: { title: { jp: 'ひと勝負、見事に制す', en: 'The Wager Is Won' }, body: [{ jp: '約した月のうちに、望んだ国々を手に収めた。家の名は諸国に鳴りひびく。', en: 'Within the months agreed, the lands you sought are yours, and your name rings through the provinces.' }] },
+  short_end: { title: { jp: '約束の月は満ちて', en: 'The Appointed Month' }, body: [{ jp: '望んだ国の数には届かなかった。それでも家は残り、次の機をうかがう。', en: 'The goal lay out of reach. Yet the house endures and waits for its next chance.' }] },
+});
