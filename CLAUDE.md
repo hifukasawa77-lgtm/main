@@ -215,6 +215,9 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **海の波（`sengoku-map-gl.js` の `drawWaves`）と日本海の航路・船（`bake-sengoku-network.mjs` の `SEA`）**は「動きを減らす」で止まる。航路の湊を変えたら焼き直す（陸を通ると検査10が落ちる）
 - **出陣は確定した瞬間に兵が城を出て、`state.marching` の駒が街道を進む**（`sengoku-march.js`。着いてから戦の方式を選ぶ）。敵城の迎撃（`sallies`）は、打って出た瞬間に城の兵から引き、`settleSallies()` か `applyInterceptResult()` で必ず戻す（忘れると例外も出ずに兵が消える。検査12が総数を数える）。道中の野戦 `ctx.intercept` と一揆 `ctx.uprising` は**城の持ち主を変えない**ので `applyBattleResult` の先頭で分ける。行軍中の武将は `generalsInTransit()` に入れる（入れないと所属の後始末が浪人にする）
 - **一揆は自家の城だけ `state.uprisings` に駒として出す**（民忠35未満。`_maybeUprise`→`_askUprising`）。他家は従来どおり数値だけ。**風聞・道普請・家臣の願いは `sengoku-tales.js`**（`state.rumors` / `province.road` / `state.wishes`。無くても動くので古いセーブも読める）。合戦の結果を増やしたら `SengokuTales.afterBattle` も呼ぶ
+- **囲炉裏ばなし（家臣が考えを持ち寄る）は `sengoku-hearth.js`**（`state.hearth` 今月の札／`hearthJobs` 進行中／`hearthRec` 当たり外れ）。札の種類は `KIND` に足すだけで、条件・費用・当たり・外れ・記録まで検査15が全種類を通す。窓の用語や進め方は既存の戦国ゲームに似せない（2026-12-26 深澤指示）。`W`・`H` は本体が後で決めるので、別ファイルの先頭で使わない（読み込み時に落ちる）
+- **特産品と産地は `sengoku-bounty.js` の `GOODS`**（1行1品。`SPECIALTY_PRODUCTS` へ起動時に載るので、収入・交易にも自動で出る）。産地の x,y は**実際に描いた城の札の画素を避けて**置いた値。足すときは海・札・ほかの産地との重なりを検査16で見る。段階は `province.craft`（0〜3。無い古い保存は0）
+- **合戦の計略は `sengoku-keiryaku.js`**（状態は `scene.kei` だけ。セーブに入らない）。城攻めの謀略（`_siegeAttackPloys`）とは別物。`BattleScene` は `changeScene` で入り直すと盤が作り直されるので、検査で同じ場面へ戻らない。状態異常は敵の番の最初に1減るので、自軍がかけるときは2、敵がかけるときは1にする（同じ値だと片方は効く前に消え、例外も出ない）。検査17
 - **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁

@@ -1622,10 +1622,13 @@
 <script src="gamekit/gamekit.js"></script>
 <script src="assets/js/sengoku-map-gl.js?v=1"></script>
 <script src="assets/js/sengoku-map-network.js?v=1"></script>
-<script src="assets/js/sengoku-audio.js?v=1"></script>
+<script src="assets/js/sengoku-audio.js?v=3"></script>
 <script src="assets/js/sengoku-battle-fx.js?v=1"></script>
 <script src="assets/js/sengoku-march.js?v=1"></script>
 <script src="assets/js/sengoku-tales.js?v=1"></script>
+<script src="assets/js/sengoku-hearth.js?v=1"></script>
+<script src="assets/js/sengoku-bounty.js?v=1"></script>
+<script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
 <script src="assets/sengoku/general_chronicles_researched.js"></script>
@@ -4516,6 +4519,7 @@ const SPECIALTY_PRODUCTS = {
   chikuzen: { nameJP:'博多織', nameEN:'Hakata Fabric',bonus:95  },
   hizen:    { nameJP:'南蛮物', nameEN:'Namban Goods', bonus:130 },
 };
+if (window.SengokuBounty) SengokuBounty.init(SPECIALTY_PRODUCTS); // 各地の特産品（一覧と産地の絵は assets/js/sengoku-bounty.js）
 // 地図上の名所・産業マーカー。勢力や領地の状態とは独立した史跡表示。
 // 添付イメージの縦書きラベル＋小型記号に合わせ、地理座標で配置する。
 const RESOURCE_MARKERS = [
@@ -10766,6 +10770,7 @@ class MapScene extends GameKit.Scene {
     if (this.overlay){ const cine=this._cinema(); if (cine) cine.update(dt); this._updateOverlay(game, p); return; }
     if (this.state.marching){ this._updateMarch(dt, game, p); return; }
     if (this._askUprising(dt)) return;
+    if (this._askHearth(dt)) return;
 
     const btns = this._buttons();
     updateButtonHot(btns, p);
@@ -11902,7 +11907,7 @@ class MapScene extends GameKit.Scene {
       }
     }
   }
-  _pickCastleMarker(x,y){
+  _pickCastleMarker(x,y,reach=96){
     if (!pointInRect({x,y}, MAP.clip)) return null;
     let best=null, bestScore=Infinity;
     for (const p of DATA.provinces){
@@ -11920,7 +11925,7 @@ class MapScene extends GameKit.Scene {
       const score=Math.min(markerDist, rectDist);
       if (score<bestScore){ bestScore=score; best=p; }
     }
-    return bestScore<=96 ? best : null;
+    return bestScore<=reach ? best : null;
   }
   _activateMapPoint(game, x, y, btns){
     const p={x,y};
@@ -11931,6 +11936,8 @@ class MapScene extends GameKit.Scene {
     // しきい値の狭いマーカー順（施設→勢力→城）で判定し、最初に当たったものを採用する。
     const rising=this.mode==='select'||this.mode==='province'?this._pickUprising(x, y):null;
     if (rising){ this.overlay={type:'uprising', u:rising}; return; }
+    const craft=window.SengokuBounty&&(this.mode==='select'||this.mode==='province')&&!this._pickCastleMarker(x, y, 20)?SengokuBounty.pick(this, x, y):null;
+    if (craft){ this.overlay={type:'bounty', g:craft}; return; }
     const marker=this._pickResourceMarker(x, y);
     if (marker){ this._showResourceInfo(marker); return; }
     const force=this._pickReligiousForce(x, y);
@@ -12257,6 +12264,12 @@ class MapScene extends GameKit.Scene {
     this._ikkiT-=dt; if (this._ikkiT<=0){ this._ikkiT=0; this._camTo=null; u.asked=true; this.overlay={type:'uprising', u}; this._save(); }
     return true;
   }
+  _askHearth(dt){ // 家臣が札を出していれば、ひと呼吸おいて囲炉裏の窓を出す（開くのは一度だけ）
+    const st=this.state, h=st.hearth;
+    if (!window.SengokuHearth || !h || h.seen || st.hearthQuiet || st.awaitingFinalize || this.showClans || this.castleEdit || this.castleMetaEdit || this.religiousEdit || this.roadEdit || this.roadErase || this.checkpointEdit || (this.mode!=='select'&&this.mode!=='province')){ this._hearthT=0; return false; }
+    this._hearthT=(this._hearthT||0)+dt; if (this._hearthT<0.7) return false; this._openHearth(); return true;
+  }
+  _openHearth(){ this._hearthT=0; this.showClans=false; if (this.state.hearth) this.state.hearth.seen=true; this.overlay={type:'hearth'}; SFX.play('advice'); this._save(); }
   _uprisingForce(u){ // 城の兵の八割と、武勇に優れた将を三人まで
     const st=this.state, p=st.provinces[u.pid], bu=g=>DATA.genById[g].stats.bu+DATA.genById[g].stats.tou*0.6;
     return {soldiers:Math.floor((p.soldiers||0)*0.8), generals:(p.generals||[]).filter(g=>st.generals[g]&&st.generals[g].alive&&DATA.genById[g]).sort((a,b)=>bu(b)-bu(a)).slice(0,3)};
@@ -12634,12 +12647,15 @@ class MapScene extends GameKit.Scene {
         '◆ 大筒: 攻城側に配備。射程3で遠距離砲撃が可能',
         '◆ 「自動で決着」で残兵力から一括解決も可能',
       ]},
-      { title:'行軍・一揆・風聞・約束 / Marches & Tales', lines:[
+      { title:'行軍・一揆・風聞・囲炉裏 / Marches & Tales', lines:[
         '◆ 行軍: 出陣すると駒が街道を進む。道中の敵城が打って出ることがあり、駒が重なると野戦になる',
         '◆ 道普請: 城の街道を整えると、行軍が速く兵糧が軽くなり、道中の迎撃も減る',
         '◆ 一揆: 民忠35未満で起きうる。駒が現れたら鎮めに出るか選ぶ。見送ると田畑が荒れ人数が増える',
         '◆ 風聞: 勝ち戦の噂は月ごとに広がる。輪の届いた手薄な城が、降りたいと使者をよこすことがある',
         '◆ 家臣の願い: 約束して果たせば忠誠が上がり、破れば下がる。交わした約束は「献策」に並ぶ',
+        '◆ 囲炉裏ばなし: 家臣が考えを木札で出す。見立ては人柄で偏るので、当たり外れの記録も見て選ぶ',
+        '◆ 土地の恵み: 地図を寄せると特産品の産地が見える。押して育てると、毎月の稼ぎと旬の恵みが増える',
+        '◆ 合戦の計略: 毎ラウンドたまる「機」を使う。火は風下へ、水は川辺へ及び、味方も巻き込む。同じ計は読まれやすい',
       ]},
       { title:'外交・人事・難易度 / Diplomacy & More', lines:[
         '◆ 外交: 関係・信頼・恐怖・恩義・敵意と自家信用が成功率を左右する',
@@ -12793,7 +12809,7 @@ class MapScene extends GameKit.Scene {
     ownedProvinces(st, me).forEach(pid=>{
       if (PORT_PROVINCES[pid]) ports.push({pid, ...PORT_PROVINCES[pid]});
       if (MINE_PROVINCES[pid]) mines.push({pid, ...MINE_PROVINCES[pid]});
-      if (SPECIALTY_PRODUCTS[pid]) goods.push({pid, ...SPECIALTY_PRODUCTS[pid]});
+      if (SPECIALTY_PRODUCTS[pid]) goods.push({pid, ...SPECIALTY_PRODUCTS[pid], bonus:SPECIALTY_PRODUCTS[pid].bonus+(window.SengokuBounty?SengokuBounty.levelOf(st.provinces[pid])*20:0)});
     });
     // 交易利益 = 特産品ボーナス合計 + 湊収入の半分（交易高）。湊数が多いほど交易網ボーナス。
     const goodsSum = goods.reduce((s,g)=>s+g.bonus, 0);
@@ -13120,7 +13136,7 @@ class MapScene extends GameKit.Scene {
       });
     }
     // 民忠低下 & 一揆チェック
-    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[]);
+    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[], window.SengokuHearth?SengokuHearth.monthly(st,o=>this._isFoe(o)):[], window.SengokuBounty?SengokuBounty.monthly(st):[]);
     Object.keys(st.provinces).forEach(pid=>{
       const prov=st.provinces[pid]; if (!prov.owner) return;
       // 毎ターン民忠-1（課税の歪み）。一揆判定は減算後の民忠で行う
@@ -14097,10 +14113,13 @@ class MapScene extends GameKit.Scene {
     if (!ov) return bs;
     const cine=this._cinema();
     if (cine && cine.playing) return [{x:-W*2,y:-H*2,w:W*5,h:H*5,jp:'飛ばす',en:'Skip',_noRender:true,action:()=>cine.skip()}];
+    if (ov.type==='bounty') return SengokuBounty.buttons(this, ov.g, ()=>{ this.overlay=null; });
+    if (ov.type==='hearth') return SengokuHearth.buttons(this, ()=>{ this.overlay=null; });
     if (ov.type==='counsel'){
       const px=W/2-620, py=H/2-470, pw=1240, ph=940;
       this._counsel().forEach((c,i)=>bs.push({x:px+pw-260,y:py+250+i*112+18,w:180,h:64,jp:c.act,en:'Go',sz:23,ensz:13,accent:'rgba(232,192,122,0.65)',action:()=>c.go()}));
-      bs.push({x:px+pw/2-120,y:py+ph-90,w:240,h:64,jp:'閉じる',en:'Close',sz:24,action:()=>{ this.overlay=null; }});
+      bs.push({x:px+pw/2-280,y:py+ph-90,w:320,h:64,jp:'囲炉裏ばなしを聞く',en:'Hearth Talk',sz:24,accent:'rgba(232,170,90,0.7)',action:()=>this._openHearth()});
+      bs.push({x:px+pw/2+60,y:py+ph-90,w:220,h:64,jp:'閉じる',en:'Close',sz:24,action:()=>{ this.overlay=null; }});
       return bs;
     }
     if (ov.type==='middleMap'){
@@ -14521,6 +14540,7 @@ class MapScene extends GameKit.Scene {
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
     this._drawCustomRoads(ctx);
     this._drawCheckpoints(ctx);
+    if (window.SengokuBounty) SengokuBounty.drawMap(ctx, this); // 特産品の産地（城とラベルの下）
     ctx.save();
     this._camApply(ctx);
     this._drawCastleLayer(ctx);
@@ -16546,6 +16566,8 @@ class MapScene extends GameKit.Scene {
     else if (ov.type==='marchAid') this._drawMarchAid(ctx);
     else if (ov.type==='battleType') this._drawBattleType(ctx, ov.ctx);
     else if (ov.type==='uprising') this._drawUprisingAsk(ctx, ov.u);
+    else if (ov.type==='bounty') SengokuBounty.draw(ctx, this, ov.g);
+    else if (ov.type==='hearth') SengokuHearth.draw(ctx, this);
     else if (ov.type==='marchClash') this._drawMarchClash(ctx, ov.s);
     else if (ov.type==='provinceInfo') this._drawProvinceInfo(ctx, ov.pid);
     else if (ov.type==='markerInfo') this._drawMarkerInfo(ctx, ov.source, ov.id);
@@ -17058,7 +17080,7 @@ class MapScene extends GameKit.Scene {
       ctx.save(); ctx.beginPath(); ctx.roundRect(cx, colY, colW, colH, 14); ctx.fillStyle='rgba(255,255,255,0.04)'; ctx.fill(); ctx.strokeStyle='rgba(120,150,180,0.28)'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
       T(ctx, col.title, cx+colW/2, colY+16, {size:23, weight:'bold', color:col.color, align:'center'});
       if (!col.items.length){ T(ctx, '― なし ―', cx+colW/2, colY+80, {size:20, color:'#64748b', align:'center'}); }
-      else col.items.slice(0,9).forEach((it,i)=>{
+      else (col.items.length>9?[...col.items.slice(0,8),{jp:'ほか'+(col.items.length-8)+'件', v:''}]:col.items).forEach((it,i)=>{
         const iy=colY+64+i*40;
         T(ctx, it.jp, cx+18, iy, {size:21, color:'#e2e8f0'});
         T(ctx, it.v, cx+colW-18, iy, {size:21, weight:'bold', color:col.color, align:'right'});
@@ -18796,6 +18818,7 @@ class BattleScene extends GameKit.Scene {
     // zoom=1 が従来のフィット表示。HUD/ボタンは画面固定、戦場レイヤーのみカメラ変換で描画する。
     this.cam = {zoom:1, min:1, max:3, cx:W/2, cy:H/2};
     this.pinching=false; this._suppressTapUntil=0;
+    if (window.SengokuKei) SengokuKei.begin(this);
     this._bindInput();
   }
   exit(){ this._unbindInput(); }
@@ -19288,7 +19311,7 @@ class BattleScene extends GameKit.Scene {
 
   /* ---- 入力 ---- */
   update(dt, game){
-    this.t+=dt; this.particles.update(dt); this._updateFx(dt);
+    this.t+=dt; this.particles.update(dt); this._updateFx(dt); if (window.SengokuKei) SengokuKei.tick(this, dt);
     if (this.over) this._overT=(this._overT||0)+dt;
     if (this.messageT>0) this.messageT-=dt;
     const p=game.input.pointer;
@@ -19321,6 +19344,7 @@ class BattleScene extends GameKit.Scene {
   }
   _handleGridClick(game, p){
     // 画面座標→戦場ワールド座標へ逆変換してからヘックスを判定（カメラのズーム/パンに追従）
+    if (window.SengokuKei && SengokuKei.tap(this, game, p)) return; // 計略の的えらび
     const w=this._screenToWorld(p.x, p.y);
     const hx=this._pickHex(w.x, w.y); if (!hx) return;
     const [c,r]=hx; const s=this.stackAt(c,r);
@@ -19379,7 +19403,7 @@ class BattleScene extends GameKit.Scene {
         }
       }
     }
-    if (s.hasMoved) return;
+    if (s.hasMoved || s._chainT>0) return; // 鎖でつながれた船は動けない
     // 移動可能（Dijkstra + ZOC）。坂上（塁・空堀）から動き出す隊は足場が悪く移動力が半減する。
     const mp=this._stackMove(s);
     const dist={}; dist[s.col+','+s.row]=0;
@@ -19626,6 +19650,7 @@ class BattleScene extends GameKit.Scene {
     if (atk._ambushStrike){ commandAtk*=1.6; atk._ambushStrike=false; }
     // 混乱（偽情報・夜襲・霧隠れ等の謀略）を受けた寄手は攻撃力が鈍る
     if (atk._confusedT>0) commandAtk*=0.7;
+    if (def._exposedT>0) commandAtk*=1.35; // 偽退却に釣られた・伏兵を受けた隊は隙だらけ
     // 士気鼓舞（太鼓・法螺貝）を受けた守備隊は攻撃力上昇
     if (atk.side==='def' && this._defRallyT>0) commandAtk*=1.2;
     // 水軍支援（沿岸戦）: プレイヤー側の攻防に加算（OS-03）
@@ -19646,6 +19671,7 @@ class BattleScene extends GameKit.Scene {
     let defLossFrac = clamp(0.13*ratio,0.03,0.5)*(0.85+Math.random()*0.3);
     // 竹束の楯: 被弾側が寄手で竹束を構えていれば、鉄砲・弓の遠射損害を半減
     if (def._takezoku && ranged) defLossFrac*=0.5;
+    if (def._decoyT>0 && ranged && window.SengokuKei){ defLossFrac*=0.35; SengokuKei.straw(this, def); }
     const counter = ranged?0.0:0.5;
     let atkLossFrac = clamp(0.13/Math.max(0.25,ratio),0,0.45)*counter*(0.85+Math.random()*0.3);
     const defLoss=Math.min(def.count, Math.round(def.count*defLossFrac));
@@ -20049,6 +20075,7 @@ class BattleScene extends GameKit.Scene {
     // 状態異常の残存ターンを1減らす（謀略適用の前に行い、この局面で新たに付与した効果は次の自軍ターンまで残す）
     this.stacks.forEach(s=>{ if (s._confusedT>0) s._confusedT--; if (s._stunT>0) s._stunT--; });
     if (this._defRallyT>0) this._defRallyT--; // 士気鼓舞の残存
+    if (window.SengokuKei){ SengokuKei.phase(this, game); if (this.over) return; }
 
     // 攻城戦の守備AI: ユニット行動の前に「謀略」を1つ仕掛ける（夜襲・偽情報・偽降伏・鉄砲一斉射撃・城固有能力）
     // 塁上の守備兵の投石は「攻め手の手番が終わった直後」に浴びせる。寄手がAIの防衛戦では
@@ -20058,21 +20085,22 @@ class BattleScene extends GameKit.Scene {
     const enemies=this.stacks.filter(s=>s.side===this.aiSide);
     enemies.forEach(e=>{
       if (e.dead) return;
-      if (e._stunT>0) return; // 制圧射撃・忍者潜入等で行動不能の隊はこのラウンド動けない
+      if (e._stunT>0 || e._schemed===this.round) return; // 制圧射撃・忍者潜入等で行動不能の隊と、計略を使った隊はこのラウンド動けない
       if (e.highGround && !e._dropUsed){
-        const dropTarget=this.stacks.filter(s=>s.side===this.playerSide && hexDist(e.col,e.row,s.col,s.row)<=2).sort((a,b)=>b.count-a.count)[0];
+        const dropTarget=this.stacks.filter(s=>s.side===this.playerSide && !s._lurk && hexDist(e.col,e.row,s.col,s.row)<=2).sort((a,b)=>b.count-a.count)[0];
         if (dropTarget){ this._resolveSiegeDrop(game,e,dropTarget); return; }
       }
       // 射程内の敵を探す
       let target=null, bestEval=-1;
       const attackRange=this._unitRange(e);
-      this.stacks.filter(s=>s.side===this.playerSide).forEach(a=>{
+      this.stacks.filter(s=>s.side===this.playerSide && !s._lurk).forEach(a=>{
         if (hexDist(e.col,e.row,a.col,a.row)<=attackRange){
           const ev=advantage(e.type,a.type)*a.count;
           if (ev>bestEval){ bestEval=ev; target=a; }
         }
       });
       if (target){ this._resolveMelee(e, target); game.audio.noise(0.12,0.12); this._cleanupStacks(); return; }
+      if (e._chainT>0) return;
       // AIが守備側のときのみ地の利で固守（攻撃側AIは前進し続ける）
       if (this.aiSide==='def'){
         if (this.siege){ this._siegeDefenderMove(game, e); return; } // 攻城戦の守備は再配置・策動する
@@ -20112,11 +20140,12 @@ class BattleScene extends GameKit.Scene {
       }
     });
     this._cleanupStacks();
+    if (window.SengokuKei) SengokuKei.spring(this, game);
     // 寄手がAIの防衛戦: AIの移動が終わったこの時点で塁上の守備兵が投石する
     if (this.siege && this.aiSide==='atk') this._garrisonVolleyTurn(game);
     if (this._checkBattleEnd(game)) return;
     // 次ラウンドへ
-    this.round++;
+    this.round++; if (window.SengokuKei) SengokuKei.round(this);
     if (this.round>this.maxRounds){ this._finish(game, false, '時間切れ・守勢勝ち / Time up: defender holds'); return; }
     this.stacks.forEach(s=>{ s.hasMoved=false; s.hasAttacked=false; s.commandUsed=false; s._shieldWall=false; s._fireArrowReady=false; s._threeVolleyReady=false; s._dropUsed=false; s._suppressReady=false; s._stoned=false; });
     this.phase='player';
@@ -20157,6 +20186,7 @@ class BattleScene extends GameKit.Scene {
   // 委任の1ステップ: 未行動の自軍部隊を1つ選んで行動させる。全部隊が行動済みならフェイズ終了
   _delegateStep(game){
     if (this.over || this.phase!=='player') return;
+    if (window.SengokuKei && this._keiRound!==this.round){ this._keiRound=this.round; if (SengokuKei.auto(this, game, this.playerSide, 0.5)){ this.delegateTimer=1.6; return; } }
     const unit=this.stacks.find(s=>s.side===this.playerSide && !(s.hasMoved && s.hasAttacked) && !(s._stunT>0));
     if (!unit){ this._endPlayerPhase(game); return; }
     this._aiActUnit(game, unit);
@@ -20306,6 +20336,7 @@ class BattleScene extends GameKit.Scene {
       bs.push({x:W/2-190, y:H/2+80, w:380, h:144, sz:40, jp:'\u6226\u8a55\u5b9a\u3078', en:'Continue', accent:'rgba(232,192,122,0.7)', action:g=>{ g.changeScene(new MapScene(this.state)); }});
       return bs;
     }
+    const kei=window.SengokuKei&&SengokuKei.buttons(this); if (kei) return kei;
     if (this.phase==='player'){
       // ユニットコマンドと攻城戦の謀略は「盤面の右外側」へ縦積みする。以前は盤面中央(x=760)へ
       // 重ねていたため、部隊を選ぶと最大10段のボタン列が攻め手の布陣行を覆い隠していた。
@@ -20340,7 +20371,8 @@ class BattleScene extends GameKit.Scene {
       // 戦闘操作列は画面下端から十分な余白を確保する（攻城戦・野戦共通）。
       const actionW=360, actionGap=24, actionH=132, actionBottom=72;
       const actionY=H-actionBottom-actionH;
-      const actionStart=Math.max(24,Math.floor((W-(actionW*4+actionGap*3))/2));
+      const actionStart=Math.max(24,Math.floor((W-(actionW*5+actionGap*4))/2));
+      if (window.SengokuKei) bs.push(Object.assign({x:actionStart+4*(actionW+actionGap), y:actionY, w:actionW, h:actionH, sz:38}, SengokuKei.mainButton(this)));
       const del=this.delegated;
       bs.push({x:actionStart, y:actionY, w:actionW, h:actionH, sz:38, jp:'終了', en:'End Phase', on:!del, accent:del?'rgba(100,116,139,0.35)':'rgba(232,192,122,0.6)', action:g=>this._endPlayerPhase(g)});
       bs.push({x:actionStart+actionW+actionGap, y:actionY, w:actionW, h:actionH, sz:38, jp:del?'委任解除':'委任', en:del?'Delegating…':'Delegate', accent:del?'rgba(34,211,238,0.75)':'rgba(74,222,128,0.7)', action:g=>this._toggleBattleDelegate(g)});
@@ -20373,6 +20405,7 @@ class BattleScene extends GameKit.Scene {
     this._drawCastle(ctx);
     this._drawSiegeDefense(ctx);
     this._drawStacks(ctx);
+    if (window.SengokuKei) SengokuKei.drawField(ctx, this);
     this._drawFx(ctx);
     ctx.restore();
     this._drawHUD(ctx);
@@ -20386,7 +20419,9 @@ class BattleScene extends GameKit.Scene {
     const btns=this._buttons();
     // 右のコマンド列は明るい城グラフィックの上に載るため、暗幕パネルを先に敷いてから描く
     if (this._cmdColumn){ const p=this._cmdColumn; GameKit.UI.glassPanel(ctx, p.x, p.y, p.w, p.h, {radius:14, fill:'rgba(8,13,24,0.78)'}); }
+    if (window.SengokuKei) SengokuKei.drawPanel(ctx, this);
     for (const b of btns) drawButton(ctx,b,this.t);
+    if (window.SengokuKei){ SengokuKei.drawCards(ctx, this, btns); SengokuKei.drawCut(ctx, this); }
   }
   _drawGrid(ctx){
     // 地形（ベース塗り＋地形アトラスタイル）は戦闘中不変（terrainMapはenterで確定）。255ヘックス分の

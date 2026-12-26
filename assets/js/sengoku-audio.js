@@ -168,17 +168,19 @@ function wash(t,dur,vol,lo,hi,dest,isSfx){ const n=ac.createBufferSource(), f=ac
    伴奏: pad=弦の和音 bass=低弦 arp=琴の分散和音 arp2=琴の細かい分散和音 choir=合唱 horns=ホルンの和音 cnt=対旋律（チェロ）
          ost=低弦の刻み ost2=高弦の刻み gal=駆ける刻み trem=弦の震え sham=三味線 biwa=琵琶 low=重い足取り wave=波の分散和音 stab=金管の打ち込み */
 const SONGS={
-  // 表題: 夜明けの野に尺八がひとつ。やがて弦が主題を受け、合唱と金管を加えた総奏へ
-  title:{bpm:72,beats:8,th:{
-    I:{ch:'Dm|Dm|Bb|Asus',mel:'-.2 a5.5 bf5.1|a5.2 g5.1 d5.5|-.1 f5.2 g5.1 a5.1 g5.1 d5.2|e5.8'},
-    A:{ch:'Dm|Bb|F|C|Gm|Dm|Bb|A',mel:'a4.2 d5.3 e5.1 f5.2|f5.3 g5.1 d5.4|c5.2 f5.3 g5.1 a5.2|g5.6 e5.2|a5.2 bf5.3 a5.1 g5.2|a5.2 f5.2 d5.4|g5.2 f5.1 e5.1 d5.2 f5.2|e5.8'},
-    A2:{ch:'Dm|Bb|F|C|Gm|Dm|Gm,A|Dm',mel:'a4.2 d5.3 e5.1 f5.2|f5.3 g5.1 d5.4|c5.2 f5.3 g5.1 a5.2|g5.6 e5.2|d6.3 c6.1 bf5.2 a5.2|a5.3 g5.1 f5.4|g5.2 f5.1 d5.1 e5.4|d5.8'},
-    B:{ch:'F|C|Dm|Am|Bb|F/A|Gm|A',mel:'c6.4 a5.3 f5.1|g5.4 c5.2 e5.2|f5.3 g5.1 a5.4|e5.6 c5.1 e5.1|d5.2 f5.2 bf5.4|a5.3 g5.1 f5.2 c6.2|bf5.3 a5.1 g5.2 d5.2|a5.4 cs6.4'},
-    E:{ch:'Bb|C|Dm|Dm',mel:'d5.4 f5.4|e5.4 g5.4|f5.3 e5.1 d5.4|d5.8'}},
-   form:[{k:'I',d:[.2,.35],lead:'shaku',acc:'drone',dr:'far'},{k:'A',d:[.3,.42],lead:'shaku',acc:'arp bass',dr:'far'},{k:'A2',d:[.42,.62],lead:'vln',acc:'pad bass arp cnt',dr:'slow'},
-     {k:'B',d:[.58,.8],lead:'vln horn',acc:'pad bass arp2 cnt',dr:'walk',up:1},{k:'A',d:[.85,.95],lead:'vln vln8 horn',acc:'pad bass choir ost2 cnt',dr:'grand',hit:1},{k:'A2',d:[.92,1],lead:'vln vln8 horn',acc:'pad bass choir ost2 stab',dr:'grand',hit:1},
-     {k:'E',d:[.6,.3],lead:'horn',acc:'pad bass choir arp',dr:'slow',rit:1}],
-   dr:{far:{O:'X...............|................|x.........o.....|................'},slow:{O:'X.......x.......',N:'................|............o.o.'},walk:{O:'X.......x.......|X.......x...x...',N:'....o.......o.o.'},grand:{O:'X.....x.X.......|X.....x.X...x.x.',N:'....x..o....x.oo|....x..o..x.xxXX',S:'o.oox.ooo.oox.oo'}}},
+  // 表題: 寄せ太鼓とホルンの号令で幕が開く。弦の進軍、三味線と太鼓の掛け合い、最後は一音上がって総奏で押し切る
+  title:{bpm:112,beats:8,th:{
+    I:{ch:'Dm|Dm|Bb|C|Dm|Dm|Gm|A',mel:'d5.6 a4.1 d5.1|f5.6 e5.1 d5.1|f5.3 d5.1 bf4.4|c5.3 d5.1 e5.4|d5.6 a4.1 d5.1|a5.6 g5.1 f5.1|g5.3 a5.1 bf5.2 g5.2|a5.8'},
+    A:{ch:'Dm|Dm|Bb|C|Gm|Dm|Bb|A',mel:'d5.3 e5.1 f5.2 a5.2|g5.1 f5.1 e5.2 d5.4|f5.3 g5.1 a5.2 bf5.2|g5.6 c5.2|bf5.3 a5.1 g5.2 bf5.2|a5.3 f5.1 d5.4|d5.2 f5.2 bf5.3 a5.1|a5.6 a4.1 a4.1'},
+    A2:{ch:'Dm|Dm|Bb|C|F|C|Gm,A|Dm',mel:'d5.3 e5.1 f5.2 a5.2|g5.1 f5.1 e5.2 d5.4|f5.3 g5.1 a5.2 bf5.2|g5.6 c5.2|c6.3 bf5.1 a5.2 f5.2|g5.3 a5.1 g5.2 e5.2|g5.2 bf5.2 a5.2 cs6.2|d6.8'},
+    B:{ch:'F|C|Dm|Bb|F|C|Gm|A',mel:'c6.3 a5.1 f5.2 c6.2|c6.1 bf5.1 a5.2 g5.4|f5.3 g5.1 a5.2 d6.2|d6.3 c6.1 bf5.4|a5.3 bf5.1 c6.2 f6.2|e6.3 d6.1 c6.4|bf5.2 d6.2 g5.2 bf5.2|a5.4 cs6.4'},
+    P:{ch:'Dm|Dm|C|C|Bb|Bb|A|A',mel:'-.8|-.4 a4.1 d5.1 f5.1 d5.1|-.8|-.4 g4.1 c5.1 e5.1 c5.1|-.8|-.4 f4.1 bf4.1 d5.1 f5.1|e5.2 a5.2 cs6.2 a5.2|a5.8'},
+    E:{ch:'Bb|C|Dm|Dm',mel:'d5.4 f5.4|e5.4 g5.4|a5.8|d5.8'}},
+   form:[{k:'I',d:[.7,.85],lead:'horn',acc:'low bass stab',dr:'call',hit:1},{k:'A',d:[.72,.8],lead:'horn vc8',acc:'ost bass sham',dr:'march',hit:1},{k:'A2',d:[.8,.9],lead:'vln horn',acc:'ost bass pad sham',dr:'march'},{k:'B',d:[.8,.92],lead:'vln vln8 horn',acc:'pad bass gal cnt',dr:'ride',hit:1,up:1},
+     {k:'P',d:[.55,.75],lead:'shamL',acc:'ost',dr:'solo'},{k:'B',tr:2,d:[.88,1],lead:'vln vln8 horn',acc:'pad bass gal choir',dr:'ride',hit:1,up:1},{k:'A2',tr:2,d:[.95,1],lead:'vln vln8 horn',acc:'ost bass choir stab',dr:'march',hit:1},{k:'E',tr:2,d:[.9,.8],lead:'horn',acc:'pad bass choir ost',dr:'end',hit:1}],
+   dr:{call:{O:'X.......X.......|X.......X...X.X.|X.......X.......|X...X...X.x.X.X.',N:'....x.x.....x.x.|....x.x.....xxxx'},march:{O:'X.....x.X...x...|X.....x.X.x.X.x.',N:'....x..x....x.xx|....x..x....xxXX',S:'x.oox.oox.oox.oo'},
+       ride:{O:'X..x..x.X..x..x.|X..x..x.X.x.X.x.',N:'....x.......x...|....x.....x.xxXx',S:'x.xxx.xxx.xxx.xx'},solo:{O:'X..x..X...x.X...|x.x.X...X.xxX.X.',N:'..xx.x..xx.x..xx|.x.x..xx.x..x.XX',R:'x...x...x...x...'},
+       end:{O:'X.......X.......|X...x...X...x...|X...............|X...X...X.X.XXXX',N:'....x.x.....x.x.|....x.x.....xxxx|................|........xxxxxxxx'}}},
 
   // 全国地図: 国を治める日々。琴のふるさとの歌に、弦の大きな歌が答える
   map:{bpm:88,beats:8,th:{
@@ -447,6 +449,8 @@ const FX={
   stones(t,v,d){ for (let i=0;i<8;i++){ const s=t+i*.055+rnd(0,.03); drum(s,.22*v,1,d,true); burst(s,.26*v,'lowpass',1100,220,.09,d,.2); } },
   fire(t,v,d){ wash(t,1.4,.3*v,400,1500,d,true); for (let i=0;i<14;i++) burst(t+rnd(0,1.2),.13*v,'highpass',2400,1700,.03,d,.1); },
   water(t,v,d){ wash(t,1.7,.5*v,200,1100,d,true); wash(t+.3,1.3,.25*v,700,2600,d,true); },
+  ploy(t,v,d){ drum(t,.85*v,2,d,true); drum(t+.16,.4*v,1,d,true); drum(t+.8,.7*v,2,d,true); },
+  ox(t,v,d){ for (let i=0;i<4;i++){ const o=ac.createOscillator(), g=ac.createGain(), f=ac.createBiquadFilter(), a=t+i*.27, k=1+i*.07; o.type='sawtooth'; o.frequency.setValueAtTime(118*k,a); o.frequency.linearRampToValueAtTime(168*k,a+.18); o.frequency.exponentialRampToValueAtTime(92*k,a+.8); f.type='lowpass'; f.frequency.value=620; g.gain.setValueAtTime(.0001,a); g.gain.linearRampToValueAtTime(.2*v,a+.12); g.gain.exponentialRampToValueAtTime(.0001,a+.85); o.connect(f); f.connect(g); g.connect(d); o.start(a); o.stop(a+.9); } for (let i=0;i<26;i++) hoof(t+i*.05+rnd(0,.02),.5*v,d); },
   ambush(t,v,d){ cry(t,.32*v,.8,d,12); [0,.12,.24].forEach(o=>drum(t+o,.45*v,1,d,true)); },
   drums(t,v,d){ [0,.22,.44,.55,.66].forEach((o,i)=>drum(t+o,(i===4?.8:.5)*v,i===4?2:1,d,true)); },
   march(t,v,d){ for (let i=0;i<6;i++) burst(t+i*.075,.24*v,'lowpass',640,220,.05,d,.05); },

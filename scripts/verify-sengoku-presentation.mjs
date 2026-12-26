@@ -20,6 +20,9 @@
  *  12. 行軍: 駒が街道に沿って進む。敵城が打って出て、重なると野戦。城は取らず、兵の数が合い、保存した所から続く
  *  13. 一揆: 民忠が低い城に駒が現れ、窓で尋ね、「はい」で合戦。鎮める・敗れる・見送る、それぞれの成り行き
  *  14. 風聞・道普請・家臣の願い: 噂の広がりと使者、街道の効き目、約束の果たす／破る
+ *  15. 囲炉裏ばなし: 月が替わると家臣が考えを出し、窓が一度だけ開く。札を取ると費用が減り、期限に当たり外れが決まって記録に残る
+ *  16. 土地の恵み: 各地の特産品が陸の上に描かれ、城の札に隠れず、押すと開く。育てる・旬の恵み・持ち主が働く
+ *  17. 合戦の計略: 九つの計がすべて働き、機・風・雨・川・見破りの決まりが守られる。敵も使い、委任でも最後まで進む
  *   8. 例外0件（pageerror＋engine.errors）
  *
  * 使い方: node scripts/verify-sengoku-presentation.mjs [--inject [故障名の一部]]
@@ -32,10 +35,12 @@ import { chromium } from 'playwright';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png' };
-const GL = 'assets/js/sengoku-map-gl.js', NET = 'assets/js/sengoku-map-network.js', AU = 'assets/js/sengoku-audio.js', FX = 'assets/js/sengoku-battle-fx.js', CI = 'assets/js/sengoku-cinema.js', MA = 'assets/js/sengoku-march.js', TA = 'assets/js/sengoku-tales.js', HT = 'sengoku.html';
+const GL = 'assets/js/sengoku-map-gl.js', NET = 'assets/js/sengoku-map-network.js', AU = 'assets/js/sengoku-audio.js', FX = 'assets/js/sengoku-battle-fx.js', CI = 'assets/js/sengoku-cinema.js', MA = 'assets/js/sengoku-march.js', TA = 'assets/js/sengoku-tales.js', HE = 'assets/js/sengoku-hearth.js', BO = 'assets/js/sengoku-bounty.js', KE = 'assets/js/sengoku-keiryaku.js', HT = 'sengoku.html';
 
 // 故障の注入: [名前, ファイル, 置換元, 置換後, 落ちるべき検査番号]
 const FAULTS = [
+  ['産地が海の上', BO, 'y:a[7]', 'y:a[7]-(a[0]==="noto"?40:0)', 16], ['産地を押すと城が開く', 'sengoku.html', 'if (craft){ this.overlay', 'if (false){ this.overlay', 16], ['産地の絵が出ない', BO, 'n++; drawArt(', 'n++; if (0) drawArt(', 16], ['旬の恵みが入らない', BO, 'if (y.gold) d.gold+=y.gold;', '', 16], ['他家の産地を育てられる', BO, '||p.owner!==st.playerDaimyo||levelOf', '||levelOf', 16],
+  ['雨でも火がつく', KE, "WET.includes(b.weather)?'雨や雪で火", "false?'雨や雪で火", 17], ['火が広がらない', KE, "'forest'?.95:.5", "'forest'?0:0", 17], ['潜んだ隊が狙われる', 'sengoku.html', "&& !s._lurk).forEach(a=>{", ").forEach(a=>{", 17], ['伏兵が出ない', 'sengoku.html', 'SengokuKei.spring(this, game);', '0;', 17], ['見破られても機が増えない', KE, 'else { K.ki[foeSide(side)]=', 'else { K.ki.none=', 17], ['敵が計を使わない', KE, 'auto(b,game,b.aiSide,.4)', '0', 17], ['鎖の船が動く', 'sengoku.html', 'if (e._chainT>0) return;', '', 17], ['隙が効かない', 'sengoku.html', 'commandAtk*=1.35; // 偽退却', 'commandAtk*=1; // 偽退却', 17],
   ['地図の描き足しが動かない', GL, "cv.getContext('webgl',", "cv.getContext('webgl-x',", 1],
   ['川と街道のデータが届かない', NET, 'window.SENGOKU_NETWORK=', 'window.SENGOKU_NETWORK_X=', 2],
   ['川が水色に戻る', HT, '#355a56', '#38bdf8', 2],
@@ -64,6 +69,12 @@ const FAULTS = [
   ['使者を受け入れても城が替わらない', TA, 'p.owner=me; p.hasActed=true;', '', 14],
   ['約束を破っても忠誠が下がらない', TA, '(kept?14:-10)', '(kept?14:0)', 14],
   ['道普請が兵糧に効かない', HT, '(days/30)*1.2*road)', '(days/30)*1.2)', 14],
+  ['家臣が考えを出しても窓が開かない', HT, 'if (this._askHearth(dt)) return;', '', 15],
+  ['札を取っても金が減らない', HE, 'st.daimyo[st.playerDaimyo].gold-=K.cost; c.taken=true;', 'c.taken=true;', 15],
+  ['任せた仕事に決着がつかない', HE, 'if (!early&&st.turn<j.until) return true;', 'if (!early) return true;', 15],
+  ['当たり外れが記録に残らない', HE, "rec(st,j.gid)[ok?'hit':'miss']++;", '', 15],
+  ['見立てに人柄が出ない', HE, '+TEMPER[temper(c.gid)].off>=x[0]', '>=x[0]', 15],
+  ['囲炉裏の窓が何度も開く', HT, 'if (this.state.hearth) this.state.hearth.seen=true;', '', 15],
   ['冬の曲に替わらない', HT, "? 'mapWinter' : 'map'", "? 'map' : 'map'", 3],
   ['鉄砲の音だけ無音', AU, 'gun(t,v,d,n){', 'gun(t,v,d,n){ return;', 4],
   ['突撃の音が呼ばれない', FX, "'charge'", "'chargeX'", 5],
@@ -202,7 +213,7 @@ async function run(browser, fault, quiet, only) {
     const p = await open();
     const r = await p.evaluate(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.ensure(); BGM.setMode('sfx'); await wait(700); const out = {}, floor = BGM.peak();
-      for (const n of SFX.names) { const ok = SFX.play(n); let k = 0; for (let i = 0; i < 14; i++) { await wait(40); k = Math.max(k, BGM.peak()); } out[n] = ok ? k : -1; for (let i = 0; i < 280 && BGM.peak() > .004; i++) await wait(50); /* 勝鬨は8秒ほど続く */ }
+      const again = [...SFX.names], tries = {}; /* 端末が重いと鳴り出しが測る間に合わないので、三度まで聞き直す */ for (const n of again) { const ok = SFX.play(n); let k = 0; for (let i = 0; i < 14; i++) { await wait(40); k = Math.max(k, BGM.peak()); } out[n] = ok ? k : -1; if (!(out[n] > .015) && (tries[n] = (tries[n] || 0) + 1) < 3) again.push(n); for (let i = 0; i < 280 && BGM.peak() > .004; i++) await wait(50); /* 勝鬨は8秒ほど続く */ }
       return { out, floor };
     });
     const bad = Object.entries(r.out).filter(([, v]) => !(v > .015)).map(([k, v]) => k + '=' + v.toFixed(3));
@@ -338,6 +349,78 @@ async function run(browser, fault, quiet, only) {
     });
     say(14, r.none === 0 && r.lost === 0 && r.spread > 0 && r.far > 0 && r.fade === 0, '勝ち戦の風聞だけが広がり、やがて消える', JSON.stringify(r)); say(14, r.envoy && r.join === 1 && r.fix === 0, '使者を受け入れると城と武将が味方になる', r.line); say(14, r.road.every(Boolean) && r.rice, '道普請で行軍が速く、兵糧が軽く、迎撃が減る', JSON.stringify(r.road));
     say(14, r.wish && r.promise === 1 && r.counsel && r.kept === 74 && r.broke === 50 && r.rested === 74 && r.late === 50, '家臣との約束は、果たせば忠誠が上がり破れば下がる', JSON.stringify([r.kept, r.broke, r.rested, r.late]));
+    await done(p);
+  })());
+  if (want(15)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(async () => {
+      const E = SengokuHearth, o = {}, wait = ms => new Promise(r => setTimeout(r, ms)), mk = () => { const st = buildGameState(1560, 'oda', 'normal'), s = new MapScene(st); game.changeScene(s); s._syncBgm = () => {}; s.overlay = null; st.uprisings = []; st.daimyo.oda.gold = 5000; return s; };
+      let s = mk(), st = s.state; const foe = q => s._isFoe(q); s._endTurn(game); for (let i = 0; i < 200 && !(s.overlay && s.overlay.type === 'hearth'); i++) { if (s.overlay) { if (s.overlay.type === 'defense') s._resolveDefense(game, false); else s.overlay = null; } if (st.awaitingFinalize) s._finalizeTurn(game); st.uprisings = []; s.update(.1, game); }
+      const C = (st.hearth && st.hearth.cards) || []; o.open = !!s.overlay && s.overlay.type === 'hearth' && C.length >= 1 && C.length <= 3; o.who = C.every(c => st.generals[c.gid].alive && st.generals[c.gid].daimyo === 'oda' && !isPlayerLord(st, c.gid) && st.provinces[c.pid].owner === 'oda') && new Set(C.map(c => c.gid)).size === C.length && new Set(C.map(c => c.kind)).size === C.length;
+      s.draw(document.querySelector('canvas').getContext('2d'), game); s._overlayButtons().find(b => b.jp === '火を落とす').action(); for (let i = 0; i < 30; i++) s.update(.1, game); o.once = !s.overlay; const seen = JSON.parse(JSON.stringify(st)); o.save = JSON.stringify(seen.hearth) === JSON.stringify(st.hearth) && seen.hearth.seen;
+      // 全種類: 出る状況があり、取ると費用が減り、当たり・外れの両方で決着がつく
+      const roll = window.srand; o.kinds = {}; o.bad = [];
+      for (const k of Object.keys(E.KIND)) for (const win of [true, false]) { s = mk(); st = s.state; const K = E.KIND[k], own = ownedProvinces(st, 'oda'), pid = own.find(q => neighborsOf(q).some(n => st.provinces[n] && s._isFoe(st.provinces[n].owner)) && st.provinces[q].generals.some(g => !isPlayerLord(st, g))) || own[0], p = st.provinces[pid]; p.minchu = 30; p.development = 50; p.soldiers = 3000; st.daimyo.oda.rice = 1;
+        const men = p.generals.filter(g => !isPlayerLord(st, g)), gid = men[0], pal = men[1] || men[0], to = neighborsOf(pid).find(n => st.provinces[n] && s._isFoe(st.provinces[n].owner)); st.provinces[to].soldiers = 1500; st.generals[gid].loyalty = 60; if (k === 'go') st.generals[pal].loyalty = 40; const f = { pid: to, n: 1500 };
+        o.kinds[k] = K.at(st, p, pid, f, { left: 1, sad: pal }) > 0; st.hearth = { turn: st.turn, seen: true, cards: [{ gid, kind: k, pid, to: K.far ? to : null, who: K.who ? pal : null }] }; const g0 = st.daimyo.oda.gold, t0 = E.take(st, 0), twice = E.take(st, 0), paid = g0 - st.daimyo.oda.gold === K.cost;
+        st.turn += K.mo; if (K.won && win) st.provinces[to].owner = 'oda'; window.srand = () => win ? 0 : .999; const snap = () => JSON.stringify([st.daimyo.oda.gold, st.daimyo.oda.rice, st.provinces[pid], st.provinces[to].soldiers, st.generals[pal].loyalty]), b = snap(), log = E.monthly(st, foe); window.srand = roll; const rc = E.rec(st, gid), L = st.generals[gid].loyalty;
+        if (!(t0 && !twice && paid && !E.jobs(st).length && log.length === 1 && log[0].includes(win ? '当たり' : '外れ') && rc.hit === +win && rc.miss === +!win && (k === 'go' && pal === gid ? true : win ? L > 60 : L < 60) && (!win || k === 'dare' || snap() !== b))) o.bad.push(k + (win ? '当' : '外')); }
+      // 二件まで・金が足りない・城を失った
+      s = mk(); st = s.state; const men = ownedProvinces(st, 'oda').flatMap(q => st.provinces[q].generals.filter(g => !isPlayerLord(st, g)).map(g => [g, q])).slice(0, 3); st.hearth = { turn: st.turn, seen: true, cards: men.map((m, i) => ({ gid: m[0], pid: m[1], kind: ['field', 'market', 'pot'][i], to: null, who: null })) }; st.daimyo.oda.gold = 10; o.poor = !E.take(st, 0); st.daimyo.oda.gold = 5000; o.max = E.take(st, 0) && E.take(st, 1) && !E.take(st, 2);
+      st.provinces[men[0][1]].owner = 'imagawa'; st.provinces[men[1][1]].owner = 'imagawa'; st.turn += 5; o.lost = E.monthly(st, foe).length === 0 && !E.jobs(st).length;
+      // 人柄の偏り: 同じ見込みでも豪胆な者ほど強気に言う
+      const all = DATA.generals.map(g => g.id), odds = t => { const G = all.filter(g => E.temper(g) === t); return G.length > 20 ? E.TEMPER[t].off : null; }; o.bias = odds('bu') > odds('sei') && odds('sei') > odds('tou') && odds('chi') !== null; const by = {}; all.forEach(g => { const c = Math.round(E.chance(g, 'field') * 50); (by[c] = by[c] || {})[E.temper(g)] = E.claim({ gid: g, kind: 'field' })[0]; }); const pr = Object.values(by).filter(x => x.bu != null && x.tou != null); o.boast = pr.length > 3 && pr.every(x => x.bu >= x.tou) && pr.some(x => x.bu > x.tou);
+      delete st.hearth; delete st.hearthJobs; delete st.hearthRec; E.monthly(st, foe); st.hearthQuiet = true; if (st.hearth) st.hearth.seen = false; s.overlay = null; for (let i = 0; i < 30; i++) s.update(.1, game); o.quiet = !s.overlay; return o;
+    });
+    const j = JSON.stringify(r); say(15, r.open && r.who, '月が替わると家臣が考えを出し、囲炉裏の窓が開く', j); say(15, r.once && r.save && r.quiet, '窓は一度だけ開き、「待たせる」にすれば自分からは開かない', j); say(15, Object.values(r.kinds).every(Boolean) && Object.keys(r.kinds).length >= 9 && !r.bad.length, '全種類の札が、費用・当たり・外れ・記録まで働く', r.bad.join() || Object.keys(r.kinds).length + '種');
+    say(15, r.poor && r.max && r.lost, '金が足りない札と三件目は取れず、城を失えば仕事は流れる', j); say(15, r.bias && r.boast, '見立ては人柄で偏る（豪胆は強気、慎重は控えめ）', j);
+    await done(p);
+  })());
+  if (want(16)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(async () => {
+      const Y = SengokuBounty, o = {}, G = Y.GOODS, s = __map(), st = s.state, N = SENGOKU_NETWORK, me = st.playerDaimyo, q = s._mapPx(); st.uprisings = []; st.hearthQuiet = true; s.update = () => {}; await new Promise(r => setTimeout(r, 1500));
+      const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, sdf = (a, b) => (d[(Math.round(b) * N.w + Math.round(a)) * 4] - 128) / 8;
+      o.n = G.length; o.pid = G.filter(g => !DATA.provById[g.pid] || !st.provinces[g.pid] || !SPECIALTY_PRODUCTS[g.pid] || !Y.ART[g.art]).map(g => g.id); o.uniq = new Set(G.map(g => g.pid)).size === G.length && new Set(G.map(g => g.id)).size === G.length;
+      o.karamushi = G.some(g => g.jp.includes('青苧') && g.art === 'ramie' && /越後/.test(DATA.provById[g.pid].nameJP)); o.sea = G.filter(g => sdf(g.x, g.y) < 2).map(g => g.jp); o.near = []; G.forEach((a, i) => G.slice(i + 1).forEach(b => { if (Math.abs(a.x - b.x) < 20 && Math.abs(a.y - b.y) < 13) o.near.push(a.jp + '×' + b.jp); }));
+      const B = document.createElement('canvas'); B.width = W; B.height = H; const z = B.getContext('2d', { willReadFrequently: true }), look = (g, zoom) => { s.cam.zoom = zoom; s.cam.cx = q.x + g.x * q.k; s.cam.cy = q.y + g.y * q.k; s._clampCam(); return Y.where(s, g); }, fill = w => { const a = Math.round(w.w * .72), b = Math.round(w.w * .42), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
+      o.hidden = []; o.blank = []; o.tap = []; for (const g of G) { const w = look(g, 6.84); z.clearRect(0, 0, W, H); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); if (fill(w) > .1) o.hidden.push(g.jp); z.clearRect(0, 0, W, H); Y.drawMap(z, s); if (fill(w) < .3) o.blank.push(g.jp); s.overlay = null; s._activateMapPoint(game, w.x, w.y, []); if (!s.overlay || s.overlay.type !== 'bounty' || s.overlay.g !== g) o.tap.push(g.jp); else s.draw(document.querySelector('canvas').getContext('2d'), game); s.overlay = null; }
+      look(G[0], 1); o.far = Y.drawMap(z, s) === 0; let calls = 0; const org = s._drawMap; s.cam.zoom = 6.84; const dm = Y.drawMap; Y.drawMap = (...a) => { calls++; return dm(...a); }; s._drawMap(z); Y.drawMap = dm; o.wired = calls === 1;
+      // 育てる・旬・持ち主
+      const g = G.find(v => v.id === 'karamushi'), P = st.provinces[g.pid], D = st.daimyo[me], foe = Object.keys(st.daimyo).find(k => k !== me); P.owner = foe; D.gold = 9000; o.theirs = !Y.grow(st, g.pid); G.forEach(v => { if (st.provinces[v.pid].owner === me) st.provinces[v.pid].owner = foe; }); st.month = g.m; o.none = Y.monthly(st).length === 0 && D.gold === 9000;
+      P.owner = me; const inc = () => s._tradeStats().goods.find(v => v.pid === g.pid).bonus, b0 = inc(), g0 = D.gold; Y.monthly(st); const y0 = D.gold - g0, g1 = D.gold, ok = Y.grow(st, g.pid); o.paid = ok && g1 - D.gold === 90 && P.craft === 1; Y.grow(st, g.pid); Y.grow(st, g.pid); o.top = P.craft === 3 && !Y.grow(st, g.pid); const g2 = D.gold; Y.monthly(st); o.more = y0 > 0 && D.gold - g2 > y0 * 3 && inc() === b0 + 60; st.month = g.m % 12 + 1; const g3 = D.gold; Y.monthly(st); o.off = D.gold - g3 === 60;
+      o.kinds = {}; for (const k of ['cloth', 'food', 'war', 'craft']) { const v = G.find(u => Y.ART[u.art].g === k), Q = st.provinces[v.pid]; Q.owner = me; Q.craft = 0; Q.minchu = 50; st.month = v.m; const b = JSON.stringify([D.gold, D.rice, Q.soldiers, Q.minchu]); Y.monthly(st); o.kinds[k] = b !== JSON.stringify([D.gold, D.rice, Q.soldiers, Q.minchu]); }
+      const back = JSON.parse(JSON.stringify(st)); o.save = back.provinces[g.pid].craft === 3; o.bad = [undefined, null, 'x', NaN, -4, 99, {}].map(v => Y.levelOf({ craft: v })).join() === '0,0,0,0,0,3,0'; D.gold = 0; P.craft = 0; o.poor = !Y.grow(st, g.pid); return o;
+    });
+    const j = JSON.stringify(r); say(16, r.n >= 45 && !r.pid.length && r.uniq && r.karamushi, '各地に特産品があり、越後に青苧がある', r.n + '品 ' + r.pid.join()); say(16, !r.sea.length && !r.near.length && !r.hidden.length, '産地は陸の上で、重ならず、城の札に隠れない', [...r.sea, ...r.near, ...r.hidden].join('、') || '0件');
+    say(16, r.wired && r.far && !r.blank.length && !r.tap.length, '寄ると産地の絵が描かれ、押すと窓が開く', [...r.blank, '/', ...r.tap].join(' ')); say(16, r.theirs && r.none && r.paid && r.top && r.more && r.off && r.poor && Object.values(r.kinds).every(Boolean), '育てると稼ぎと旬の恵みが増え、他家の産地は育てられない', j); say(16, r.save && r.bad, '保存に残り、古い記録や壊れた値でも動く', j);
+    await done(p);
+  })());
+  if (want(17)) jobs.push((async () => {
+    const p = await open({});
+    const r = await p.evaluate(async () => {
+      const E = SengokuKei, o = {}, roll = Math.random, m = __map(), st = m.state; st.hearthQuiet = true;
+      const fight = (opt = {}) => { const c = m._buildBattleContext('mutsu', 'dewa', 4000, st.provinces.mutsu.generals.slice(0, 5)); c.battleType = opt.type || 'field'; c.defender.soldiers = 4000; c.weather = opt.weather || 'clear'; st.pendingBattle = c; game.changeScene(new BattleScene(st)); const B = game.scene; B._live = B.update; B.update = () => {}; if (opt.raw) return B;
+        for (const k in B.terrainMap) B.terrainMap[k] = c.battleType === 'naval' ? 'water' : 'plain'; B.kei.ki = { atk: 6, def: 3 }; B.stacks = ['atk', 'atk', 'def', 'def', 'def'].map((side, i) => { const S = B.stacks.find(s => s.side === side); return Object.assign({}, S, { id: 'x' + i, count: 1000, count0: 1000, stat: { tou: 60, bu: 60, chi: side === 'atk' ? 80 : 60, sei: 50 }, type: c.battleType === 'naval' ? 'koyabune' : 'spear', col: [8, 2, 8, 9, 14][i], row: [11, 13, 8, 8, 3][i] }); }); return B; };
+      const cast = (B, id, t, luck = 0) => { Math.random = () => luck; const v = E.cast(B, game, id, B.stacks[0], t || B.stacks[0]); Math.random = roll; return v; }, sum = (B, side) => B.stacks.filter(s => s.side === side).reduce((n, s) => n + s.count, 0); let B, a, e, f;
+      o.start = (() => { const Q = fight({ raw: 1 }); return Q.kei && Q.kei.ki.atk >= 2 && Q._buttons().some(b => (b.jp || '').startsWith('計略')); })();
+      B = fight(); [a, , e, f] = B.stacks; let v = cast(B, 'fire', e); o.fire = v.ok && e.count < 1000 && B.kei.ki.atk === 4 && !!B.kei.fires['8,8'] && a.hasAttacked && !E.check(B, 'fire', a).ok; B.kei.wind = 0; f.col = 12; a.col = 9; a.row = 8; const own = a.count; Math.random = () => .4; const wasRound = B.round; B.round = 1; E.phase(B, game); const lit = !!B.kei.fires['9,8']; E.phase(B, game); Math.random = roll; o.spread = lit && a.count < own; B.round = wasRound;
+      o.wet = ['rain', 'storm', 'snow'].every(w => { const Q = fight({ weather: w }); return !E.check(Q, 'fire', Q.stacks[0]).ok && !E.check(Q, 'ox', Q.stacks[0]).ok; });
+      B = fight(); [a, , e, f] = B.stacks; e.col = 8; e.row = 9; f.col = 8; f.row = 7; v = cast(B, 'ox', e); o.ox = v.ok && e.count < 900 && f.count < 900 && e._confusedT > 0; a.hasAttacked = false; B.kei.ki.atk = 6; o.once = !E.check(B, 'ox', a).ok;
+      B = fight(); o.dry = !E.check(B, 'flood', B.stacks[0]).ok; [a, , e, f] = B.stacks; const mate = B.stacks[1]; mate.col = 7; mate.row = 9; B.terrainMap['8,9'] = B.terrainMap['7,9'] = 'river'; v = cast(B, 'flood', e); o.flood = v.ok && e.count < 900 && e._stunT > 0 && mate.count < 1000 && B.stacks[4].count === 1000;
+      B = fight(); [a, , e] = B.stacks; v = cast(B, 'feint', e); o.feint = v.ok && hexDist(a.col, a.row, e.col, e.row) === 1 && e._exposedT > 0; const hit = x => { let n = 0; Math.random = () => .5; for (let i = 0; i < 8; i++) { const A = Object.assign({}, a, { count: 1000 }), D = Object.assign({}, e, { count: 1000, _exposedT: x }); n += B._resolveMelee(A, D).defLoss; } Math.random = roll; return n; }; o.gap = hit(1) > hit(0) * 1.2;
+      B = fight(); [a, , e] = B.stacks; o.forest = !E.check(B, 'lurk', a).ok; B.terrainMap[a.col + ',' + a.row] = 'forest'; v = cast(B, 'lurk'); B.stacks = [a, e, B.stacks[4], B.stacks[1]]; B.kei.ki.def = 0; e.col = a.col; e.row = a.row - 1; const h0 = a.count, e0 = e.count; B._endPlayerPhase(game); o.lurk = v.ok && a.count === h0 && e.count < e0 && !a._lurk && E.PLOYS.length === 9;
+      B = fight(); [a, , e, f] = B.stacks; v = cast(B, 'discord', e); o.discord = v.ok && e.count < 1000 && f.count < 1000 && f._confusedT > 0;
+      B = fight(); [a, , e, f] = B.stacks; o.full = !E.check(B, 'empty', a).ok; a.count = 500; v = cast(B, 'empty'); const at = [e.col, e.row]; B.kei.ki.def = 0; B._endPlayerPhase(game); o.empty = v.ok && a.count === 500 && e.col === at[0] && e.row === at[1];
+      B = fight({ type: 'naval' }); [a, , e, f] = B.stacks; v = cast(B, 'chain', e); const ep = [e.col, e.row, f.col, f.row].join(); a.hasAttacked = false; const w2 = E.cast.length && cast(B, 'fire', e); const both = e.count < 1000 && f.count < 1000; a.col = 1; a.row = 14; B.stacks[1].row = 14; B.kei.ki.def = 0; B._endPlayerPhase(game); o.chain = v.ok && w2 && w2.ok && both && [e.col, e.row, f.col, f.row].join() === ep;
+      B = fight(); [a, , e] = B.stacks; e.type = 'bow'; v = cast(B, 'straw'); const k0 = B.kei.ki.atk; Math.random = () => .5; const w1 = B._resolveMelee(Object.assign({}, e, { col: 8, row: 9, count: 1000 }), a).defLoss; a._decoyT = 0; a.count = 1000; const w0 = B._resolveMelee(Object.assign({}, e, { col: 8, row: 9, count: 1000 }), a).defLoss; Math.random = roll; o.straw = v.ok && B.kei.ki.atk === k0 + 1 && w1 < w0 * .6;
+      B = fight(); [a, , e] = B.stacks; const p1 = E.chance(B, 'fire', a, e); v = cast(B, 'fire', e, .99); a.hasAttacked = false; o.seen = !v.ok && e.count === 1000 && B.kei.ki.def === 4 && E.chance(B, 'fire', a, e) < p1 - .1; a.stat.chi = 20; o.wits = E.chance(B, 'discord', a, e) < .4; B.kei.ki.atk = 0; o.empty0 = !E.check(B, 'discord', a).ok;
+      // 画面から: 計略→札→的
+      B = fight(); [a, , e] = B.stacks; const cv = document.querySelector('canvas').getContext('2d'); B._buttons().find(b => (b.jp || '').startsWith('計略')).action(game); const cards = B._buttons().filter(b => b._ploy); B.draw(cv, game); cards.find(b => b._ploy === 'fire').action(game); B.draw(cv, game); const c = hexCenter(e.col, e.row), sc = { x: (c[0] - B.cam.cx) * B.cam.zoom + W / 2, y: (c[1] - B.cam.cy) * B.cam.zoom + H / 2 }; B._handleGridClick(game, sc); o.ui = cards.length === 9 && B.kei.log.length === 1 && !B.kei.aim; for (let i = 0; i < 30; i++) { B._live(.1, game); B.draw(cv, game); }
+      // 通し: 委任で最後まで。敵も味方も使う
+      let mine = 0, theirs = 0, end = 0, mob = 0; for (let n = 0; n < 14; n++) { B = fight({ raw: 1, type: n % 5 === 4 ? 'naval' : n % 5 === 3 ? 'siege' : 'field' }); if (n === 13) B.ctx.uprising = { pid: 'dewa', n: 100 }; B._toggleBattleDelegate(game); for (let i = 0; i < 900 && !B.over; i++) B._live(.5, game); end += B.over ? 1 : 0; const L = B.kei.log.filter(l => l.id !== 'spring'); mine += L.filter(l => l.side === 'atk').length; const t = L.filter(l => l.side === 'def').length; if (n === 13) mob = t; else theirs += t; } Object.assign(o, { mine, theirs, end, mob }); return o;
+    });
+    const j = JSON.stringify(r), all = (...k) => k.every(x => r[x]), bad = Object.keys(r).filter(k => r[k] === false).join(); say(17, all('start', 'ui'), '計略の札から選び、的を押すと計がかかる', bad); say(17, all('fire', 'ox', 'flood', 'feint', 'gap', 'lurk', 'discord', 'empty', 'chain', 'straw'), '九つの計がどれも効く', bad); say(17, all('spread', 'wet', 'dry', 'forest', 'full', 'once', 'empty0'), '火は風下へ広がり味方も焼く。雨・川・森・機の決まりを守る', bad); say(17, all('seen', 'wits'), '知恵の差と読みで見破られ、敵の機が増える', bad); say(17, r.end === 14 && r.mine > 3 && r.theirs > 3 && r.mob === 0, '委任でも最後まで進み、敵も計を使う', j);
     await done(p);
   })());
   // 1つが止まっても、ほかの検査は最後まで行う
