@@ -611,6 +611,20 @@ node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が�
 - ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
 - CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す
 
+## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-hyakki.mjs            # 絵の切り抜き→勝負の規則→8人の全技→CPU同士56試合→7連戦の完走→実キー・タッチ→保存・速さ
+node scripts/verify-hyakki.mjs --inject   # 故障を11種仕込んで、狙った検査が ❌ になることを確認
+node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から8人の絵と、hyakki.html 内の座標表を作り直す
+```
+
+- **「起動して例外0件」では何も分からなかった**。旧版は例外も404も無いまま、キャラが黒い四角ごと表示され、スマホの必殺技は絶対に出ず、120Hz画面では倍速だった
+- **座標表（`ATLAS:BEGIN`〜`ATLAS:END`）は手で直さない**。`scripts/hyakki-sprites.json` を直して作り直す（絵と座標が別々に動くと無言でずれる）
+- **当たりは両者ぶんを先に判定してから適用する**。適用中は1人目の処理で2人目の技（`f.atk`）が消えるので、判定時の技を一覧に入れて渡す（入れ忘れると相打ちの瞬間に例外で落ちる）
+- 入力は入力元（キー/タッチ/パッド）ごとに持つ。1つにまとめると、つないだだけのパッドがタッチ入力を毎フレーム消す
+- 検査の窓口は `window.HYAKKI`（`__HYAKKI_TEST` のときだけ）。`__HYAKKI_FREEZE` で進行を止め、`tick()` を直接回せる
+
 ## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）
 
 ```bash
