@@ -164,6 +164,8 @@ node scripts/verify-map-assets.mjs     # マップアイコンが実際に絵と
 node scripts/verify-force-list.mjs     # force_list.csv の全行がゲーム内マーカーと一致するか
 node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行）で停止・例外・勢力淘汰の破綻がないか
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
+node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）
+node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・全曲と全効果音の実音・動く絵巻・献策（--inject あり）
 ```
 
 - **タイトル画面が出た＝起動成功ではない**。描画ループの例外は「背景画像だけ残してUIが出ない」形で現れ、タイトルは無事に出る。必ず `verify-sengoku-boot.mjs` でマップ画面まで入って確かめること（2026-08-02: `_drawRoads` の `preview is not defined` を「アセット読込が重い」「roundRect非対応」と誤診して3コミット費やした）
@@ -174,7 +176,18 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
 - 地図画像は絵地図で `geoToScreen` の緯度経度換算と一致しない（九州はx方向に約380pxずれる）。**新しい城の座標は近傍城のCSV値から局所アフィン内挿で起こす**。城どうしの最短間隔は11px程度が下限
 - **アセットを縮小・再エンコードするときは、そのアセットを切り出して使っている箇所を必ず洗う**。`drawImage` の source-rect を画素値で直書きしていると、縮小した瞬間に矩形が画像外へ出て絵が消える。読み込みは成功するので404もエラーも出ず、無言で絵だけが消える（2026-08-02: 1254px→256px でマーカー4種が塗り面積0〜3.5%に）。矩形は「測った原寸サイズ」と対で持ち、描画時に実解像度へスケールする（`scaleSrcRect`）
 - **アセットは全てWebP**（2026-08-02に PNG 660MB → WebP q90 89MB へ再エンコード）。追加・差し替えは `python3 scripts/optimize-sengoku-assets.py` を通す。**解像度は変えない**（上記の source-rect が壊れるため）。PNGを直接足すと容量が跳ねるので置かないこと
-- **日本地図だけは高精細版（2倍）を併せ持つ**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
+- **城主を「いまのゲームの状態」から保存しない**。旧版は城一覧の確定が、プレイ中の城主を全シナリオの初期城主として端末に
+  保存していた（2026-12-26「米沢城の伊達家が最上家の家臣団になっている」の原因。例外は出ない）。変えた城・そのシナリオだけを保存する。
+  端末の控えを直すときは**控えにも書き戻す**（メモリだけ直すと次の起動で汚れた値が戻る）
+- **日本地図は WebGL（`assets/js/sengoku-map-gl.js`）で拡大率に合わせて細部を描き足す**。素材は `assets/sengoku/map/terrain-*.webp`
+  （`node scripts/bake-sengoku-map.mjs`。`terrain-field` は海岸からの距離などを色に詰めた**データ画像**で、見た目の絵ではない）。
+  川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`）。**城の位置か原画を変えたら両方焼き直す**。
+  拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は城だけでなく岬・湾・湖の `LANDMARKS` も基準にする——
+  城だけだと津軽・九州南端などで外れ、**例外も出ずに**湊が山奥・水軍が海の上に置かれていた（2026-12-26）。動かしたら `MOVED_MARKER_OLD_POS` に前の座標を足す（端末の保存に古い位置が残る）。
+  WebGL が使えない端末は下の高精細版へ静かに戻る（だから「絵が出た」では確かめたことにならない）
+- **音は `sengoku-audio.js`、合戦の演出は `sengoku-battle-fx.js`、出来事の動く絵巻は `sengoku-cinema.js`**。変えたら sengoku.html の `?v=` を上げる。
+  `prefers-reduced-motion` では絵巻を流さない。絵巻の実体は overlay に列挙不可で持たせる（保存データへ混ぜない）
+- **日本地図の高精細版（2倍）は、WebGL が使えない端末の控え**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
   拡大率100%で既に約5.3倍、200%で約10.5倍、325%で約17倍に引き伸ばされる（＝高ズームで必ずぼやける）。
   そこで `sengoku-japan-map-user-v2-detail.webp`（3344×1882・Lanczos 2倍・**アンシャープ無し**・q92）を
   `python3 scripts/build-map-detail.py` で焼き、`mapDetail` として後読みし背景ソースを差し替えている。

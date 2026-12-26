@@ -13,6 +13,7 @@ precision highp float;
 uniform sampler2D uLand,uSea,uField,uNoise;
 uniform vec2 uOrg,uStep;      // 画面1画素 → 元絵の画素
 uniform float uH,uPx;         // uPx: 元絵1画素が画面で何画素になるか
+uniform float uSeaOnly;       // 1=海だけを描き、陸は透明にする（川の上へ重ねて、河口を海岸線で止める）
 uniform vec3 uSeason;         // 雪, 紅葉, 桜
 const vec2 SZ=vec2(${BASE_W}.,${BASE_H}.);
 vec4 cubic(sampler2D t,vec2 uv,vec2 sz){ // 双三次（線形4回）
@@ -64,6 +65,7 @@ void main(){
   float d=sd+jag*smoothstep(3.5,.4,abs(sd));
   float aa=max(.55/uPx,.012);
   float land=smoothstep(-aa,aa,d);
+  if(uSeaOnly>.5&&land>=1.){gl_FragColor=vec4(0.);return;}
   vec3 col=vec3(0.);
   // ---- 海 ----
   if(land<1.){
@@ -84,6 +86,7 @@ void main(){
     col=s;
   }
   // ---- 陸 ----
+  if(uSeaOnly>.5){float a=1.-land;gl_FragColor=vec4((col*.95+vec3(.0008,.0018,.0036))*a,a);return;}
   if(land>0.){
     vec3 b=cubic(uLand,cu,SZ*2.).rgb;
     float mt=clamp(F.g*1.15,0.,1.);
@@ -166,7 +169,7 @@ function upload(img){
   gl.useProgram(prog);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
-  U={}; ['uLand','uSea','uField','uNoise','uOrg','uStep','uH','uPx','uSeason'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+  U={}; ['uLand','uSea','uField','uNoise','uOrg','uStep','uH','uPx','uSeason','uSeaOnly'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
   const tex=(unit,name)=>{ const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); gl.uniform1i(U[name],unit); };
   const clampLinear=()=>{ for (const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v); };
@@ -175,6 +178,7 @@ function upload(img){
   gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   if (gl.getError()) throw new Error('gl error');
 }
+let sea=null, at=null;
 const api={
   get ready(){ return state==='ready'; }, get state(){ return state; }, get error(){ return failed; }, renderer:'',
   init(img){
@@ -205,11 +209,22 @@ const api={
       gl.uniform2f(U.uStep,sx*w/gw,sy*h/gh);
       gl.uniform1f(U.uH,gh); gl.uniform1f(U.uPx,Math.min(gw/w/sx,gh/h/sy));
       gl.uniform3f(U.uSeason,season[0],season[1],season[2]);
-      gl.drawArrays(gl.TRIANGLES,0,3);
+      const pass=only=>{ gl.uniform1f(U.uSeaOnly,only); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES,0,3); };
+      if (!sea) sea=document.createElement('canvas');
+      if (sea.width!==gw||sea.height!==gh){ sea.width=gw; sea.height=gh; }
+      const sc=sea.getContext('2d'); pass(1); sc.globalCompositeOperation='copy'; sc.drawImage(cv,0,0);
+      pass(0);
       lastKey=full;
     }
     ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=q!==1; ctx.drawImage(cv,x0,y0,w,h); ctx.restore();
+    at=[x0,y0,w,h,q];
     return true;
+  },
+  /* 直前に draw した範囲へ、海だけをもう一度重ねる */
+  get sea(){ return sea; },
+  drawSea(ctx){
+    if (state!=='ready' || !sea || !at) return false;
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=at[4]!==1; ctx.drawImage(sea,at[0],at[1],at[2],at[3]); ctx.restore(); return true;
   }
 };
 window.SengokuMapGL=api;

@@ -8,7 +8,7 @@
  * 川は海へ注ぐところで切り、街道は海へはみ出した点を陸へ寄せる（海の渡しは ferry として別に持つ）。
  *
  *   node scripts/bake-sengoku-network.mjs     → assets/js/sengoku-map-network.js
- * 城の座標（siro_ichi.csv）や地図の絵を変えたら焼き直すこと。検査: scripts/verify-sengoku-map.mjs
+ * 城の座標（siro_ichi.csv）や地図の絵を変えたら焼き直すこと。検査: scripts/verify-sengoku-presentation.mjs
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -19,6 +19,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // 城の実際の位置（東経, 北緯）
 const CONTROL = `米沢城140.104,37.909 山形城140.328,38.256 太田城140.527,36.540 宇都宮城139.885,36.555 箕輪城138.951,36.405 関宿城139.780,36.100 久留里城140.088,35.288 館山城139.855,34.978 江戸城139.753,35.685 小田原城139.154,35.251 春日山城138.206,37.147 雑太城138.330,37.990 富山城137.211,36.693 七尾城136.984,37.009 尾山御坊136.659,36.564 一乗谷城136.296,36.000 国吉城135.968,35.604 海津城138.196,36.566 躑躅ヶ崎館138.577,35.687 稲葉山城136.782,35.434 曳馬城137.725,34.712 駿府館138.383,34.979 伊豆韮山城138.945,35.054 岡崎城137.159,34.956 清洲城136.843,35.217 霧山城136.305,34.570 鳥羽城136.846,34.481 観音寺城136.157,35.146 二条御所135.758,35.014 多聞山城135.832,34.694 岸和田城135.371,34.459 伊賀上野城136.127,34.770 八上城135.256,35.060 弓木城135.130,35.550 此隅山城134.850,35.490 姫路城134.694,34.839 岡山城133.936,34.665 備中松山城133.622,34.809 神辺城133.395,34.543 鳥取城134.240,35.507 米子城133.325,35.425 月山富田城133.185,35.365 吉田郡山城132.710,34.673 山口館131.480,34.184 櫛崎城130.985,33.995 勝瑞城134.500,34.134 十河城134.090,34.270 湯築城132.787,33.848 岡豊城133.620,33.594 小倉城130.874,33.884 府内館131.612,33.240 立花山城130.468,33.680 柳川城130.401,33.158 佐賀城130.302,33.245 隈本城130.706,32.806 佐土原城131.430,32.045 肝付城130.990,31.350 内城130.567,31.600 小谷城136.277,35.459 弘前城140.464,40.608 高水寺城141.170,39.550 寺池城141.280,38.660 小高城140.990,37.565 黒川城139.930,37.488 檜山城140.100,40.200 新発田城139.325,37.955 深志城137.969,36.239 八王子城139.255,35.653 大宝寺城139.823,38.728 名生城140.920,38.590 三木城134.990,34.798 中村御所132.935,32.990 三戸城141.260,40.378 角館城140.565,39.600 花巻城141.113,39.392 岩村城137.451,35.360 新田金山城139.378,36.315 結城城139.880,36.300 鹿島城140.632,35.968 帰雲城136.900,36.210 雑賀城135.170,34.200 平戸城129.557,33.369 人吉城130.766,32.211 横手城140.560,39.318 須賀川城140.372,37.286 古河御所139.700,36.180 府中城140.473,36.230 魚津城137.400,36.820 新宮城135.990,33.730 浦戸城133.575,33.497 宇和島城132.565,33.219 日野江城130.260,32.660 大村城129.950,32.900 沼田城139.040,36.650 佐倉城140.220,35.720 土浦城140.200,36.085 坂戸城138.890,37.050 後瀬山城135.740,35.490 小諸城138.418,36.327 木曽福島城137.690,35.845 石山御坊135.526,34.687 白河城140.214,37.132 三春城140.490,37.440 筒井城135.780,34.610 出水城130.350,32.080 鉢形城139.195,36.109 小机城139.595,35.512 大聖寺城136.310,36.305 金ケ崎城136.075,35.665 岩殿城138.950,35.620 郡上八幡城136.960,35.750 高天神城138.035,34.698 長島城136.700,35.095 竹田城134.829,35.300 津山城134.005,35.063 川之江城133.570,34.010 村上城139.485,38.220 上原城138.150,35.990 白石城140.617,38.003 利府城140.975,38.330 大垣城136.616,35.362 洲本城134.904,34.338 有岡城135.420,34.780 犬山城136.939,35.388 葛尾城138.205,36.450 飯田城137.828,35.513 河越城139.491,35.925 二俣城137.810,34.863 吉田城137.392,34.769`;
+
+/* 絵から位置の読める地形（東経, 北緯, 絵の画素 x, y）。城だけだと、絵の形が実際と違う端の地方で換算が外れる */
+const LANDMARKS = `龍飛崎140.35,41.26,1412,40 権現崎140.26,41.13,1404,53 十三湖140.33,41.03,1410,68 青森140.75,40.83,1453,78 夏泊崎140.88,41.02,1474,65 野辺地141.13,40.87,1494,75 大間崎140.91,41.54,1467,16 尻屋崎141.46,41.43,1529,26 艫作崎139.85,40.61,1367,102 入道崎139.70,40.00,1350,150 八郎潟140.00,39.95,1378,158 十和田湖140.88,40.47,1482,126 田沢湖140.66,39.72,1449,185 八戸141.55,40.53,1545,110 久慈141.80,40.19,1580,145 宮古141.98,39.62,1597,198 釜石141.90,39.27,1588,240 金華山141.57,38.29,1538,322 松島141.07,38.36,1478,319 粟島139.24,38.46,1291,267 酒田139.82,38.92,1347,250 秋田140.05,39.72,1383,180 弾崎138.51,38.33,1211,269 姫崎138.57,38.08,1214,294 沢崎鼻138.22,37.80,1169,316 新潟139.06,37.95,1246,334 角田岬138.82,37.79,1216,340 猪苗代湖140.09,37.48,1352,394 諏訪湖138.08,36.05,1113,497 犬吠埼140.87,35.71,1461,587 大洗140.58,36.31,1430,515 霞ヶ浦140.40,36.03,1409,548 塩屋崎140.98,36.99,1472,447 野島崎139.89,34.90,1322,676 洲崎139.75,34.97,1306,663 富津139.79,35.31,1320,618 船橋139.98,35.68,1345,575 隅田河口139.78,35.65,1318,577 剱崎139.68,35.14,1288,636 観音崎139.745,35.255,1304,624 真鶴139.16,35.14,1230,630 石廊崎138.85,34.60,1176,681 沼津138.85,35.08,1190,628 御前崎138.23,34.60,1091,663 浜名湖137.60,34.73,1010,631 伊良湖137.02,34.58,944,640 師崎136.97,34.70,940,623 熱田136.88,35.08,925,577 大王崎136.90,34.28,915,682 鳥羽136.86,34.49,925,648 潮岬135.76,33.44,753,758 太地135.96,33.61,783,744 加太135.07,34.28,687,638 松帆崎135.02,34.60,684,598 門崎134.66,34.25,641,625 淀川河口135.43,34.69,734,598 瀬田135.90,34.98,827,572 塩津136.15,35.50,866,521 越前岬135.96,35.98,865,458 三国136.13,36.22,888,435 経ヶ岬135.22,35.78,754,467 佐田岬132.01,33.34,338,676 足摺岬133.02,32.72,416,773 室戸岬134.18,33.24,558,747 蒲生田岬134.75,33.83,638,686 孫崎134.65,34.24,632,631 波方132.95,34.12,451,614 桂浜133.57,33.50,493,696 小豆島134.25,34.50,598,591 周防大島132.25,33.92,382,622 室津132.11,33.83,357,625 広島132.45,34.37,405,578 下関130.93,33.95,254,585 国東131.73,33.67,305,640 佐賀関131.90,33.27,319,684 鶴御崎132.09,32.93,322,726 別府131.50,33.28,282,677 青島131.47,31.80,228,845 都井岬131.34,31.37,196,891 佐多岬130.66,30.99,104,921 長崎鼻130.59,31.16,98,896 野間岬130.12,31.42,54,853 桜島130.66,31.59,125,848 国分130.74,31.72,132,831 有明海奥130.20,33.13,140,659 宇土130.45,32.63,141,735 島原130.38,32.78,140,713 口之津130.19,32.60,113,727 天草130.05,32.35,92,748 野母崎129.74,32.58,61,725 細島131.67,32.43,272,770 糸島130.10,33.63,140,603 遠見ノ鼻130.75,33.96,216,587 禄剛崎137.33,37.53,1055,315 能登島137.00,37.12,1006,354 富山湾奥137.20,36.76,1025,397 生地137.42,36.89,1038,389 日御碕132.63,35.43,438,464 多古鼻133.09,35.59,488,450 地蔵崎133.33,35.57,515,455 猫崎134.76,35.67,669,467 長門130.97,34.43,269,537 毘沙ノ鼻130.86,34.11,255,565`;
 
 /* 川: 名前|英名|幅(1〜3)|上流 → 河口 */
 const RIVERS = `
@@ -33,7 +36,7 @@ const RIVERS = `
 久慈川|Kuji|1|140.38,36.98 140.41,36.85 140.40,36.70 140.37,36.60 140.47,36.52 140.60,36.48
 阿武隈川|Abukuma|3|140.02,37.18 140.20,37.14 140.32,37.20 140.38,37.30 140.38,37.42 140.42,37.55 140.48,37.68 140.48,37.78 140.52,37.88 140.70,37.95 140.78,37.98 140.83,38.03 140.92,38.05
 北上川|Kitakami|3|141.20,40.00 141.17,39.85 141.15,39.70 141.17,39.55 141.13,39.39 141.12,39.28 141.13,39.13 141.12,38.98 141.17,38.90 141.27,38.75 141.28,38.64 141.29,38.55 141.38,38.55 141.46,38.57
-鳴瀬川|Naruse|1|140.68,38.56 140.82,38.55 140.95,38.55 141.05,38.50 141.12,38.42 141.17,38.37
+鳴瀬川|Naruse|1|140.68,38.56 140.82,38.55 140.95,38.55 141.05,38.50 141.12,38.42 141.17,38.37 141.20,38.31
 馬淵川|Mabechi|1|141.35,40.05 141.30,40.20 141.26,40.32 141.32,40.42 141.42,40.48 141.53,40.54
 岩木川|Iwaki|2|140.20,40.55 140.35,40.57 140.45,40.62 140.50,40.70 140.46,40.82 140.40,40.93 140.36,41.02
 米代川|Yoneshiro|2|140.95,40.15 140.80,40.22 140.65,40.27 140.55,40.27 140.40,40.23 140.25,40.21 140.10,40.21 140.00,40.21
@@ -164,12 +167,17 @@ await page.goto(`http://127.0.0.1:${server.address().port}/sengoku.html`);
 await page.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 60000 });
 const G = await page.evaluate(async () => {
   game.changeScene(new MapScene(buildGameState(1560, 'date', 'normal')));
-  const im = ASSETS.img.map, w = MAP.world, k = im.naturalWidth / w.w, y0 = w.y + (w.h - im.naturalHeight / k) / 2, castles = {};
+  const im = ASSETS.img.map, w = MAP.world, k = im.naturalWidth / w.w, y0 = w.y + (w.h - im.naturalHeight / k) / 2, castles = {}, sites = [];
   DATA.provinces.forEach(q => { const a = provinceScreenPoint(q); castles[castleNameForProvince(q)] = [(a[0] - w.x) * k, (a[1] - y0) * k]; });
+  // 建物の絵の中心と半径（川をよけさせる範囲）。城の絵は座標の左下(-5,+9)に描かれる
+  const site = (n, x, y, r) => sites.push({ n, c: [(x - w.x) * k, (y - y0) * k], r: r * k });
+  DATA.provinces.forEach(q => { const a = provinceScreenPoint(q); site(castleNameForProvince(q), a[0] - 5, a[1] + 9, 8.6); });
+  RESOURCE_MARKERS.forEach(m => { const a = resourceMarkerPoint(m); if (!isMarkerDeleted(m.id)) site(m.nameJP, a[0], a[1], 5.6); });
+  RELIGIOUS_FORCES.forEach(m => { const a = religiousForcePoint(m); if (!isMarkerDeleted(m.id)) site(m.nameJP, a[0], a[1] + 2, 5.6); });
   const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode();
   const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(f, 0, 0, c.width, c.height);
   const d = x.getImageData(0, 0, c.width, c.height).data; let s = ''; for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i]);
-  return { castles, W: c.width, H: c.height, sdf: btoa(s) };
+  return { castles, sites, W: c.width, H: c.height, sdf: btoa(s) };
 });
 await browser.close(); server.close();
 const { W, H } = G, raw = Buffer.from(G.sdf, 'base64');
@@ -177,6 +185,7 @@ const sdf = (x, y) => { x = Math.max(0, Math.min(W - 1.01, x)); y = Math.max(0, 
 
 /* 薄板スプライン（少しならして、1城だけずれた座標に引きずられないようにする） */
 const ctl = CONTROL.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+)$/); const p = G.castles[m[1]]; if (!p) throw new Error('城が見つからない: ' + m[1]); return { n: m[1], u: [(+m[2] - 135.5) * Math.cos(35.5 * Math.PI / 180), +m[3] - 35.5], p }; });
+const marks = LANDMARKS.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/); return { n: m[1], u: [(+m[2] - 135.5) * Math.cos(35.5 * Math.PI / 180), +m[3] - 35.5], p: [+m[4], +m[5]], fix: true }; });
 function fit(cs) {
   const n = cs.length, M = n + 3, A = Array.from({ length: M }, () => new Float64Array(M + 2)), phi = r2 => r2 < 1e-12 ? 0 : r2 * Math.log(r2);
   for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) A[i][j] = phi((cs[i].u[0] - cs[j].u[0]) ** 2 + (cs[i].u[1] - cs[j].u[1]) ** 2) + (i === j ? .02 : 0); A[i][n] = A[n][i] = 1; A[i][n + 1] = A[n + 1][i] = cs[i].u[0]; A[i][n + 2] = A[n + 2][i] = cs[i].u[1]; A[i][M] = cs[i].p[0]; A[i][M + 1] = cs[i].p[1]; }
@@ -185,9 +194,9 @@ function fit(cs) {
   return (lon, lat) => { const u = (lon - 135.5) * Math.cos(35.5 * Math.PI / 180), v = lat - 35.5; const o = [0, 0]; for (let k = 0; k < 2; k++) { let s = w[n][k] + w[n + 1][k] * u + w[n + 2][k] * v; for (let i = 0; i < n; i++) s += w[i][k] * phi((u - cs[i].u[0]) ** 2 + (v - cs[i].u[1]) ** 2); o[k] = s; } return o; };
 }
 // 周りの城から大きく外れている城（絵地図の都合でずらしてある城）は基準点から外す
-let use = ctl;
-for (let pass = 0; pass < 2; pass++) {
-  const bad = use.map((c, i) => { const g = fit(use.filter((_, j) => j !== i)), lon = c.u[0] / Math.cos(35.5 * Math.PI / 180) + 135.5, q = g(lon, c.u[1] + 35.5); return [c.n, Math.hypot(q[0] - c.p[0], q[1] - c.p[1])]; }).filter(x => x[1] > 26);
+let use = [...marks, ...ctl];
+for (let pass = 0; pass < 3; pass++) {
+  const bad = use.map((c, i) => { const g = fit(use.filter((_, j) => j !== i)), lon = c.u[0] / Math.cos(35.5 * Math.PI / 180) + 135.5, q = g(lon, c.u[1] + 35.5); return [c.n, Math.hypot(q[0] - c.p[0], q[1] - c.p[1])]; }).filter((x, i) => !use[i].fix && x[1] > 22);
   if (!bad.length) break; console.log('基準点から外した城:', bad.map(b => b[0] + b[1].toFixed(0)).join(' ')); const s = new Set(bad.map(b => b[0])); use = use.filter(c => !s.has(c.n));
 }
 const map = fit(use);
@@ -197,26 +206,88 @@ const spline = (P, step) => { const o = []; for (let i = 0; i < P.length - 1; i+
 const h = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const wiggle = (P, amp, wl, seed) => { let L = 0; const N = x => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (h(i + seed) * (1 - u) + h(i + 1 + seed) * u) * 2 - 1; }; return P.map((p, i) => { if (!i || i === P.length - 1) return p; const a = P[i - 1], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; L += Math.hypot(p[0] - a[0], p[1] - a[1]); const k = (N(L / wl) + .5 * N(L / wl * 2.3 + 9)) * amp * Math.min(1, i / 4, (P.length - 1 - i) / 4); return [p[0] - dy / l * k, p[1] + dx / l * k]; }); };
 const r1 = P => P.map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]);
+// 2点の間が海をまたいでいないか（点が陸でも、湾の向こう岸へ飛んでいることがある）
+const crosses = (a, b, lim = 0) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2); for (let k = 1; k < n; k++) if (sdf(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) < lim) return true; return false; };
+// 海を避けて陸だけを通る道すじ（格子の最短路。岸のきわは通りにくくする）
+function landPath(a, b) {
+  const m = 90, x0 = Math.max(0, Math.floor(Math.min(a[0], b[0]) - m)), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1]) - m)), w = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0]) + m)) - x0 + 1, hh = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1]) + m)) - y0 + 1;
+  const D = new Float64Array(w * hh).fill(1e9), F = new Int32Array(w * hh).fill(-1), id = p => (Math.round(p[1]) - y0) * w + Math.round(p[0]) - x0, s = id(a), t = id(b), B = [[s]]; D[s] = 0;
+  for (let q = 0; q < B.length; q++) for (const i of B[q] || []) { // 距離ごとの桶
+    if (Math.floor(D[i] * 2) !== q) continue; if (i === t) { const o = []; for (let j = t; j >= 0; j = F[j]) o.push([x0 + j % w, y0 + (j / w | 0)]); return o.reverse(); }
+    const x = i % w, y = i / w | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= hh) continue; const j = ny * w + nx, d = sdf(x0 + nx, y0 + ny); if (d < .5 && j !== t) continue; const c = D[i] + Math.hypot(dx, dy) * (d < 2 ? 2.5 : d < 4 ? 1.4 : 1); if (c < D[j]) { D[j] = c; F[j] = i; const k = Math.floor(c * 2); (B[k] ||= []).push(j); } }
+  } return null;
+}
+function keepLand(P, name) {
+  const o = [P[0]]; let last = 0;
+  for (let i = 1; i < P.length; i++) {
+    if (sdf(...P[i]) < .4 && i < P.length - 1) continue; const a = P[last]; last = i;
+    if (!crosses(a, P[i])) { o.push(P[i]); continue; }
+    let q = landPath(a, P[i]); if (!q) { console.log('陸でつながらない', name, a.map(Math.round), P[i].map(Math.round)); o.push(P[i]); continue; }
+    q = q.filter((p, k) => k % 3 === 0 || k === q.length - 1);
+    for (let t = 0; t < 3; t++) q = q.map((p, k) => { if (!k || k === q.length - 1) return p; const s = [(q[k - 1][0] + p[0] * 2 + q[k + 1][0]) / 4, (q[k - 1][1] + p[1] * 2 + q[k + 1][1]) / 4]; return sdf(...s) > .8 && !crosses(q[k - 1], s, .2) && !crosses(s, q[k + 1], .2) ? s : p; });
+    o.push(...q.slice(1));
+  } return trim(o);
+}
+// 同じ所へ戻ってくる、ひげのような出っ張りを落とす
+const trim = P => { for (let i = 0; i < P.length - 6; i++) for (let j = Math.min(P.length - 1, i + 60); j > i + 5; j--) { const d = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]); let L = 0; for (let k = i; k < j; k++) L += Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]); if (d < 3 && L > 9 && !crosses(P[i], P[j])) { P = [...P.slice(0, i + 1), ...P.slice(j)]; break; } } return P; };
 const rivers = [], roads = []; let sd = 1;
 for (const r of parse(RIVERS)) {
   let P = wiggle(spline(r.ll.map(q => map(q[0], q[1])), 1.6), 1.1, 5, sd += 37);
   // 途中で海に触れる点は陸へ寄せ、終わりは海（または合流先）まで延ばす
   const n = P.length, joins = /渡良瀬|鬼怒|犀川|魚野|足羽|笛吹|飛騨|桂川|木津/.test(r.ja);
   P = P.map((p, i) => i < n * .93 && sdf(...p) < .8 ? toLand(p, .8) : p);
+  { const m = Math.floor(P.length * .9); P = [...keepLand(P.slice(0, m), r.ja), ...P.slice(m)]; const x = P.findIndex((p, i) => i && i >= P.length * .7 && crosses(P[i - 1], p, -.6)); if (x > 0) P = P.slice(0, x); }
   if (!joins) { let cut = P.findIndex((p, i) => i >= n * .8 && sdf(...p) < -.6); if (cut > 0) P = P.slice(0, cut + 1); else { // 一番近い海へ
       let [x, y] = P[P.length - 1]; const a = P[Math.max(0, P.length - 6)]; let dx = x - a[0], dy = y - a[1], l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; for (let i = 0; i < 260 && sdf(x, y) > -.6; i++) { const gx = sdf(x - 2, y) - sdf(x + 2, y), gy = sdf(x, y - 2) - sdf(x, y + 2), g = Math.hypot(gx, gy) || 1; dx = dx * .8 + gx / g * .2; dy = dy * .8 + gy / g * .2; const m = Math.hypot(dx, dy) || 1; x += dx / m * .8; y += dy / m * .8; P.push([x, y]); } } }
-  rivers.push({ ja: r.ja.replace(/\(.*/, ''), en: r.en, w: r.k, p: r1(P) });
+  if (!joins) { const a = P[P.length - 1], b = P[Math.max(0, P.length - 3)], l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; const q = [a[0] + (a[0] - b[0]) / l, a[1] + (a[1] - b[1]) / l]; if (sdf(...q) < 0) P.push(q); } // 海岸線の細かい入り組みのぶん、少しだけ沖まで（はみ出しは描画側が海を重ねて隠す）
+  // e: 海の手前で止める点の数（海を重ねられない端末用）
+  let e = P.length; while (e > 2 && sdf(...P[e - 1]) < .5 + r.k * .15) e--;
+  rivers.push({ ja: r.ja.replace(/\(.*/, ''), en: r.en, w: r.k, e, joins, P });
 }
+
+/* 建物の絵の上を川が通らないよう、建物の脇を回す。
+   川の通る側（東か西か）は、実際の経緯度で引いた線のまま。はっきりしないものだけ SIDE に書く */
+const SIDE = { '彌彦神社|信濃川': [1, .4] }; // 弥彦は信濃川の西、海との間にある
+const near = (q, P) => { let b = [1e9, q]; for (let i = 1; i < P.length; i++) { const [ax, ay] = P[i - 1], dx = P[i][0] - ax, dy = P[i][1] - ay, t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / (dx * dx + dy * dy || 1))), c = [ax + dx * t, ay + dy * t], d = Math.hypot(q[0] - c[0], q[1] - c[1]); if (d < b[0]) b = [d, c]; } return b; };
+const resample = P => { const o = [P[0]]; for (let i = 1; i < P.length; i++) { const a = o[o.length - 1], d = Math.hypot(P[i][0] - a[0], P[i][1] - a[1]); if (d > 2.4) for (let k = 1, n = Math.ceil(d / 1.6); k < n; k++) o.push([a[0] + (P[i][0] - a[0]) * k / n, a[1] + (P[i][1] - a[1]) * k / n]); if (d > .7 || i === P.length - 1) o.push(P[i]); } return o; };
+const links = []; // 合流・分流: 動かしたあとも本流につなぎ直す
+rivers.forEach(r => [0, 1].forEach(end => { const q = r.P[end ? r.P.length - 1 : 0]; if (end && !r.joins) return; const b = rivers.filter(o => o !== r).map(o => [near(q, o.P)[0], o]).sort((a, b) => a[0] - b[0])[0]; if (b[0] < 6) links.push([r, end, b[1]]); }));
+function avoid(r) {
+  for (let pass = 0; pass < 14; pass++) {
+    let hit = 0;
+    for (const s of G.sites) {
+      const R = s.r, inside = p => Math.hypot(p[0] - s.c[0], p[1] - s.c[1]) < R; let i = r.P.findIndex(inside); if (i < 0) continue;
+      let j = i; for (let k = i; k < r.P.length; k++) if (inside(r.P[k])) j = k;
+      const ang = p => Math.atan2(p[1] - s.c[1], p[0] - s.c[0]), out = p => { const a = ang(p); return [s.c[0] + Math.cos(a) * R * 1.03, s.c[1] + Math.sin(a) * R * 1.03]; }; hit++;
+      if (i === 0 || j === r.P.length - 1) { r.P = r.P.map(p => inside(p) ? out(p) : p); continue; }
+      const a = ang(r.P[i - 1]), b = ang(r.P[j + 1]), fix = SIDE[s.n + '|' + r.ja], want = fix ? Math.atan2(fix[1], fix[0]) : ang(near(s.c, r.P.slice(i - 1, j + 2))[1]), T = Math.PI * 2, cw = ((b - a) % T + T) % T, wv = ((want - a) % T + T) % T;
+      let sweep = wv <= cw ? cw : cw - T;
+      const arc = sw => { const n = Math.max(3, Math.ceil(Math.abs(sw) * R / 1.4)), o = []; for (let k = 0; k <= n; k++) { const q = a + sw * k / n; o.push([s.c[0] + Math.cos(q) * R * 1.03, s.c[1] + Math.sin(q) * R * 1.03]); } return o; };
+      const wet = o => o.filter(p => sdf(...p) < 1).length, alt = sweep > 0 ? cw - T : cw; let o = arc(sweep); if (wet(o) > wet(arc(alt)) + 1 && !fix) o = arc(alt);
+      r.P = resample([...r.P.slice(0, i), ...o, ...r.P.slice(j + 1)]);
+    }
+    // 角を丸める（建物の近くだけ）
+    if (pass < 12) for (let q = 0; q < 2; q++) r.P = r.P.map((p, i) => i && i < r.P.length - 1 && G.sites.some(s => Math.hypot(p[0] - s.c[0], p[1] - s.c[1]) < s.r * 2.2) ? [(r.P[i - 1][0] + p[0] * 2 + r.P[i + 1][0]) / 4, (r.P[i - 1][1] + p[1] * 2 + r.P[i + 1][1]) / 4] : p);
+    if (!hit) break;
+  }
+}
+rivers.forEach(avoid);
+for (const [r, end, o] of links) { const q = near(r.P[end ? r.P.length - 1 : 0], o.P)[1]; r.P = resample(end ? [...r.P, q] : [q, ...r.P]); avoid(r); const z = near(r.P[end ? r.P.length - 1 : 0], o.P)[1]; if (end) r.P.push(z); else r.P.unshift(z); }
+const over = []; for (const s of G.sites) for (const r of rivers) { const d = near(s.c, r.P)[0]; if (d < s.r * .8) over.push(s.n + '×' + r.ja + ' ' + d.toFixed(1) + '/' + s.r.toFixed(1)); }
+rivers.forEach(r => { let e = r.P.length; if (!r.joins) while (e > 2 && sdf(...r.P[e - 1]) < .5 + r.w * .15) e--; r.e = e; r.p = r1(r.P); delete r.P; delete r.joins; });
+
 for (const r of parse(ROADS)) {
   // 城下を通る街道は、その城の位置を必ず通す（基準点から外した城も含む）
   const via = q => { const c = ctl.map(c => [Math.hypot((c.u[0] / Math.cos(35.5 * Math.PI / 180) + 135.5 - q[0]) * .82, c.u[1] + 35.5 - q[1]), c.p]).sort((a, b) => a[0] - b[0])[0]; return c[0] < .045 ? c[1].slice() : map(q[0], q[1]); };
   const base = r.ll.map(via), ferry = r.k === 9;
   let P = ferry ? spline(base, 2) : wiggle(spline(base.map(p => toLand(p, 2)), 2), .5, 4, sd += 37).map(p => sdf(...p) < 1.6 ? toLand(p, 1.6) : p);
+  if (!ferry) P = keepLand(P, r.ja);
   roads.push({ ja: r.ja, en: r.en, k: r.k, p: r1(P) });
 }
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し */
 window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads })};\n`);
 const wetRoad = roads.filter(r => r.k !== 9).map(r => [r.ja, r.p.filter(p => sdf(...p) < 0).length]).filter(x => x[1]);
+const hop = [...roads.filter(r => r.k !== 9), ...rivers].map(r => [r.ja, r.p.slice(1, r.k ? undefined : -6).filter((p, i) => crosses(r.p[i], p, -.3)).length]).filter(x => x[1]);
 const dry = rivers.filter(r => !/渡良瀬|鬼怒|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);
-console.log('川', rivers.length, '街道', roads.length, (fs.statSync(path.join(ROOT, 'assets/js/sengoku-map-network.js')).size / 1024 | 0) + 'KB', '| 海へ出た街道', JSON.stringify(wetRoad), '| 海に届かない川', dry.join(' '));
+console.log('海をまたぐ線', JSON.stringify(hop)); console.log('川', rivers.length, '街道', roads.length, (fs.statSync(path.join(ROOT, 'assets/js/sengoku-map-network.js')).size / 1024 | 0) + 'KB', '| 海へ出た街道', JSON.stringify(wetRoad), '| 海に届かない川', dry.join(' '), '| 建物に重なる川', over.join('、') || 'なし');

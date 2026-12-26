@@ -244,7 +244,7 @@ const FX={
   water(t,v,d){ wash(t,1.7,.5*v,200,1100,d,true); wash(t+.3,1.3,.25*v,700,2600,d,true); },
   ambush(t,v,d){ cry(t,.32*v,.8,d,12); [0,.12,.24].forEach(o=>drum(t+o,.45*v,1,d,true)); },
   drums(t,v,d){ [0,.22,.44,.55,.66].forEach((o,i)=>drum(t+o,(i===4?.8:.5)*v,i===4?2:1,d,true)); },
-  march(t,v,d){ for (let i=0;i<6;i++) burst(t+i*.075,.10*v,'lowpass',640,220,.05,d,.05); },
+  march(t,v,d){ for (let i=0;i<6;i++) burst(t+i*.075,.24*v,'lowpass',640,220,.05,d,.05); },
   gallop(t,v,d){ for (let i=0;i<9;i++) hoof(t+i*.07+(i%3)*.012,.42*v,d); },
   oar(t,v,d){ wash(t,.6,.2*v,300,1300,d,true); },
   horagai(t,v,d){ horn(50,t,1.15,.32*v,d,true); horn(57,t+1.05,1.7,.34*v,d,true); },
@@ -255,7 +255,7 @@ const FX={
   paper(t,v,d){ burst(t,.18*v,'bandpass',2500,4200,.16,d,.1); drum(t+.05,.2*v,1,d,true); },
   advice(t,v,d){ [74,79].forEach((m,i)=>{ const s=ac.createBufferSource(); s.buffer=pluckBuffer(m,'koto'); const g=ac.createGain(); g.gain.value=.3*v; s.connect(g); g.connect(d); send(g,.4,true); s.start(t+i*.12); }); },
   thunder(t,v,d){ burst(t,.6*v,'lowpass',700,50,1.8,d,1); burst(t+.35,.4*v,'lowpass',400,40,1.6,d,1); },
-  wind(t,v,d){ wash(t,2.6,.2*v,260,820,d,true); },
+  wind(t,v,d){ wash(t,2.6,.34*v,260,820,d,true); },
 };
 const lastAt={}; let recent=[];
 const SFX={
