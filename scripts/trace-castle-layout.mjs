@@ -29,8 +29,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 出力先はフラグ以外の最初の引数。--serve のポート番号を出力先と取り違えないよう除く
 const argv = process.argv.slice(2);
 const serveAt = argv.indexOf('--serve');

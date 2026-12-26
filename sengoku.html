@@ -2092,7 +2092,44 @@ function applyCastleMetaToData(id){
   if (!p) return;
   if (meta.provinceName) p.nameJP=correctedProvinceName(meta.castleName || CASTLE_NAMES[id], meta.provinceName);
   if (meta.castleName) CASTLE_NAMES[id]=meta.castleName;
-  if (meta.daimyoId && DATA.scenarios){ DATA.scenarios.forEach(scn=>{ scn.own=scn.own||{}; scn.own[id]=meta.daimyoId; }); }
+  // 城主は「どのシナリオで・誰に変えたか」を ownerByScenario で持つ。daimyoId（全シナリオ共通）は
+  // 同梱CSVに無い、利用者が追加した城だけで使う。
+  if (DATA.scenarios) DATA.scenarios.forEach(scn=>{
+    const did=(meta.ownerByScenario && meta.ownerByScenario[scn.id]) || (!isSeedCastleName(CASTLE_NAMES[id]) && meta.daimyoId);
+    if (did && (scn.daimyo||[]).some(d=>d.id===did)){ scn.own=scn.own||{}; scn.own[id]=did; }
+  });
+}
+let _seedCastleRows=null;
+function seedCastleRow(name){
+  if (!_seedCastleRows) _seedCastleRows=new Map(parseCastlePositionCsv(CASTLE_POS_SEED_CSV).map(r=>[r.castleName,r]));
+  return _seedCastleRows.get(name)||null;
+}
+function isSeedCastleName(name){ return !!seedCastleRow(name); }
+/* 城主の汚染の修復（2026-12-26）。
+ * 旧版の「城一覧→確定」「城CSVの出力」は、その時点のゲーム内の城主を全シナリオの初期城主として
+ * 保存していた。最上家が米沢城を奪ったプレイで一度押すと、以後の新規ゲームは
+ * 「城主=最上・在城=伊達の家臣」になる（例外もエラーも出ない）。
+ * どれが意図した変更かは保存値から区別できないため、同梱の城は城主だけを一度だけ正本へ戻す。 */
+const CASTLE_OWNER_FIX_STORE='sengokuCastleOwnerFix:v1';
+function repairPollutedCastleOwners(rows){
+  try { if (localStorage.getItem(CASTLE_OWNER_FIX_STORE)) return 0; } catch(_){ }
+  let fixed=0;
+  (rows||[]).forEach(r=>{ const seed=seedCastleRow(r.castleName); if (seed && Array.isArray(seed.scenarioDaimyos)){
+    if (JSON.stringify(r.scenarioDaimyos)!==JSON.stringify(seed.scenarioDaimyos)) fixed++;
+    r.scenarioDaimyos=seed.scenarioDaimyos.slice(); r.daimyo=seed.daimyo; } });
+  Object.entries(CASTLE_META_OVERRIDES).forEach(([id,meta])=>{
+    if (meta && meta.daimyoId && isSeedCastleName(meta.castleName||CASTLE_NAMES[id])){ delete meta.daimyoId; fixed++; }
+  });
+  if (fixed) saveCastleMetaOverrides();
+  try { localStorage.setItem(CASTLE_OWNER_FIX_STORE,'1'); } catch(_){ }
+  return fixed;
+}
+// 編集画面で城主を「変えたときだけ」、いまのシナリオの初期城主として覚える。
+function setScenarioCastleOwner(scenarioId, id, daimyoId){
+  const scn=(DATA.scenarios||[]).find(s=>s.id===scenarioId); if (!scn || !id || !daimyoId) return;
+  scn.own=scn.own||{}; scn.own[id]=daimyoId;
+  const cur=(CASTLE_META_OVERRIDES[id]||{}).ownerByScenario||{};
+  setCastleMetaOverride(id,{ownerByScenario:Object.assign({},cur,{[scenarioId]:daimyoId})});
 }
 function applyCastleMetaOverridesToData(){ Object.keys(CASTLE_META_OVERRIDES).forEach(applyCastleMetaToData); }
 // opts.applyOwner=false で所属大名(daimyoId)の上書きだけを抑止できる。城種別・攻城レイアウトは
@@ -2100,12 +2137,12 @@ function applyCastleMetaOverridesToData(){ Object.keys(CASTLE_META_OVERRIDES).fo
 // 所属大名だけは「シナリオ初期値／編集ツールでの明示変更」を表すため、新規ゲーム開始時や
 // 編集確定の直後にだけ適用し、既存セーブの地図再表示のたびには適用しない
 // （深澤報告2026-07-30: 佐倉城と同型のバグ。攻略した城の所有権が地図を開くたびに巻き戻っていた）。
-function applyCastleMetaOverridesToState(state, opts={}){
+// 2026-12-26: 城主はここでは一切書き換えない。新規ゲームの城主は scn.own（applyCastleMetaToData が
+// 反映済み）から武将の配置と一緒に決まる。配置の後で城主だけを差し替えると、城に他家の家臣が残る。
+function applyCastleMetaOverridesToState(state){
   if (!state || !state.provinces) return;
-  const applyOwner = opts.applyOwner!==false;
   Object.entries(CASTLE_META_OVERRIDES).forEach(([id, meta])=>{
     if (meta.deleted){ removeCastleFromState(state, id); return; }
-    if (applyOwner && meta.daimyoId && state.provinces[id]) state.provinces[id].owner=meta.daimyoId;
     if (state.provinces[id]){
       if (CASTLE_TYPES_ALL.includes(meta.castleType)) state.provinces[id].castleType=meta.castleType;
       if (Array.isArray(meta.castleLayout)) state.provinces[id].castleLayout=meta.castleLayout;
@@ -2240,7 +2277,7 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 小机城,武蔵,北条,北条,北条,北条,北条,北条,北条,北条,3,1007,549,支城,平山城
 雑太城,佐渡,本間,本間,本間,本間,本間,本間,本間,本間,3,927,322,本城,平山城
 富山城,越中,神保,神保,神保,神保,神保,織田,織田,佐々,5,793,406,本城,平城
-七尾城,能登,能登畠山,能登畠山,織田,織田,織田,織田,織田,前田,10,775,359,本城,特別
+七尾城,能登,能登畠山,能登畠山,能登畠山,能登畠山,能登畠山,織田,織田,前田,10,775,359,本城,特別
 大聖寺城,加賀,本願寺,本願寺,本願寺,本願寺,本願寺,本願寺,織田,柴田,3,721,419,支城,平山城
 金ケ崎城,越前,朝倉,朝倉,朝倉,朝倉,織田,織田,織田,柴田,4,677,475,支城,山城
 岩殿城,甲斐,武田,武田,武田,武田,武田,武田,武田,徳川,3,948,528,支城,特別
@@ -2259,8 +2296,8 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 岸和田城,和泉,細川京兆,三好,三好,三好,織田,織田,織田,羽柴,5,561,584,本城,平城
 芥川山城,摂津,細川京兆,三好,三好,織田,織田,織田,織田,羽柴,6,593,550,支城,山城
 伊賀上野城,伊賀,六角,六角,六角,六角,織田,織田,織田,織田信雄,6,649,563,本城,平山城
-八上城,丹波,波多野,波多野,波多野,織田,織田,織田,織田,羽柴,7,574,503,本城,山城
-弓木城,丹後,一色,一色,一色,織田,織田,織田,織田,羽柴,4,579,468,本城,山城
+八上城,丹波,波多野,波多野,波多野,波多野,波多野,波多野,織田,羽柴,7,574,503,本城,山城
+弓木城,丹後,一色,一色,一色,一色,一色,一色,織田,羽柴,4,579,468,本城,山城
 竹田城,但馬,山名,山名,山名,織田,織田,織田,織田,羽柴,8,527,496,本城,山城
 姫路城,播磨,小寺,小寺,赤松,小寺,小寺,織田,織田,羽柴,9,503,518,本城,特別
 津山城,美作,尼子,尼子,尼子,毛利,宇喜多,宇喜多,宇喜多,宇喜多,5,443,488,本城,平山城
@@ -2283,12 +2320,12 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 柳川城,筑後,蒲池,蒲池,蒲池,蒲池,蒲池,蒲池,龍造寺,龍造寺,5,144,606,本城,平城
 佐賀城,肥前,少弐,龍造寺,龍造寺,龍造寺,龍造寺,龍造寺,龍造寺,龍造寺,5,117,590,本城,平城
 隈本城,肥後,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,島津,島津,10,150,637,本城,平山城
-佐土原城,日向,伊東,伊東,伊東,島津,島津,島津,島津,島津,8,209,681,本城,平山城
+佐土原城,日向,伊東,伊東,伊東,伊東,伊東,島津,島津,島津,8,209,681,本城,平山城
 加治木城,大隅,島津,島津,島津,島津,島津,島津,島津,島津,4,122,718,本城,山城
 内城,薩摩,島津,島津,島津,島津,島津,島津,島津,島津,4,102,724,本城,平山城
 小谷城,北近江,浅井,浅井,浅井,浅井,織田,織田,織田,羽柴,10,687,498,本城,特別
 弘前城,陸奥,南部,南部,津軽,津軽,津軽,津軽,津軽,津軽,3,1096,167,本城,平山城
-高水寺城,陸中,大崎,大崎,斯波,斯波,斯波,斯波,斯波,斯波,3,1167,234,本城,平山城
+高水寺城,陸中,斯波,斯波,斯波,斯波,斯波,斯波,斯波,斯波,3,1167,234,本城,平山城
 寺池城,陸前,葛西,葛西,葛西,葛西,葛西,葛西,葛西,葛西,3,1179,304,本城,平山城
 小高城,磐城,相馬,相馬,相馬,相馬,相馬,相馬,相馬,相馬,3,1136,386,本城,平城
 黒川城,岩代,蘆名,蘆名,蘆名,蘆名,蘆名,蘆名,蘆名,蘆名,3,1030,386,本城,平山城
@@ -2300,7 +2337,7 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 岩出山城,陸前,大崎,大崎,大崎,大崎,大崎,大崎,大崎,大崎,3,1136,292,本城,平山城
 名生城,陸前,大崎,大崎,大崎,大崎,大崎,大崎,大崎,大崎,3,1154,303,支城,平城
 三木城,播磨,別所,別所,別所,別所,別所,別所,織田,羽柴,3,537,526,支城,特別
-中村御所,西土佐,一条,一条,一条,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,4,319,658,本城,平山城
+中村御所,西土佐,一条,一条,一条,一条,長宗我部,長宗我部,長宗我部,長宗我部,4,319,658,本城,平山城
 三戸城,陸奥,南部,南部,南部,南部,南部,南部,南部,南部,3,1177,186,本城,山城
 角館城,北羽後,戸沢,戸沢,戸沢,戸沢,戸沢,戸沢,戸沢,戸沢,5,1114,240,支城,平山城
 双子城,陸中,和賀,和賀,和賀,和賀,和賀,和賀,和賀,和賀,3,1177,269,本城,山城
@@ -2320,16 +2357,16 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 須賀川城,岩代,二階堂,二階堂,二階堂,二階堂,二階堂,二階堂,二階堂,二階堂,3,1078,405,支城,平山城
 烏山城,下野,那須,那須,那須,那須,那須,那須,那須,那須,3,1055,454,支城,山城
 唐沢山城,下野,佐野,佐野,佐野,佐野,佐野,佐野,佐野,佐野,3,1004,477,支城,山城
-古河御所,下総,古河足利,足利,足利,足利,足利,足利,足利,足利,4,1030,497,支城,平城
+古河御所,下総,古河足利,古河足利,古河足利,古河足利,古河足利,古河足利,古河足利,古河足利,4,1030,497,支城,平城
 府中城,常陸,大掾,大掾,大掾,大掾,大掾,大掾,大掾,大掾,3,1094,501,支城,平城
 魚津城,越中,椎名,椎名,椎名,椎名,椎名,椎名,椎名,佐々,3,824,400,支城,平城
 新宮城,紀伊,堀内,堀内,堀内,堀内,堀内,堀内,堀内,堀内,3,627,629,支城,平山城
 御着城,播磨,小寺,小寺,小寺,小寺,小寺,小寺,織田,羽柴,3,517,520,支城,平山城
-浦戸城,東土佐,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,5,378,625,支城,平山城
+浦戸城,東土佐,本山,本山,本山,長宗我部,長宗我部,長宗我部,長宗我部,長宗我部,5,378,625,支城,平山城
 宇和島城,伊予,西園寺,西園寺,西園寺,西園寺,西園寺,西園寺,西園寺,西園寺,3,315,631,支城,平山城
 日野江城,肥前,有馬,有馬,有馬,有馬,有馬,有馬,有馬,有馬,5,109,635,支城,平山城
 大村城,肥前,大村,大村,大村,大村,大村,大村,大村,大村,6,89,607,支城,平山城
-岩尾城,肥後,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,島津,島津,5,165,658,支城,山城
+岩尾城,肥後,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,阿蘇,5,165,658,支城,山城
 沼田城,上野,沼田,沼田,沼田,上杉,上杉,上杉,上杉,真田,4,955,425,支城,山城
 佐倉城,下総,千葉,千葉,千葉,北条,北条,北条,北条,北条,5,1072,537,本城,平山城
 関宿城,下総,古河足利,北条,北条,北条,北条,北条,北条,北条,5,1034,516,支城,平城
@@ -2368,9 +2405,9 @@ const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(�
 太田城,常陸,佐竹,佐竹,佐竹,佐竹,佐竹,佐竹,佐竹,佐竹,8,1106,468,本城,平城
 此隅山城,但馬,山名,山名,山名,山名,山名,山名,織田,羽柴,4,534,463,本城,山城
 霧山城,伊勢,北畠,北畠,北畠,織田,織田,織田,織田,織田信雄,5,685,581,本城,山城
-一乗谷城,越前,朝倉,朝倉,朝倉,織田,織田,織田,織田,柴田,3,697,448,本城,山城
+一乗谷城,越前,朝倉,朝倉,朝倉,朝倉,織田,織田,織田,柴田,3,697,448,本城,山城
 駿府館,駿河,今川,今川,今川,今川,武田,武田,武田,徳川,3,868,569,本城,館
-高田城,美作,三浦,三浦,三浦,三浦,宇喜多,毛利,毛利,毛利,6,403,487,支城,山城
+高田城,美作,三浦,三浦,三浦,三浦,三浦,毛利,毛利,毛利,6,403,487,支城,山城
 備中松山城,備中,尼子,尼子,三村,三村,三村,毛利,毛利,毛利,6,415,493,本城,山城
 飯田城,南信濃,高遠,武田,武田,武田,武田,武田,武田,徳川,4,847,525,支城,平山城
 河越城,武蔵,扇谷上杉,北条,北条,北条,北条,北条,北条,北条,7,1014,514,本城,平城
@@ -2431,8 +2468,8 @@ function buildCastlePositionCsv(state){
     const ctJP=CASTLE_TYPE_TO_JP[ctKey]||'平城';
     const ccJP=CASTLE_CLASS_TO_JP[getCastleClass(p.id)]||'本城';
     const scenarioOwners=(DATA.scenarios||[]).map(scn=>{
-      const scenarioProv=(state && state.scenarioId===scn.id && state.provinces) ? state.provinces[p.id] : null;
-      const ownerId=(scenarioProv && scenarioProv.owner) || (scn.own && scn.own[p.id]);
+      // シナリオの列は「開始時の城主」。いま遊んでいる途中の城主を書くと、次の新規ゲームへ漏れる
+      const ownerId=scn.own && scn.own[p.id];
       const d=(scn.daimyo||[]).find(x=>x.id===ownerId);
       return d ? d.nameJP : '';
     });
@@ -2715,6 +2752,7 @@ async function loadCastlePositionsFromCsv(){
         }
       }
     }
+    repairPollutedCastleOwners(fromSeed?[]:rows);
     integrateSiroIchiCsvRows(rows);
     return applyCastlePositionCsvRows(rows, false, fromSeed);
   } catch (_) { return 0; }
@@ -4212,7 +4250,7 @@ const EARLY_GAME_EVENT_DEFS = (()=>{
   const province=(st,pid,dev=0,soldiers=0)=>{const p=st.provinces?.[pid];if(p){p.development=Math.max(0,Math.min(100,(p.development||0)+dev));p.soldiers=Math.max(0,(p.soldiers||0)+soldiers);}};
   const loyalty=(st,did,v)=>Object.values(st.generals||{}).forEach(g=>{if(g.alive&&g.daimyo===did)g.loyalty=Math.max(20,Math.min(100,(g.loyalty||60)+v));});
   const kill=(st,gid)=>{const g=st.generals?.[gid];if(g){g.alive=false;g.location=null;g.daimyo=null;}};
-  const lord=(st,did,gid)=>{const def=DATA.scenarios.find(s=>s.id===st.scenarioId)?.daimyo.find(d=>d.id===did);if(def)def.lord=gid;const g=st.generals?.[gid];if(g){g.alive=true;g.daimyo=did;g.loyalty=100;}};
+  const lord=(st,did,gid)=>{setClanLord(st,did,gid);const g=st.generals?.[gid];if(g){g.alive=true;g.daimyo=did;g.loyalty=100;}};
   const ally=(st,a,b,rel=45)=>{if(typeof getDip!=='function')return;const d=getDip(st,a,b);d.ally=true;d.relation=Math.max(d.relation||0,rel);d.trust=Math.max(d.trust||0,35);d.allianceUntil=Math.max(d.allianceUntil||0,st.turn+48);};
   const born=(st,gid)=>{const g=st.generals?.[gid];if(g){g.alive=false;g.daimyo=null;g.location=null;}};
   const fired=(st,id)=>!!st.firedEvents?.[id];
@@ -9151,6 +9189,8 @@ function buildGameState(scenarioId, playerDaimyo, difficulty){
       }
     });
   }
+  // 家が健在なら、その家の者は必ずその家に仕えさせる（別の家の城に置かれていても本家へ戻す）
+  settleStartingAffiliations(state, scn);
   // 城主不在の空き城・武将の偏りを解消（当主本人は動かさない）
   balanceCastleGarrisons(state, scn);
   // 年代別の初期外交。外交相手が当該シナリオに不在なら安全に無視する。
@@ -9168,6 +9208,147 @@ function buildGameState(scenarioId, playerDaimyo, difficulty){
   applyCastleMetaOverridesToState(state);
   ensureRealmSystems(state);
   return state;
+}
+
+/* ---- 武将の所属（どの家に仕えるか）の整合 ----
+ * 所属ずれは例外もエラーも出さず「伊達家の面々が最上家の家臣団にいる」形で現れる（2026-12-26 深澤報告）。
+ * 不変条件: 城に居る武将の daimyo は城主と一致し、居場所と在城リストは1対1で対応する。
+ * 検査: node scripts/verify-sengoku-affiliation.mjs */
+// 武将データの family と大名IDの表記が違う家。シナリオに居る方だけを採る。
+const FAMILY_CLAN_ALIASES={iwaki:['iwaki_clan'],hatakeyama:['noto_hatakeyama'],miyoshi:['miyoshi','hosokawa_keicho']};
+// 史実で既に主家を離れていた者（[武将ID, 何年から]）。ここに無い者は、家が健在なら本家へ戻す。
+const LEFT_CLAN_SINCE={kuroda_kanbei:1577, kuroda_mototaka:1577, araki_murashige:0, isshiki_fujinaga:0,
+  hosokawa_fujitaka:1573, hosokawa_akimoto:1573};
+function clanHasLand(state, did){ return !!did && Object.values(state.provinces).some(p=>p && p.owner===did); }
+function homeClanId(state, gid){
+  const gd=DATA.genById[gid]; if (!gd || !gd.family) return null;
+  return (FAMILY_CLAN_ALIASES[gd.family]||[gd.family]).find(id=>state.daimyo[id] && clanHasLand(state,id)) || null;
+}
+// 武将を迎える城: 本城があれば本城、無ければ兵の最も多い城
+function clanHomeCastle(state, did, exceptPid){
+  const own=Object.keys(state.provinces).filter(pid=>pid!==exceptPid && state.provinces[pid].owner===did);
+  if (!own.length) return null;
+  const cap=daimyoDef(state,did)?.capital;
+  return own.includes(cap) ? cap : own.sort((a,b)=>(state.provinces[b].soldiers||0)-(state.provinces[a].soldiers||0))[0];
+}
+function takeGeneralOffCastle(state, gid){
+  const g=state.generals[gid]; if (!g) return;
+  const list=g.location && state.provinces[g.location] && state.provinces[g.location].generals;
+  if (Array.isArray(list)){ let i; while((i=list.indexOf(gid))>=0) list.splice(i,1); }
+  g.location=null;
+}
+function seatGeneral(state, gid, pid, did){
+  takeGeneralOffCastle(state,gid);
+  const g=state.generals[gid]; g.location=pid; g.daimyo=did;
+  if (!state.provinces[pid].generals.includes(gid)) state.provinces[pid].generals.push(gid);
+}
+// 当主と名字が同じ者＝一門。敵に降りにくく、家が絶えても他家の家臣にはすぐならない。
+function isClanKin(state, gid, did){
+  const gd=DATA.genById[gid], def=daimyoDef(state,did), lord=def && DATA.genById[def.lord];
+  if (!gd || !def) return false;
+  if (def.lord===gid) return true;
+  const n=gd.nameJP||'', base=String(def.nameJP||'').replace(/家$/,'');
+  return (base.length>=2 && n.startsWith(base)) || (!!lord && lord.nameJP.length>=4 && n.slice(0,2)===lord.nameJP.slice(0,2));
+}
+function settleStartingAffiliations(state, scn){
+  const lords=new Set((scn.daimyo||[]).map(d=>d.lord));
+  // 開始時に城の無い家は、最初から滅亡扱いにする。当主と一門は浪人、譜代は城主に仕える旧臣とする
+  (scn.daimyo||[]).forEach(d=>{
+    if (clanHasLand(state,d.id)) return;
+    state.daimyo[d.id].alive=false;
+    Object.keys(state.generals).forEach(gid=>{
+      const g=state.generals[gid]; if (!g.alive || !g.location) return;
+      if (g.daimyo!==d.id && DATA.genById[gid]?.family!==d.id) return;
+      const holder=state.provinces[g.location]?.owner;
+      if (isClanKin(state,gid,d.id) || !holder){ takeGeneralOffCastle(state,gid); g.daimyo=null; }
+      else g.daimyo=holder;
+    });
+  });
+  Object.keys(state.generals).forEach(gid=>{
+    const g=state.generals[gid]; if (!g.alive || !g.location || lords.has(gid) && g.daimyo && state.provinces[g.location]?.owner===g.daimyo) return;
+    if (LEFT_CLAN_SINCE[gid]!==undefined && scn.year>=LEFT_CLAN_SINCE[gid]) return;
+    const home=homeClanId(state,gid);
+    if (home && home!==g.daimyo){ seatGeneral(state,gid,clanHomeCastle(state,home),home); }
+  });
+  // 同じ人物がデータに2件ある（表記ゆれの追加）。同時に登場させると家臣団に同じ名前が並ぶため1人に絞る
+  const byName={};
+  DATA.generals.forEach(gd=>{ const g=state.generals[gd.id]; if (g && g.alive && g.location) (byName[gd.nameJP]=byName[gd.nameJP]||[]).push(gd.id); });
+  Object.values(byName).forEach(ids=>{
+    if (ids.length<2) return;
+    const keep=ids.find(id=>lords.has(id)) || ids[0];
+    ids.forEach(id=>{ if (id!==keep){ takeGeneralOffCastle(state,id); state.generals[id].alive=false; state.generals[id].daimyo=null; } });
+  });
+}
+// 進行中の戦（防衛戦の待ち行列・開戦前）に出ている武将は在城リストから外れているのが正常なので触らない
+function generalsInTransit(state){
+  const s=new Set();
+  [state.pendingBattle, ...(state.pendingDefenses||[])].forEach(c=>{ if (c) [c.attacker,c.defender].forEach(x=>((x&&x.generals)||[]).forEach(g=>s.add(g))); });
+  return s;
+}
+/* 城主交代（合戦・歴史イベント・城編集）の後始末。毎ターンの終わりと読み込み時に通す。
+ * 居場所の城が他家の物になっていたら、家が残っていれば自家の城へ退き、家が無ければ浪人になる。 */
+function reconcileAffiliations(state){
+  if (!state || !state.provinces || !state.generals) return 0;
+  const away=generalsInTransit(state), seen=new Set(), stranded=[]; let fixed=0;
+  Object.entries(state.provinces).forEach(([pid,prov])=>{
+    if (!Array.isArray(prov.generals)) prov.generals=[];
+    prov.generals=prov.generals.filter(gid=>{
+      if (away.has(gid)) return true;
+      const g=state.generals[gid];
+      if (!g || !g.alive || seen.has(gid)){ fixed++; if (g && !g.alive){ g.location=null; g.daimyo=null; } return false; }
+      if (prov.owner && g.daimyo===prov.owner){ seen.add(gid); if (g.location!==pid){ g.location=pid; fixed++; } return true; }
+      stranded.push(gid); fixed++; return false;
+    });
+  });
+  Object.keys(state.generals).forEach(gid=>{
+    const g=state.generals[gid];
+    if (!g || away.has(gid) || seen.has(gid) || !g.alive || (!g.location && !g.daimyo)) return;
+    if (!stranded.includes(gid)){ stranded.push(gid); fixed++; }
+  });
+  stranded.forEach(gid=>{
+    const g=state.generals[gid]; if (!g || seen.has(gid)) return;
+    const home=g.daimyo && state.daimyo[g.daimyo] ? clanHomeCastle(state,g.daimyo) : null;
+    if (home){ g.location=null; seatGeneral(state,gid,home,g.daimyo); }
+    else { g.location=null; g.daimyo=null; }
+    seen.add(gid);
+  });
+  return fixed;
+}
+/* 旧臣の帰参: 主家が城を保っている浪人は、月ごとに少しずつ本家へ戻る。
+ * これが無いと、城を一つ落とされるたびに家臣が恒久的に消え、40か月で全国の2割が浪人になっていた。 */
+function returnFormerRetainers(state, log){
+  const names=[];
+  Object.keys(state.generals).forEach(gid=>{
+    const g=state.generals[gid]; if (!g || !g.alive || g.daimyo || g.location || g.fugitive || g.exiled) return;
+    const home=homeClanId(state,gid); if (!home) return;
+    if (srand(state) >= (isClanKin(state,gid,home)?0.30:0.14)) return;
+    const pid=clanHomeCastle(state,home); if (!pid) return;
+    seatGeneral(state,gid,pid,home); g.loyalty=Math.max(70,Math.min(90,g.loyalty||70));
+    if (home===state.playerDaimyo) names.push(DATA.genById[gid].nameJP);
+  });
+  if (names.length && log) log.push('【帰参】'+names.slice(0,4).join('・')+(names.length>4?' ほか'+(names.length-4)+'名':'')+'が当家へ帰参した  /  Former retainers return to your clan');
+}
+
+/* 家督相続: 当主が死去した家は、一門（同じ名字）を優先して跡継ぎを立てる。
+ * 以前は当主が亡くなっても当主欄が故人のままで、外交にも家臣団にも死者が居続けた。 */
+function clanHeirOf(state, did){
+  const def=daimyoDef(state,did); if (!def) return null;
+  const score=gid=>{ const s=DATA.genById[gid].stats, b=GENERAL_BIRTH_DEATH[gid], age=b&&b.born?state.year-b.born:35;
+    return (isClanKin(state,gid,did)?400:0) + s.tou+s.bu+s.chi + (state.generals[gid].loyalty||60)*0.6 - Math.max(0,age-45)*6; };
+  return Object.keys(state.generals).filter(gid=>gid!==def.lord && state.generals[gid].alive && state.generals[gid].daimyo===did && DATA.genById[gid])
+    .sort((a,b)=>score(b)-score(a))[0] || null;
+}
+function settleSuccessions(state, log){
+  daimyoOf(state).slice().forEach(d=>{
+    const ds=state.daimyo[d.id], lord=state.generals[d.lord];
+    if (!ds || !ds.alive || !lord || lord.alive || !clanHasLand(state,d.id)) return;
+    const heir=clanHeirOf(state,d.id); if (!heir) return;
+    const kin=isClanKin(state,heir,d.id), shake=kin?4:10;
+    setClanLord(state,d.id,heir);
+    Object.entries(state.generals).forEach(([gid,g])=>{ if (g.alive && g.daimyo===d.id) g.loyalty = gid===heir ? 100 : Math.max(30,(g.loyalty||60)-shake); });
+    if (log && (d.id===state.playerDaimyo || (ds.prestige||0)>=30))
+      log.push('【家督】'+d.nameJP+'家は'+DATA.genById[heir].nameJP+'が跡を継いだ'+(kin?'':'（一門が絶え、家中が動揺）')+'  /  '+(DATA.genById[heir].nameEN||'A new lord')+' succeeds');
+  });
 }
 
 /* ---- セーブデータの正規化（旧セーブ・城編集との整合） ----
@@ -9244,12 +9425,23 @@ function normalizeGameState(state){
     if (!Number.isFinite(d.gold)) d.gold=0;
     if (!Number.isFinite(d.rice)) d.rice=0;
   });
+  reconcileAffiliations(state);
   return state;
 }
 
 /* ---- state アクセス補助 ---- */
 function provOwner(state, pid){ return state.provinces[pid].owner; }
-function daimyoOf(state){ const scn=DATA.scenarios.find(s=>s.id===state.scenarioId); return (scn&&scn.daimyo)||[]; }
+// 家督を継いだ当主は state.lordHeirs（{大名ID:武将ID}）に持つ。シナリオ定義の lord を書き換えると、
+// その後に始める新しいゲームまで当主が入れ替わったままになる（例外は出ない）ので、必ずここを通す。
+const _lordHeirCache=new WeakMap();
+function daimyoOf(state){
+  const scn=DATA.scenarios.find(s=>s.id===state.scenarioId), base=(scn&&scn.daimyo)||[], heirs=state.lordHeirs;
+  if (!heirs) return base;
+  const hit=_lordHeirCache.get(heirs); if (hit && hit.base===base && hit.n===base.length) return hit.list;
+  const list=base.map(d=>heirs[d.id] && DATA.genById[heirs[d.id]] ? Object.assign({},d,{lord:heirs[d.id]}) : d);
+  _lordHeirCache.set(heirs,{base,n:base.length,list}); return list;
+}
+function setClanLord(state, did, gid){ state.lordHeirs=Object.assign({},state.lordHeirs||{},{[did]:gid}); }
 function daimyoDef(state, did){ return daimyoOf(state).find(d=>d.id===did); }
 // 洲・武将・大名の各テーブルは、旧セーブ／城編集／シナリオ追加で片側だけが欠けることがある。
 // ここは毎ターンの計算とAI思考が通る最下層なので、欠損を例外にせず「無いもの」として扱う。
@@ -10409,7 +10601,7 @@ class MapScene extends GameKit.Scene {
     setCanvasViewportMode('fit');
     BGM.setMood('map'); BGM.start();
     ensureCustomCastlesInState(this.state);
-    applyCastleMetaOverridesToState(this.state, {applyOwner:false});
+    applyCastleMetaOverridesToState(this.state);
     // 城の追加/削除を state へ反映した「後」に、DATA と state の欠損を最終的に揃える。
     normalizeGameState(this.state);
     resetLegacyCastleLayouts(this.state);
@@ -10984,10 +11176,12 @@ class MapScene extends GameKit.Scene {
       if (!castleName) return;
       const p=DATA.provById[id]; const prov=st.provinces[id];
       if (p){ if (castleName) CASTLE_NAMES[id]=castleName; if (provinceName) p.nameJP=provinceName; }
-      if (prov){ if (daimyoId) prov.owner=daimyoId; if (Number.isFinite(castleLevel)&&castleLevel>=1&&castleLevel<=10) prov.castleLevel=castleLevel; if (CASTLE_TYPES_ALL.includes(castleType)) prov.castleType=castleType; }
+      const ownerChanged=!!(prov && daimyoId && daimyoId!==prov.owner);
+      if (prov){ if (ownerChanged) prov.owner=daimyoId; if (Number.isFinite(castleLevel)&&castleLevel>=1&&castleLevel<=10) prov.castleLevel=castleLevel; if (CASTLE_TYPES_ALL.includes(castleType)) prov.castleType=castleType; }
       CASTLE_CLASS_MAP[id]=castleClassSel;
-      setCastleMetaOverride(id,{castleName,provinceName,daimyoId:daimyoId||null,castleType:castleType||null,deleted:false});
-      updateCustomCastleRecord(id,{castleName,provinceName,daimyoId});
+      setCastleMetaOverride(id,{castleName,provinceName,castleType:castleType||null,deleted:false});
+      if (ownerChanged) setScenarioCastleOwner(st.scenarioId,id,daimyoId);
+      updateCustomCastleRecord(id,ownerChanged?{castleName,provinceName,daimyoId}:{castleName,provinceName});
       if (cxVal!==''&&cyVal!=='') {
         const cx=parseInt(cxVal,10), cy=parseInt(cyVal,10);
         if (Number.isFinite(cx)&&Number.isFinite(cy)&&iw&&ih){
@@ -11008,6 +11202,7 @@ class MapScene extends GameKit.Scene {
       const ci=CUSTOM_CASTLES.findIndex(c=>c.id===id); if (ci>=0){ CUSTOM_CASTLES.splice(ci,1); saveCustomCastles(); }
       removeCastleFromState(st,id); removeCastleFromData(id);
     });
+    reconcileAffiliations(st); // 城主を変えた城に、前の家の武将を残さない
     // 保存済みCSVと描画キャッシュを同じ座標へ揃え、確定直後の地図にも反映する。
     const records=persistAllCastlePositionRecords();
     saveCastlePositionCsvToLocal(buildCastlePositionCsv(st));
@@ -11086,10 +11281,12 @@ class MapScene extends GameKit.Scene {
     const daimyoId=ui.daimyo.value || prov.owner || this.state.playerDaimyo;
     if (!castleName){ this._flash('城名称を入力してください'); return; }
     if (!provinceName){ this._flash('国名を入力してください'); return; }
-    setCastleMetaOverride(id, {castleName, provinceName, daimyoId, deleted:false});
+    const ownerChanged=daimyoId!==prov.owner;
+    setCastleMetaOverride(id, {castleName, provinceName, deleted:false});
     p.nameJP=provinceName; CASTLE_NAMES[id]=castleName; prov.owner=daimyoId;
-    updateCustomCastleRecord(id, {castleName, provinceName, daimyoId});
-    applyCastleMetaToData(id); applyCastleMetaOverridesToState(this.state);
+    if (ownerChanged) setScenarioCastleOwner(this.state.scenarioId, id, daimyoId);
+    updateCustomCastleRecord(id, ownerChanged?{castleName, provinceName, daimyoId}:{castleName, provinceName});
+    applyCastleMetaToData(id); applyCastleMetaOverridesToState(this.state); reconcileAffiliations(this.state);
     this.cells=computeProvinceCells(); this.selected=id; this.mode='select'; this.hover=null;
     this._hideCastleAddPanel(); this._save();
     if (game && game.audio) game.audio.beep(880,0.08,'triangle');
@@ -11481,12 +11678,12 @@ class MapScene extends GameKit.Scene {
         const patch={deleted:false};
         if (r.castleName) patch.castleName=r.castleName;
         if (r.provinceName) patch.provinceName=r.provinceName;
-        if (daimyoId) patch.daimyoId=daimyoId;
         if (ct) patch.castleType=ct;
         setCastleMetaOverride(id,patch);
-        updateCustomCastleRecord(id,{castleName:r.castleName,provinceName:r.provinceName,daimyoId});
+        updateCustomCastleRecord(id,daimyoId?{castleName:r.castleName,provinceName:r.provinceName,daimyoId}:{castleName:r.castleName,provinceName:r.provinceName});
       }
     });
+    reconcileAffiliations(st);
     // 読み込んだCSVを永続化し、確定ボタンを押しても取込座標が初期値へ戻らないようにする。
     saveCastlePositionCsvToLocal(buildCastlePositionCsv(st));
     this.cells=computeProvinceCells();
@@ -12475,6 +12672,14 @@ class MapScene extends GameKit.Scene {
     const st=this.state, ov=this.overlay; if (!ov || !ov.data || !ov.data.captives) return;
     const dstId=ov.data.dstId, prov=st.provinces[dstId];
     const g=st.generals[gid]; if (!g) return;
+    // 主家がまだ城を持つ当主・一門は、他家の家臣にならず本家へ帰る
+    const home=homeClanId(st,gid);
+    if (home && home!==st.playerDaimyo && isClanKin(st,gid,home)){
+      const at=ov.data.captives.indexOf(gid); if (at>=0) ov.data.captives.splice(at,1);
+      g.alive=true; seatGeneral(st,gid,clanHomeCastle(st,home),home);
+      this._flash(DATA.genById[gid].nameJP+'は二君に仕えず、解き放たれて本家へ戻った', 'Refused to serve and was released');
+      this._save(); return;
+    }
     g.alive=true; g.daimyo=st.playerDaimyo; g.location=dstId; g.loyalty=60;
     st.captivesRecruited=(st.captivesRecruited||0)+1;
     if (typeof checkAchievementsEvent==='function') checkAchievementsEvent('captive_recruited', {captivesRecruited: st.captivesRecruited});
@@ -12667,6 +12872,8 @@ class MapScene extends GameKit.Scene {
     const diplomacyLog=refreshDiplomaticTreaties(st,[]);
     this.selected=null; this.mode='select';
     this._updateDaimyoAlive();
+    reconcileAffiliations(st);
+    returnFormerRetainers(st, st.pendingTurnLog);
     this._refreshPacified(st);
     st.peakProvinces=Math.max(st.peakProvinces||0, ownedProvinces(st, st.playerDaimyo).length);
     if (typeof checkAchievementsPoll==='function'){
@@ -12732,9 +12939,10 @@ class MapScene extends GameKit.Scene {
     // 年明けに寿命・下剋上／天災・ランダムイベント
     const lifeLog = (st.month===1) ? this._yearlyLifeEvents(st) : [];
     const eventLog = (st.month===1) ? this._yearlyEvents(st) : [];
-    const aiLog=(st.pendingTurnLog||[]).concat(diplomacyLog).concat(shinanLog).concat(ikkiLog).concat(forceLog).concat(lifeLog).concat(eventLog); st.pendingTurnLog=null;
-    // 歴史的ゲームイベントチェック（優先）
+    // 歴史的ゲームイベントチェック（優先）。城主・当主が動くので、所属の後始末より先に済ませる
     const histEvts = this._checkHistoricalEvents(st);
+    const succLog=[]; reconcileAffiliations(st); settleSuccessions(st, succLog);
+    const aiLog=succLog.concat(st.pendingTurnLog||[]).concat(diplomacyLog).concat(shinanLog).concat(ikkiLog).concat(forceLog).concat(lifeLog).concat(eventLog); st.pendingTurnLog=null;
     if (playerGekokujo){
       this.overlay={type:'gekokujo',gid:playerGekokujo.gid,kind:playerGekokujo.kind,text:playerGekokujo.text,log:aiLog};
       game.audio.beep(220,0.2,'sawtooth');
@@ -12871,7 +13079,7 @@ class MapScene extends GameKit.Scene {
       }
       if (enemy){
         prov.owner=enemy; g.daimyo=enemy;
-        prov.generals.slice().forEach(x=>{ if(x===gid) return; const og=st.generals[x]; if(og){ removeFromProv(x,og); og.location=null; og.daimyo=null; } });
+        prov.generals.slice().forEach(x=>{ if(x===gid) return; const og=st.generals[x]; if(og){ removeFromProv(x,og); og.location=null; const refuge=clanHomeCastle(st,owner,loc); if(refuge) seatGeneral(st,x,refuge,owner); else og.daimyo=null; } });
         if(!prov.generals.includes(gid)) prov.generals.push(gid);
         prov.minchu=Math.max(0,(prov.minchu??60)-8);
         const enemyName=daimyoDef(st,enemy)?.nameJP||enemy;
@@ -16690,17 +16898,21 @@ function applyBattleResult(st, ctx, res, attackerGenerals){
     const defLossFrac = 1 - res.defSurvivors/Math.max(1,ctx.defender.soldiers);
     const defLord = ctx.defender.daimyo && daimyoDef(st, ctx.defender.daimyo);
     // 守備側武将を「討死／捕縛／逃亡」に振り分け（討死→残存で捕縛判定。決定的勝利ほど捕縛が増える）
-    const deadDef=[], captured=[];
+    const deadDef=[], captured=[], escaped=[];
     ctx.defender.generals.forEach(gid=>{
       const g=st.generals[gid]; if (!g || !g.alive) return;
       const isDefLord = defLord && defLord.lord===gid;
       let deathChance = 0.08 + defLossFrac*0.24; if (isDefLord) deathChance*=0.5;
       if (R() < deathChance){ g.alive=false; g.location=null; g.daimyo=null; deadDef.push(gid); return; }
-      // 生存 → 領地喪失で離脱、捕縛判定（忠誠が低いほど・損害が大きいほど捕らえやすい）
+      // 生存 → 捕縛判定（忠誠が低いほど・損害が大きいほど捕らえやすい）。当主と一門は身内が逃がす
+      const oldClan=g.daimyo||ctx.defender.daimyo, kin=isClanKin(st,gid,oldClan);
       g.location=null; g.daimyo=null;
       const loy=g.loyalty||50;
-      const capChance=clamp(0.5 + defLossFrac*0.3 - loy/300, 0.12, 0.9);
-      if (R() < capChance) captured.push(gid);
+      const capChance=clamp(0.5 + defLossFrac*0.3 - loy/300, 0.12, 0.9)*(isDefLord?0.35:(kin?0.65:1));
+      if (R() < capChance){ captured.push(gid); return; }
+      // 落ち延び: 主家に城が残っていれば、浪人にならずその城へ退く
+      const refuge=clanHomeCastle(st,oldClan,ctx.dstId);
+      if (refuge){ seatGeneral(st,gid,refuge,oldClan); g.loyalty=Math.max(30,loy-4); escaped.push(gid); }
     });
     dst.generals = [];
     // 占領
@@ -16736,6 +16948,12 @@ function applyBattleResult(st, ctx, res, attackerGenerals){
       } else {
         // AIは有力な武将を確率で登用、他は解放
         captured.forEach(g=>{
+          const oldClan=ctx.defender.daimyo;
+          // 当主が敵の家臣になることは無い。一門も応じない。家が残っていれば解き放たれて帰る
+          if (oldClan && isClanKin(st,g,oldClan)){
+            const home=clanHomeCastle(st,oldClan,ctx.dstId); if (home) seatGeneral(st,g,home,oldClan);
+            return;
+          }
           const gd=DATA.genById[g]; const worth=gd?(gd.stats.tou+gd.stats.bu+gd.stats.chi):120;
           if (R()<clamp((worth-140)/160+0.25, 0.08, 0.8)){
             st.generals[g].daimyo=winner; st.generals[g].location=ctx.dstId; st.generals[g].loyalty=52; dst.generals.push(g);
@@ -17316,6 +17534,74 @@ const CASTLE_TRACED_LAYOUTS = {
       [12,4],[14,4],[15,4]],
   },
 };
+/* ══ 絵から起こした「侵入出来ない」マス ══
+   城の絵を1枚ずつ六角マスに重ね、水面・崖/山肌・空/遠景に掛かるマスを目で確かめて塗ったもの。
+   塁のレイアウトの上へ重ねる（天守と城門は上書きしない）。書式は「列-列,行」の空白区切り。
+     water 水堀・川・海 / cliff 崖・急斜面・山林 / sky 空・遠景（盤外。枠も描かない） / gate 追加の城門
+     moatIsSky   空や遠景に塗られていた「堀」を盤外へ直す範囲
+     open        寄手が並ぶ余地として塁を外すマス（大手道の両脇の林など）
+     earthIsCliff 登れない斜面に塗られていた「土塁」を崖へ直す範囲
+     dropRingMoat 絵の水面と合わない生成リングの外堀を外す（代わりに water で絵どおりに塗る）
+   直したら node scripts/verify-castle-layouts.mjs（落城できるか・湧く場所があるか）を必ず通すこと。 */
+const CASTLE_TERRAIN_MASK = {
+  siegeKasugayama: {sky:'0-8,0 11-16,0 0-4,1 14-15,1', cliff:'16,1 0,2 16,2 0,3 16,3 0,4 0-1,5 0-1,6 0,7 0,8 14-16,11 14-16,12 13-15,13 13-15,14', water:'16,13 16,14'},
+  siegeHimeji: {sky:'0-8,0 15-16,0 0-8,1 15-16,1 0-8,2 16,2'},
+  siegeHirajiro: {sky:'0-16,0 0-16,1', water:'2-3,4 5-7,4 0-1,5 14,11 14,12'},
+  siegeAzuchi: {sky:'0-7,0 11-16,0 10-16,1 12-16,2', water:'0-6,1 0-3,2 5-6,2 0-1,4', cliff:'15,3 13,4 16,4 0,5 13,5 15,5 15,6 16,8 16,9', earthIsCliff:'0-2,9 0-2,10 0-2,11 0-2,12', open:'4-7,14 11-13,14'},
+  siegeOdawara: {sky:'0-16,0 0-16,1', water:'0-3,3 0-2,12 14,12 16,12 1,13 11,13 14,13 16,13 11,14', gate:'4,12 14,10 10,4'},
+  siegeGifu: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3', sky:'0-2,4 0-1,5', cliff:'8,2 5,3 3-5,4 2-3,5 0-2,6 0-1,7 16,7 0,8 16,8 0,9 16,9 0,10 14-16,10 0,11 12-16,11 0-1,12 11,12 13-16,12 0,13 11-16,13 0-1,14 8-16,14'},
+  siegeOdani: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3 0-16,4 0-16,5 0-16,6 0-16,7 0-16,8 0-16,9 0-16,10 0-16,11 0-16,12 0-16,13 0-16,14', sky:'12,0 16,0 16,1 0,4', cliff:'11,1 8,2 4,5 2,6 0,7 0-4,9 11-12,9 0-3,10 11-12,10 15-16,10 14-16,11 6-8,12 14-16,12 3-4,13 6-7,13 0-10,14'},
+  siegeOsaka: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3', sky:'0,1 9,1 16,1 8-10,2 13-16,2 0,4', water:'11,12'},
+  siegeGassanTomita: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3 0-16,4 0-16,5 0-16,6 0-16,7 0-16,8 0-16,9 0-16,10 0-16,11 0-16,12 0-16,13 0-16,14', sky:'0,0 14-16,0 0,2 0,4', cliff:'8,1 14-16,1 7,2 14-16,2 4-5,3 13-16,3 3-4,4 13-16,4 0-3,5 12-16,5 0-2,6 13-16,6 0-2,7 0,8 14-16,11 14-16,12 0-1,13 3,13 14-16,13 0-6,14 14-16,14'},
+  siegeMinowa: {sky:'0-16,0 0-16,1 0-9,2', cliff:'0-4,3 0-2,4 0-1,5 16,11 16,12'},
+  siegeIwadono: {sky:'0-8,0 16,0 0-8,1 0-6,2 0-6,3 0-5,4', cliff:'15,1 8,2 7,3 0-3,5 16,5 0-3,6 15-16,6 0-2,7 16,7 0-2,8 0-3,9 5-10,9 0-11,10 0-4,11 14,11 0-2,12 15-16,12 0,13 0-2,14'},
+  siegeMiki: {sky:'0-8,0 16,0 0-7,1 0-5,2 0-3,3 0-2,4', cliff:'8,1 16,3 3,4 0-3,5 16,5 0-2,6 0,7 16,12 16,13 16,14'},
+  siegeHamamatsu: {sky:'0-10,0 15-16,0 0-9,1 15-16,1 0-6,2', water:'0-6,3', cliff:'0-5,4 0-4,5 0-3,6 0-1,7 16,9 16,13 15-16,14'},
+  siegeIwamura: {sky:'0-11,0 0-9,1 0-8,2 0-7,3 0-6,4', cliff:'0-3,5 0-4,6 0-1,7 0-1,8 11-16,8 0-1,9 5-7,9 11-16,9 0-1,10 11-16,10 0-1,11 11-16,11 0-1,12 10-16,12 0-1,13 9-16,13 9-16,14', gate:'9,5'},
+  siegeNanao: {sky:'0-9,0 0-8,1 0-7,2 0-6,3', cliff:'8,2 8,3 0-6,4 0-3,5 16,5 0-2,6 16,6 0,7 15-16,10 14-16,11 1-4,12 13-16,12 0-5,13 13-16,13 0-7,14 13-16,14'},
+  siegeKannonji: {sky:'0-10,0 0-8,1 0-5,2 0-4,3 0-2,4 0-1,5 0,6', cliff:'6-7,2 16,2 5-6,3 16,3 3-5,4 16,4 2-4,5 16,5 1-3,6 16,6 0-3,7 0-2,8 0-2,9 14-16,9 0-1,10 14-16,10 0-1,11 15-16,11 0-2,12 16,12 0-2,13 15-16,13 0-2,14 13-16,14'},
+  siegeYoshidaKoriyama: {sky:'0-10,0 0-8,1 0-7,2 0-5,3 0-5,4 0-4,5 0-3,6 0-3,7 0-2,8 0-1,9 0,10', cliff:'6,3 6,4 5-6,5 16,5 4-5,6 16,6 4,7 3-4,8 2,9 15-16,9 1,10 5-6,10 15-16,10 0,11 4-6,11 13-16,11 3-5,12 13-16,12 4,13 12-16,13 4,14 11-16,14'},
+  siegeUmajiro: {water:'11,1 4-7,2 0-2,3 6-7,3 0-2,4 0-2,5 4-5,5 0,6', cliff:'15-16,12 15-16,13 9-16,14'},
+  siegeYamajiro: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3 0-16,4 0-16,5 0-16,6 0-16,7 0-16,8 0-16,9 0-16,10 0-16,11 0-16,12 0-16,13 0-16,14', sky:'0,2', cliff:'16,1 9,2 15-16,2 7-8,3 3-4,4 16,4 0-2,5 0-2,6 0,7 0,11 0,13 14-16,13 0,14 14-16,14', earthIsCliff:'0-1,7 14-16,7 0-1,8 14-16,8 0-1,9 14-16,9 0-1,10'},
+  siegeHirayamajiro: {moatIsSky:'0-16,0 0-16,1 0-16,2 0-16,3', sky:'0,2 12,2 0,3', cliff:'16,3 16,4'},
+  siegeBicchuTakamatsu: {dropRingMoat:true, sky:'0-16,0 0-16,1 0-5,2 15-16,2 0-4,3 0-2,4 0,5', water:'5,3 3-5,4 16,4 1-4,5 16,5 0-2,6 16,7 14,8 13-15,9 0,10 13-15,10 0,11 3-5,11 12-14,11 1-6,12 2-6,13 4-7,14 9-12,14'},
+  siegeEdo: {dropRingMoat:true, sky:'0-8,0 11-14,0 16,0 0-8,1 0-7,2', water:'0-3,3 0-1,4 4-5,12 0-1,13 3-5,13 0-6,14'},
+  siegeNijo: {dropRingMoat:true, sky:'0-16,0 0-16,1 0-4,2 14-16,2 0-2,3 15-16,3', water:'2-4,4 0-1,7 16,7 0,8 15-16,8 15-16,9 0-6,12 10-16,12 10-13,13'},
+  siegeIshiyamago: {dropRingMoat:true, sky:'0-11,0 16,0 0-9,1 16,1 0-4,2 0-2,3 0,4', water:'0,10 2,11 1-4,12 10-11,12 6-9,13 11,13 6-9,14'},
+};
+function parseHexRanges(text){
+  const out=[];
+  String(text||'').split(/\s+/).filter(Boolean).forEach(tok=>{
+    const m=tok.match(/^(\d+)(?:-(\d+))?,(\d+)(?:-(\d+))?$/); if (!m) return;
+    for (let r=+m[3];r<=+(m[4]||m[3]);r++) for (let c=+m[1];c<=+(m[2]||m[1]);c++) out.push([c,r]);
+  });
+  return out;
+}
+function applyCastleTerrain(spec, imageKey){
+  const mask=CASTLE_TERRAIN_MASK[imageKey]; if (!mask) return spec;
+  const kindAt={};
+  for (const kind in spec) spec[kind].forEach(([c,r])=>{ if (kind==='moat' && mask.dropRingMoat) return; if (kind==='drymoat' && mask.dropRingMoat) return; kindAt[c+','+r]=kind; });
+  (spec.keep||[]).forEach(([c,r])=>{ kindAt[c+','+r]='keep'; });
+  const locked=(k)=>kindAt[k]==='keep'||kindAt[k]==='gate';
+  parseHexRanges(mask.moatIsSky).forEach(([c,r])=>{ if (kindAt[c+','+r]==='moat') kindAt[c+','+r]='sky'; });
+  parseHexRanges(mask.earthIsCliff).forEach(([c,r])=>{ if (kindAt[c+','+r]==='earthwork') kindAt[c+','+r]='cliff'; });
+  parseHexRanges(mask.open).forEach(([c,r])=>{ if (!locked(c+','+r)) delete kindAt[c+','+r]; });
+  [['sky','sky'],['cliff','cliff'],['water','moat'],['gate','gate']].forEach(([field,kind])=>{
+    parseHexRanges(mask[field]).forEach(([c,r])=>{ const k=c+','+r; if (!locked(k)) kindAt[k]=kind; });
+  });
+  const out={};
+  for (const k in kindAt) (out[kindAt[k]]||(out[kindAt[k]]=[])).push(k.split(',').map(Number));
+  return out;
+}
+// その城で実際に使うレイアウト（塁＋絵から起こした地形）。ゲーム本体と検査が同じ関数を使う。
+function castleSpecFor(castleType, imageKey){
+  const keepHex=castleType==='special' ? SPECIAL_CASTLE_KEEP_HEX[imageKey] : null;
+  const drawn=CASTLE_TRACED_LAYOUTS[imageKey];
+  const base = drawn ? ensureKeepSealed(JSON.parse(JSON.stringify(drawn)), drawn.keep[0])
+    : keepHex ? buildSpecialCastleLayout(keepHex)
+    : (CASTLE_HEX_LAYOUTS[castleType] || CASTLE_HEX_LAYOUTS.hirajiro);
+  return { spec:applyCastleTerrain(base, imageKey), outer:(keepHex && !drawn) ? SPECIAL_CASTLE_OUTER_DIST : null };
+}
 // トレースした塁だけでは天守が囲みきれないことがある（絵の本丸石垣が細くて1マスに満たない等）。
 // そのままだと攻め手が何も壊さずに天守へ歩ける＝素通りで落城してしまうため、天守が開いている
 // ときだけ本丸石垣リング＋虎口を足して閉じる。トレース済みの塁は上書きしない（絵の情報が優先）。
@@ -17370,9 +17656,9 @@ const RAMPART_LABEL = { stonewall:'石垣', wall:'城壁', earthwork:'土塁', y
    「見た目は通れそうなのに進入できない」という食い違いが起きない。
      open      侵入出来る       … 曲輪(二ノ丸・三ノ丸)・通路・馬出・空堀・天守／破壊済みの塁
      breakable 破壊すれば侵入可 … 城門・柵・城壁・石垣・土塁・櫓（坑道や打ち壊しで突破口になる）
-     blocked   侵入出来ない     … 水堀（埋め立てられないため戦闘中は決して通れない） */
+     blocked   侵入出来ない     … 水堀・川・海／崖・山／空・遠景（盤外）。戦闘中は決して通れない */
 const CASTLE_PASSABILITY = {
-  moat:'blocked',
+  moat:'blocked', cliff:'blocked', sky:'blocked',
   gate:'breakable', palisade:'breakable', wall:'breakable', stonewall:'breakable',
   earthwork:'breakable', yagura:'breakable',
   drymoat:'open', keep:'open',
@@ -17385,44 +17671,47 @@ function castleCellPassability(cell){
 // 侵入可否を示す枠の色。塗り(何であるか)とは別チャンネルで、枠(通れるか)を統一して示す。
 const PASSABILITY_STROKE = {
   blocked:  'rgba(130,198,236,0.92)', // 水色＝侵入出来ない
+  cliff:    'rgba(214,120,96,0.86)',  // 赤茶＝侵入出来ない（崖・山）
   breakable:'rgba(226,178,96,0.92)',  // 橙 ＝破壊すれば侵入出来る
 };
-// 野戦の地形セル配置（戦場画像別）。各背景画像(assets/sengoku/gpt/battles/*.png)をヘックス座標へ
-// 画像解析でトレースしたもの（生成: scripts/trace-battlefield-hexes.mjs、デバッグ描画で目視検証済み）。
-// 攻城戦の CASTLE_HEX_LAYOUTS と同じ方式の野戦版。
-// 記号: '.'=平地 f=森 m=山 r=川(渡河可) w=水面(通行不可) '-'=戦場外(地平線より上の空・遠景。枠を描かず進入不可)。
-// 到達性検証済み: 攻め手の布陣(rows13-14)から守り手の布陣行(空行直下)へ水面・戦場外を避けて到達できる。
+// 野戦で入れない地形。山は駒が斜面や稜線に乗って見えるため通さない。水面は海戦だけ通れる。
+function fieldTerrainBlocked(terr, naval){
+  return terr==='sky' || terr==='mountain' || (terr==='water' && !naval);
+}
+// 野戦の地形セル配置（戦場画像別）。各背景画像へ六角マスを重ね、1枚ずつ目で確かめて塗ったもの。
+// （以前は画像の色から自動判定しており、河原が「山」、青い山並みが「川」になっていた）
+// 記号: '.'=平地 f=森 r=浅瀬・湿地(渡河可) w=深い水面(通行不可) m=山・崖(通行不可) '-'=空・遠景(盤外。枠を描かず進入不可)。
+// 両軍が必ず出会えること（分断が無いこと）は node scripts/verify-castle-layouts.mjs が確かめる。
 const FIELD_HEX_LAYOUTS = {
   battlePlainRoad: [
     '-----------------',
     '-----------------',
     '-----------------',
-    'mmm..............',
-    'mmmmmmmm.........',
-    '..m..............',
+    '-----------------',
+    '-----------------',
+    '.................',
+    'f................',
+    '..ff.............',
     '.................',
     '.................',
     '.................',
     '.................',
     '.................',
     '.................',
-    '.................',
-    '.................',
-    '.................',
+    '...............rr',
   ],
   battleForestMountain: [
-    // rows0-3は遠景の山並み・霧（地平線より上扱い）。駒が遠くの峰の上に浮いて見えるため戦場外にする
     '-----------------',
     '-----------------',
     '-----------------',
     '-----------------',
-    'mmmmmmmmmmmmmffff',
-    'f.mff........ffff',
-    'f..mmmff.....ffff',
-    'ff..mff.......fff',
-    'ffmm...f......mff',
-    'f..f..........mff',
-    '...ff.......f..mf',
+    '-----------------',
+    'mmmmm--------mmmm',
+    'mmmmmmfffffff.mmm',
+    'mmmmmff.......fmm',
+    '..mmm..f......fmm',
+    '...f...........mm',
+    '...ff.......f..mm',
     '..fff.....fffff..',
     '...ff.ffffffffff.',
     '.fff.fffffffffff.',
@@ -17431,321 +17720,321 @@ const FIELD_HEX_LAYOUTS = {
   battleRiverMarsh: [
     '-----------------',
     '-----------------',
-    'mffmmmmm.........',
-    '.mfmmmmmmmm......',
-    'mmmmmmmmmmmmmmmmm',
-    'rr..m............',
-    'rrrrr............',
-    '.........rrr.....',
-    '...rrrrrrrrr.....',
-    'rrrrrrrrrrr.fff..',
-    'rrrrrrrrrrrr...ff',
-    'rrrrr.........rrr',
-    'r................',
-    'r................',
-    '...............rr',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    'rr...............',
+    '..rrrrr..........',
+    '.........www.....',
+    '...wwwwwwwwww....',
+    'wwwwwwwwwwwwfff..',
+    'wwwwwwwwwwww...ff',
+    'wwwwr.........www',
+    'wr...............',
+    '...............ww',
+    '..............www',
   ],
   battleSekigahara: [
     '-----------------',
     '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    'mm....fff......mm',
+    'f..............ff',
     '.................',
     '.................',
-    'ff...............',
-    'fm....mmm.....mff',
-    'mm.............mm',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '.r...............',
+    'r................',
     '.................',
     'f................',
     'f................',
-    'ff...............',
+    'ffff.............',
   ],
   battleKawanakajima: [
     '-----------------',
     '-----------------',
-    'm................',
-    'mmm...........mmm',
+    '-----------------',
+    '-----------------',
+    '.rr..............',
+    '.................',
+    '..rrr............',
+    '..rrf...........f',
     '.................',
     '.................',
     '.................',
-    '.................',
-    'rrr..............',
-    '.................',
-    '.................',
-    '.................',
-    '.............f.ff',
-    '.ffffff...fffrrrr',
-    'ff.ff...ff..rrrrr',
+    'f..............f.',
+    '............ff.f.',
+    '..............rww',
+    '............rwwww',
   ],
   battleNagashino: [
     '-----------------',
     '-----------------',
-    '.................',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
     'mmm..............',
-    'mmmmmmmmm..mmm...',
-    'mmmm.mmmmmmmmmrrr',
-    'mmmmmmm.....mmmmr',
-    '...............m.',
-    'mm...............',
-    '...............f.',
+    '................r',
+    '..ff.......f..f.r',
     '...............ff',
     '...............ff',
-    '...............mm',
-    '.............mm.f',
-    '................f',
+    '...............ff',
+    '.............r...',
+    '.fffff......r.fff',
+    '..ffff....rr..fff',
   ],
   battleOkehazama: [
     '-----------------',
-    '.................',
-    'f................',
-    'fff......f.......',
-    'fffff....fff.....',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
     'ffffff.ffffff....',
-    'ffffff.ffffffff..',
-    'fffffffffff......',
-    'ff..fffffff......',
-    'f...ff.ff.......f',
-    '.ffffff.........f',
+    'fffff...fffffff..',
+    'fffff...fff......',
+    'ff..............m',
+    'f...............m',
+    '.fffff...........',
     '...ffffff...f....',
-    'ff....ffff..f....',
-    'ff...fffffff.ff..',
-    'ffff..ffffffff...',
+    'fffmmmffff..f....',
+    'fffmmmmmmfff.ff..',
+    'fff.mmmmmmffff...',
   ],
   battleMikatagahara: [
     '-----------------',
     '-----------------',
+    '-----------------',
+    '-----------------',
+    '.................',
+    '..............fff',
     '.................',
     '.................',
     '.................',
     '.................',
     '.................',
     '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '...............mm',
+    '....mm.....m..mmm',
+    '....mm.......ff..',
   ],
   battleYamazaki: [
     '-----------------',
     '-----------------',
     '-----------------',
-    '.................',
-    'rrrr.............',
-    'rrrrrrrrr........',
-    'rrrrrrrrrrr.rrrrr',
-    'rrrrrrrrrrrr..rr.',
-    'fff..............',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    'mmmmm------------',
+    'mmmmmmm..........',
+    'mmff.............',
     'ff...............',
-    'f................',
+    'f.............rrr',
+    '.............rrrr',
+    '..............rrr',
     '.................',
-    '.................',
-    '.................',
-    '.................',
+    '...............rr',
   ],
   battleAnegawa: [
     '-----------------',
     '-----------------',
-    'mmmmmmmmmmm.mmmmm',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '................m',
-    '....rrmmm.m....mm',
-    '...rr.mmmmmm....m',
-    '..mrmmmmm........',
-    '.m.m..m..........',
-    '.m.m.............',
+    '-----------------',
+    'f.......f......f.',
+    '...rrr.........f.',
+    '........rrr......',
+    '............rr...',
+    '..rr..........rww',
+    '.rr..........rrww',
+    '................w',
+    '....rrrrrrrrr..ww',
+    '...rrrrrrr......w',
+    '..rrrrrr.........',
+    '.rrrrrr..........',
+    'rrrrrr...........',
   ],
   battleItsukushima: [
     '-----------------',
     '-----------------',
-    '.wrw.wrwrwrwr.www',
-    'wwrwrwrffwrwrwwww',
-    'wwfffwffffffwffff',
-    'wfffffffffffffff.',
-    '...ffffffffffffff',
-    '..fff.....mm.ffm.',
-    '..............mmr',
-    '..rr............r',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '..fffmmmmmmmmmmmm',
+    '...ff............',
+    '................w',
+    '..rr............w',
     '....rrrrrr.......',
     '....rrrrrrrrr.r..',
-    '.f......rrrrrrrrr',
-    'ffff......rrrrrrr',
-    'fffff.mm...rffffr',
+    '.f......rrrrrwwww',
+    'ffff.....rrrwwwww',
+    'fffff......rwwwww',
   ],
   battleKonodai: [
     '-----------------',
-    'rrrrrrrrrrrrrrrrr',
-    'rrrrrrrrrrrrrrrrr',
-    'rrr...........rrr',
-    '.................',
-    'mm...............',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '-----------------',
+    '-----------------',
+    'wwwwwwwwwwwwwwwww',
+    'wwwwwwwwwwwwwwwww',
+    'wwwff....ffwwwwww',
+    '.............ffww',
+    '..............ffw',
+    '...............fm',
+    '................m',
+    '...........ff...m',
+    '...........f....m',
+    '...........f....m',
+    '...............mm',
+    '.........f.mmmmmm',
   ],
   battleMimasePass: [
     '-----------------',
-    '.................',
-    '...f.............',
-    '..fff.........m..',
-    '.ffffff.....fmmmm',
-    'ff.ff.....ffm..m.',
-    'fffmmm..mmf...fm.',
-    'ff..m........fmf.',
-    'fff...........mmf',
-    'ff...........ffmm',
-    'ffff.........fmm.',
-    'ffffffff...fffm..',
-    'ffffffff...ffffff',
+    '-----------------',
+    '--mmm--------mmm-',
+    '-mmmm-------mmmmm',
+    'mmmmmmm----mmmmmm',
+    'mmmmmmm---mmm.mmm',
+    'mmmmmmmmmmm...mmm',
+    'mmmmm.....f...mmm',
+    'mmmm..........mmm',
+    'mmmm.........fmmm',
+    'mmff.........fmmm',
+    '.fffffff...fffmmm',
+    'ffffffff...fffffm',
     'fffffff..ffffffff',
     'ffffff...fffffff.',
   ],
   battleImayama: [
     '-----------------',
     '-----------------',
-    '............m....',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '-----------------',
+    '---........------',
+    'f......ff....ffff',
+    '......m.......fff',
+    '..............fff',
+    '..............fff',
+    '...rrrr......ffff',
+    '.............ffff',
+    'rrr..........r.ff',
+    '.rr...........r..',
+    '.ff............r.',
+    'fffff.......mm.rr',
+    'ffffff.....mmmm.r',
   ],
   battleNodaFukushima: [
     '-----------------',
     '-----------------',
+    '-----------------',
     '.................',
-    '.....mm......mmmm',
-    '..............m..',
-    '.................',
-    '.................',
-    '.............mm..',
-    '...mm........mmm.',
-    'mm.m......mm.m...',
-    '..........m......',
-    '.......mmm.......',
-    '........m........',
-    '...............mm',
-    '...............mm',
+    '.ww...wwww.......',
+    'w....wwwwwrrr.rr.',
+    '.....wwwwwwrrr...',
+    '.....wwwwwwrrrr..',
+    '...rrwwwwwwrrr...',
+    'rr...rrrrrrrr....',
+    '.........rr......',
+    '.......rrr.......',
+    'rr...............',
+    'rr..rr.........ww',
+    '...wwww........ww',
   ],
   battleMimigawa: [
     '-----------------',
-    '...r.............',
-    'rrrr.............',
-    'rrrrr.rrrrrrrrrrr',
-    'rrrrrrrrrrrrrrrrr',
-    'ffrrrrrrr.rrrrrrr',
-    'ff....r.........f',
-    'f...rrrrr.....fff',
-    '..r..rr..........',
-    'ffrrrrrr.........',
-    '.rrf.f..m........',
-    '.rf.frrmmm.......',
-    '...f..mmmmmm.....',
-    'mffffmmm..mmmmm..',
-    '.mf.ff.mm...m.mmm',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    'mm...............',
+    'm...wwwwwwwwwwr..',
+    '...wwwwww...ff...',
+    '..wwwwww......f..',
+    '.wwwwwww.........',
+    '.wwwwwwwwr.......',
+    '..wwwwwwwwwr.....',
+    '.rrwwwwwwrrrrrr..',
+    '..rrwwwwrrrrrrrrr',
   ],
   battleTenshoIga: [
     '-----------------',
-    '.................',
-    '.................',
-    '.................',
-    'ff...............',
-    'f.ff.......ffffff',
-    '..fff...mm...ffff',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    'mmmmffffffffffmmm',
+    'mmmmf........ffff',
     'ff..............f',
-    'mmmm.............',
-    'fmf.mm..........f',
-    'ff.f..mm.....mm.f',
-    'ff....m.mmm.fffff',
-    'ffff.fffff.ffffff',
-    'ffff.fff..f.fffff',
-    'fff.ffff...ff.fff',
+    '.............r...',
+    'f.f..........rr.f',
+    'ffrf............f',
+    'ffrrr.......fffff',
+    'ffffrfffff.ffffff',
+    'ffffrfff..fffffff',
+    'fffrrfff...ffffff',
   ],
   battleSuriagehara: [
     '-----------------',
     '-----------------',
+    '-----------------',
+    '..........fffffff',
+    'rrrf.............',
     '.................',
     '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '.mm..............',
+    'r.mmm............',
+    '....mmm..........',
+    '......mmmm.......',
+    '.fff.............',
+    'f.ffrwwwrr.......',
+    'f.ff...wwwwwrrr..',
+    'ff.........wwwrr.',
   ],
   battleTedorigawa: [
     '-----------------',
-    'r................',
-    'rrrrr............',
-    'rrrrrrrrrrrr.....',
-    '.rrrrrrrrrrr..rrr',
-    '..rr.rrrrrrrrrrrr',
-    '.....mmm.mm......',
-    'mmmmmmmm.........',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '-----------------',
+    '.......rrwwwwwrrr',
+    '........rrr......',
+    'wwwwwwrrwww......',
+    'wwwrr............',
     '.................',
     '.................',
     '.................',
-    '.................',
-    '.................',
-    '.................',
+    '..............fff',
     '.................',
   ],
   battleOkitanawate: [
     '-----------------',
     '-----------------',
-    '.............mmmm',
-    '..........mm..m..',
-    '..........m....mm',
-    '...mmm...........',
+    '-----------------',
+    '----------mmmmmmm',
+    'rrrr......mmmmmmm',
+    '.......f.........',
+    'wwwwwwrr.....fff.',
+    '......rr.........',
+    '........rrrwwww..',
+    '........rrwwwwwww',
+    'mm............www',
+    'mm...............',
+    'm................',
     '.................',
-    '.................',
-    '......mm.........',
-    '..........mmmm...',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '........fff..ff..',
+    '........mmm......',
   ],
   battleHitoribashi: [
     '-----------------',
     '-----------------',
-    'm.mm.mm.mmm......',
-    '..m.mmmm.........',
-    'mmmmmmm..........',
+    '-----------------',
+    '-----------------',
+    '-----------------',
     '.................',
-    '.................',
-    '.................',
-    '..........mmmm...',
-    '.................',
-    '.................',
+    '.........f.......',
+    '........f........',
+    'fwwwwrrwwwrwwwwwr',
+    '.rwrr........ffff',
+    '.....rrrrrrrr.ff.',
     '.................',
     '.................',
     '.................',
@@ -17753,33 +18042,33 @@ const FIELD_HEX_LAYOUTS = {
   ],
   battleKeichoDewa: [
     '-----------------',
-    'rrrrrrrrrrrrrrrrr',
-    'rrrrrrr..r...r.rr',
-    'rrrrrrrrrr....rrr',
-    'rrrr..r..r.rrrrr.',
-    '.rrr..........mmm',
-    '.....m.mm....mmmm',
-    '.....m..m...mmmm.',
+    '-----------------',
+    '-----------------',
+    '............www..',
+    '....rr..........w',
+    '......r....rrr...',
     '.................',
     '.................',
+    '..rr...........mm',
+    '..rr.............',
+    '.....ff..........',
+    '....ff...........',
     '.................',
-    '.................',
-    '.................',
-    '.................',
+    '............rr...',
     '.................',
   ],
   battleKawagoe: [
     '-----------------',
     '-----------------',
-    'mmm.............m',
-    '..m.mm.....mmmmmm',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
-    '.................',
+    '-----------------',
+    '-----------------',
+    'mm......wwwwwwwww',
+    'm........ww....ww',
+    'm..fffrrr..wwwwww',
+    'm......ffffffwwww',
+    'm.....rrrrrrr...w',
+    '..............rww',
+    '................w',
     '.................',
     '.................',
     '.................',
@@ -17788,13 +18077,13 @@ const FIELD_HEX_LAYOUTS = {
   battleHetsugigawa: [
     '-----------------',
     '-----------------',
-    'mm...............',
-    'mmmm.........mmmm',
-    'ff............fff',
-    '...........ffffff',
-    '......fffffffffff',
-    '..fffffff......ff',
-    'fffff..f.........',
+    '-----------------',
+    'mmmm-------------',
+    'ff.wwwwwww....fff',
+    '.wwwwrrrr..ffffff',
+    'rrrrrrrffffffffff',
+    'rrfffffff......ff',
+    'fffff..f......rr.',
     '.................',
     '.................',
     '.................',
@@ -17805,13 +18094,13 @@ const FIELD_HEX_LAYOUTS = {
   battleNakatomigawa: [
     '-----------------',
     '-----------------',
-    'mm...............',
-    'mmmm.........mmmm',
-    'ff............fff',
-    '...........ffffff',
-    '......fffffffffff',
-    '..fffffff......ff',
-    'fffff..f.........',
+    '-----------------',
+    'mmmm-------------',
+    'ff.wwwwwww....fff',
+    '.wwwwrrrr..ffffff',
+    'rrrrrrrffffffffff',
+    'rrfffffff......ff',
+    'fffff..f......rr.',
     '.................',
     '.................',
     '.................',
@@ -17819,8 +18108,6 @@ const FIELD_HEX_LAYOUTS = {
     '.................',
     '.................',
   ],
-  // 海戦も野戦と同じ背景優先のヘックス描画を使う。上端だけ空・遠景として外し、
-  // それ以外は全て航行可能な水面にして艦隊の移動・初期配置を安定させる。
   battleNaval: [
     '-----------------',
     '-----------------',
@@ -17918,6 +18205,7 @@ class BattleScene extends GameKit.Scene {
       const rowAllSky=(r)=>{ for (let cc=0;cc<HEX.cols;cc++){ if (this.terrainMap[cc+','+r]!=='sky') return false; } return true; };
       while (this.fieldSkyRows<HEX.rows-4 && rowAllSky(this.fieldSkyRows)) this.fieldSkyRows++;
     }
+    this._mainland=this.fieldLayout ? this._findMainland() : null;
     this.stacks = [];
     this._buildStacks('atk', c.attacker, c.year, c.attacker.family, false);
     this._buildStacks('def', c.defender, c.year, c.defender.family, true);
@@ -17932,7 +18220,7 @@ class BattleScene extends GameKit.Scene {
     // 城Lvで攻城戦へ昇格させない。昇格すると野戦マップへ不可視の城壁・天守が敷かれてしまう）
     this.siege = this.battleType==='siege';
     this._attackerPloys={}; // 攻城側の一度きり謀略（物見・調略）の使用管理
-    if (this.siege){ this._buildCastle(c.defender.castleLevel||3); this._placeSiegeDefenders(); this._deploySiegeCannon(); this._setupSiegeDefense(); }
+    if (this.siege){ this._buildCastle(c.defender.castleLevel||3); this._placeSiegeDefenders(); this._deploySiegeCannon(); this._placeSiegeAttackers(); this._setupSiegeDefense(); }
     // 戦場カメラ（スマホでヘックスが小さく見づらいため、ピンチ/ホイールで拡大・パンできる）。
     // zoom=1 が従来のフィット表示。HUD/ボタンは画面固定、戦場レイヤーのみカメラ変換で描画する。
     this.cam = {zoom:1, min:1, max:3, cx:W/2, cy:H/2};
@@ -18030,6 +18318,7 @@ class BattleScene extends GameKit.Scene {
   // 外堀リングより外＝城外。_buildStacks の籠城布陣は行6-7固定なので、天守が盤上部にある
   // 特別城では城外の野原へ守備隊が湧く。生成レイアウトの城だけ城内へ引き戻す。
   _cellOutsideCastle(c,r){
+    if (this._outside && this._outside[c+','+r]) return true;
     if (this.castleOuterDist==null || !this.keepHex) return false;
     return hexDist(c,r,this.keepHex[0],this.keepHex[1]) >= this.castleOuterDist;
   }
@@ -18048,6 +18337,42 @@ class BattleScene extends GameKit.Scene {
     cells.sort((a,b)=> a[2]-b[2] || b[1]-a[1] || a[0]-b[0]);
     return [cells[0][0], cells[0][1]];
   }
+  // 何も壊さずに寄手が歩ける「城の外」。盤の手前（下2行）に接する空き地のうち一番広いもの。
+  // 寄手はここに布陣し、守備隊はここへ出さない（以前は城兵が寄手の隊列に混じって湧いていた）。
+  _findSiegeOutside(){
+    const walk=this._walkField(this.keepHex[0],this.keepHex[1],true);
+    const free=(c,r)=>!this.castleCells[c+','+r] && walk[c+','+r]!==undefined;
+    const seen={}; let best={}, bn=0;
+    // 曲輪が柵で仕切られていない城では空き地が天守の前まで続く。奥は「城内」とみなす。
+    const front=HEX.rows-5;
+    for (const r0 of [HEX.rows-1,HEX.rows-2]) for (let c0=0;c0<HEX.cols;c0++){
+      if (seen[c0+','+r0] || !free(c0,r0)) continue;
+      const set={[c0+','+r0]:true}, q=[[c0,r0]]; seen[c0+','+r0]=true;
+      for (let i=0;i<q.length;i++) for (const [nc,nr] of hexNeighbors(q[i][0],q[i][1])){
+        const k=nc+','+nr; if (seen[k] || nr<front || !free(nc,nr)) continue;
+        seen[k]=true; set[k]=true; q.push([nc,nr]);
+      }
+      if (q.length>bn){ bn=q.length; best=set; }
+    }
+    return best;
+  }
+  // 寄手を「絵の上で立てる場所」へ寄せる。水堀・崖・空・塁の上に湧いた隊を、
+  // 天守まで（門を破れば）歩いて行ける空きマスのうち、いちばん手前の近い所へ移す。
+  _placeSiegeAttackers(){
+    if (!this.keepHex) return;
+    const outside=this._outside||{};
+    const ok=(c,r)=>!!outside[c+','+r];
+    this.stacks.filter(s=>s.side==='atk').forEach(s=>{
+      if (ok(s.col,s.row) && this.stackAt(s.col,s.row)===s) return;
+      let best=null, bv=1e9;
+      for (let r=0;r<HEX.rows;r++) for (let c=0;c<HEX.cols;c++){
+        if (!ok(c,r) || this.stackAt(c,r)) continue;
+        const v=(HEX.rows-1-r)*3 + hexDist(c,r,s.col,s.row) + (r<HEX.rows-4?50:0);
+        if (v<bv){ bv=v; best=[c,r]; }
+      }
+      if (best){ s.col=best[0]; s.row=best[1]; }
+    });
+  }
   _deploySiegeCannon(){
     let col=Math.floor(HEX.cols/2), row=HEX.rows-1;
     if (this.stackAt(col,row)){
@@ -18063,6 +18388,7 @@ class BattleScene extends GameKit.Scene {
     this.castleCells=this._buildCastleCells(level);
     const keep=Object.entries(this.castleCells).find(([,cell])=>cell.kind==='keep');
     this.keepHex=keep ? keep[0].split(',').map(Number) : [Math.floor(HEX.cols/2), 2];
+    this._outside=this._findSiegeOutside();
     // 攻城戦は開門→侵入→天守占拠に手数がかかるため、野戦(12)より長めのラウンドを与える。
     // 石垣・土塁の登坂で1マスに1手を要する分（塁は乗り越えるたびに足が止まる）を上乗せする。
     this.maxRounds=30;
@@ -18087,12 +18413,8 @@ class BattleScene extends GameKit.Scene {
     // 優先順: ①その城の絵をトレース済みなら CASTLE_TRACED_LAYOUTS
     //         ②特別城は天守中心の生成リング（トレース未了の暫定レイアウト）
     //         ③城タイプ別のトレース済みレイアウト
-    const keepHex=this.castleType==='special' ? SPECIAL_CASTLE_KEEP_HEX[this.siegeImageKey] : null;
-    const drawn=CASTLE_TRACED_LAYOUTS[this.siegeImageKey];
-    this.castleOuterDist = (keepHex && !drawn) ? SPECIAL_CASTLE_OUTER_DIST : null;
-    const spec = drawn ? ensureKeepSealed(JSON.parse(JSON.stringify(drawn)), drawn.keep[0])
-      : keepHex ? buildSpecialCastleLayout(keepHex)
-      : (CASTLE_HEX_LAYOUTS[this.castleType] || CASTLE_HEX_LAYOUTS.hirajiro);
+    const {spec, outer}=castleSpecFor(this.castleType, this.siegeImageKey);
+    this.castleOuterDist=outer;
     for (const kind in spec){ if (kind!=='keep') spec[kind].forEach(([c,r])=>set(c,r,kind)); }
     const [kc,kr]=spec.keep[0];
     cells[kc+','+kr]={kind:'keep', hp:0, maxHp:0, destroyed:false, flameT:0, garrison:0, garrison0:0, volleyT:0};
@@ -18101,6 +18423,41 @@ class BattleScene extends GameKit.Scene {
   isWall(c,r){ const cell=this.castleCells && this.castleCells[c+','+r]; return !!(cell && cell.kind==='wall'); }
   // 通過可否は CASTLE_PASSABILITY の3分類に従う（盤面の枠の描き分け・凡例と同じ定義）。
   // 水堀＝常に不可、城門/柵/城壁/石垣/土塁/櫓＝破壊すれば可、空堀/天守/曲輪＝可。
+  _isOffBoard(c,r){
+    const k=c+','+r;
+    if (this.fieldLayout) return this.terrainMap[k]==='sky';
+    const cell=this.castleCells && this.castleCells[k];
+    return !!(cell && cell.kind==='sky');
+  }
+  /* 目標マスまでの「歩いて行ける道のり」を全マスぶん返す（到達できないマスは入らない）。
+     水面・崖・山を通れなくしたので、直線距離だけで近づくAIは川岸や崖下で足が止まってしまう。
+     through=true は寄手用で、門・柵を「壊して通る道」として高めの手数で数える。 */
+  _walkField(gc, gr, through){
+    const dist={}, open=[[0,gc,gr]]; dist[gc+','+gr]=0;
+    while (open.length){
+      let mi=0; for (let i=1;i<open.length;i++) if (open[i][0]<open[mi][0]) mi=i;
+      const [d,c,r]=open.splice(mi,1)[0];
+      if (d>dist[c+','+r]) continue;
+      for (const [nc,nr] of hexNeighbors(c,r)){
+        const k=nc+','+nr, terr=this.terrainMap[k];
+        if (fieldTerrainBlocked(terr,this.naval)) continue;
+        const cell=this.castleCells && this.castleCells[k];
+        let cost=(terr==='forest'||terr==='river')?2:1;
+        const pass=castleCellPassability(cell);
+        if (pass==='blocked') continue;
+        if (pass==='breakable'){ if (!through) continue; cost=(cell.kind==='gate')?6:(cell.kind==='palisade')?7:40; }
+        const nd=d+cost;
+        if (dist[k]===undefined || nd<dist[k]){ dist[k]=nd; open.push([nd,nc,nr]); }
+      }
+    }
+    return dist;
+  }
+  // 目標への近さを返す関数。道が無いときだけ従来どおり直線距離で測る。
+  _nearnessTo(gc, gr, fromC, fromR, through){
+    const f=this._walkField(gc,gr,through);
+    if (f[fromC+','+fromR]===undefined) return (c,r)=>hexDist(c,r,gc,gr);
+    return (c,r)=>{ const d=f[c+','+r]; return d===undefined?1e9:d; };
+  }
   isCastleBlocked(c,r){
     return castleCellPassability(this.castleCells && this.castleCells[c+','+r]) !== 'open';
   }
@@ -18233,7 +18590,7 @@ class BattleScene extends GameKit.Scene {
       let t='plain'; const v=rng();
       if(this.battleType!=='siege'){
         if(this.battleType==='naval') t='water';
-        else if(baseTerrain==='mountain'){ if(v<0.32)t='mountain'; else if(v<0.5)t='forest'; }
+        else if(baseTerrain==='mountain'){ if(v<0.42)t='forest'; }
         else if(baseTerrain==='river'){ if(r===Math.floor(HEX.rows/2)&&v<0.7)t='river'; else if(v<0.18)t='forest'; }
         else if(baseTerrain==='coast'){ if(v<0.16)t='forest'; if(c===0||c===HEX.cols-1){ if(v<0.4)t='water'; } }
         else { if(v<0.2)t='forest'; }
@@ -18286,10 +18643,25 @@ class BattleScene extends GameKit.Scene {
     }
     return clamp(firstOpen, FRONT_MIN, FRONT_MAX);
   }
+  // 歩いて行き来できる一番大きな土地。川や崖で切り離された小島に隊が湧くと、
+  // 誰とも戦えないまま時間切れになるため、両軍とも必ずこの土地の上に布陣させる。
+  _findMainland(){
+    const seen={}; let best=null, bn=0;
+    for (let r=0;r<HEX.rows;r++) for (let c=0;c<HEX.cols;c++){
+      const k0=c+','+r; if (seen[k0] || fieldTerrainBlocked(this.terrainMap[k0],this.naval)) continue;
+      const set={[k0]:true}, q=[[c,r]]; seen[k0]=true;
+      for (let i=0;i<q.length;i++) for (const [nc,nr] of hexNeighbors(q[i][0],q[i][1])){
+        const k=nc+','+nr; if (seen[k] || fieldTerrainBlocked(this.terrainMap[k],this.naval)) continue;
+        seen[k]=true; set[k]=true; q.push([nc,nr]);
+      }
+      if (q.length>bn){ bn=q.length; best=set; }
+    }
+    return best;
+  }
   // 野戦の初期配置: 希望地点が戦場外(sky)・水面・山・既占有なら、最寄りの空き平地/森へ寄せる。
   // 同距離の候補が複数あるときは「より手前(row大=地平線から遠い)」を優先し、上(稜線側)へ寄らないようにする。
   _fieldSpawnSpot(prefCol, prefRow){
-    const ok=(c,r)=>{ const t=this.terrainMap[c+','+r]; return t!=='sky' && (this.naval || (t!=='water' && t!=='mountain')) && !this.stackAt(c,r); };
+    const ok=(c,r)=>{ const t=this.terrainMap[c+','+r]; return c>=0&&c<HEX.cols&&r>=0&&r<HEX.rows && !fieldTerrainBlocked(t,this.naval) && (this.naval || !this._mainland || this._mainland[c+','+r]) && !this.stackAt(c,r); };
     if (ok(prefCol,prefRow)) return [prefCol,prefRow];
     const seen={}; seen[prefCol+','+prefRow]=true;
     let frontier=[[prefCol,prefRow]];
@@ -18334,7 +18706,7 @@ class BattleScene extends GameKit.Scene {
   _pickHex(px,py){
     let best=null, bd=1e9;
     for (let r=0;r<HEX.rows;r++) for (let c=0;c<HEX.cols;c++){
-      if (this.fieldLayout && this.terrainMap[c+','+r]==='sky') continue; // 戦場外は選択不可
+      if (this._isOffBoard(c,r)) continue; // 空・遠景は選択不可
       const [hx,hy]=hexCenter(c,r); const d=Math.hypot(px-hx,py-hy);
       if (d<bd){ bd=d; best=[c,r]; }
     }
@@ -18419,9 +18791,8 @@ class BattleScene extends GameKit.Scene {
         const occ=this.stackAt(nc,nr); if (occ) return;
         if (this.isCastleBlocked(nc,nr)) return; // 石垣・堀・空堀・柵は侵入不可
         const terr=this.terrainMap[nc+','+nr];
-        if (terr==='sky') return; // 戦場外(地平線より上)は進入不可
-        if (terr==='water' && !this.naval) return;
-        let cost=1; if (terr==='forest'||terr==='mountain') cost=2; if (terr==='river') cost=2;
+        if (fieldTerrainBlocked(terr,this.naval)) return; // 空・遠景／山・崖／深い水面は進入不可
+        let cost=1; if (terr==='forest') cost=2; if (terr==='river') cost=2;
         if (this.floodCells && this.floodCells[nc+','+nr]) cost=Math.max(cost,3); // 水攻めの浸水マスは足を取られる
         // 石垣・土塁の法面、崩した瓦礫、破った門、空堀の底は急坂。よじ登るのに手数を食う
         const climb=this._climbCost(nc,nr,s);
@@ -18731,7 +19102,7 @@ class BattleScene extends GameKit.Scene {
         const key=nc+','+nr;
         if (postSet[key]) return;
         if (nc<0||nc>=HEX.cols||nr<0||nr>=HEX.rows) return;
-        if (this._cellObstructs(nc,nr)) return;          // 壁・堀の上には建てない
+        if (this._cellObstructs(nc,nr) || this._outside[key]) return; // 壁・堀の上や城の外には建てない
         const terr=this.terrainMap[key]; if (terr==='sky'||terr==='water') return;
         if (nc===kc&&nr===kr) return;                    // 天守マスは除外
         postSet[key]=true;
@@ -18857,7 +19228,7 @@ class BattleScene extends GameKit.Scene {
       hexNeighbors(wc,wr).forEach(([nc,nr])=>{
         const key=nc+','+nr; if (seen[key]||yset[key]) return; seen[key]=1;
         if (nc<0||nc>=HEX.cols||nr<0||nr>=HEX.rows) return;
-        if (this._cellObstructs(nc,nr)) return;
+        if (this._cellObstructs(nc,nr) || this._outside[key]) return;
         const t=this.terrainMap[key]; if (t==='sky'||t==='water') return;
         if (nc===this.keepHex[0]&&nr===this.keepHex[1]) return;
         (isGate?gatePosts:wallPosts).push([nc,nr]);
@@ -18893,18 +19264,19 @@ class BattleScene extends GameKit.Scene {
   _siegeStepToward(e, gc, gr){
     // 城内の通行可能マスを辿って目標へ1手近づく（壁・堀は越えない＝城内に留まる）
     const mp=this._stackMove(e);
-    let bestHex=null, bestD=hexDist(e.col,e.row,gc,gr);
+    const near=this._nearnessTo(gc,gr,e.col,e.row,false);
+    let bestHex=null, bestD=near(e.col,e.row);
     let frontier=[[e.col,e.row,0]]; const seen={}; seen[e.col+','+e.row]=true;
     while (frontier.length){
       const [cc,cr,cd]=frontier.shift(); if (cd>=mp) continue;
       hexNeighbors(cc,cr).forEach(([nc,nr])=>{
         const key=nc+','+nr; if (seen[key]) return; seen[key]=true;
         if (this.stackAt(nc,nr)) return; if (this.isCastleBlocked(nc,nr)) return;
-        const terr=this.terrainMap[key]; if (terr==='sky') return; if (terr==='water'&&!this.naval) return;
+        if (fieldTerrainBlocked(this.terrainMap[key],this.naval)) return;
         const climb=this._climbCost(nc,nr,e); if (climb===Infinity) return;
         const nd=cd+Math.max(1,climb);
         if (nd>mp && !(cd===0 && climb>1)) return; // 崩れた塁は守兵にとっても急坂
-        const d=hexDist(nc,nr,gc,gr);
+        const d=near(nc,nr);
         if (d<bestD){ bestD=d; bestHex=[nc,nr]; }
         if (this._isSlopeCell(nc,nr)) return;
         frontier.push([nc,nr,nd]);
@@ -19103,19 +19475,20 @@ class BattleScene extends GameKit.Scene {
       let nearest=null, nd=1e9;
       foes.forEach(a=>{ const d=hexDist(e.col,e.row,a.col,a.row); if(d<nd){nd=d;nearest=a;} });
       if (nearest){
-        const mp=this._stackMove(e); let bestHex=null, bestD=hexDist(e.col,e.row,nearest.col,nearest.row);
+        const mp=this._stackMove(e); let bestHex=null;
+        const near=this._nearnessTo(nearest.col,nearest.row,e.col,e.row,this.siege&&e.side==='atk'); let bestD=near(e.col,e.row);
         // 単純：移動力内で最も敵に近づける隣接探索（BFS浅め）。石垣・土塁は急坂なので登坂コストを払う。
         let frontier=[[e.col,e.row,0]]; const seen={}; seen[e.col+','+e.row]=true;
         while (frontier.length){
           const [cc,cr,cd]=frontier.shift(); if (cd>=mp) continue;
           hexNeighbors(cc,cr).forEach(([nc,nr])=>{
             if (seen[nc+','+nr]) return; seen[nc+','+nr]=true;
-            if (this.stackAt(nc,nr)) return; if (this.isCastleBlocked(nc,nr)) return; const terr=this.terrainMap[nc+','+nr]; if(terr==='sky') return; if(terr==='water' && !this.naval) return;
+            if (this.stackAt(nc,nr)) return; if (this.isCastleBlocked(nc,nr)) return; if (fieldTerrainBlocked(this.terrainMap[nc+','+nr],this.naval)) return;
             const climb=this._climbCost(nc,nr,e); if (climb===Infinity) return;
             const nd=cd+Math.max(1,climb);
             // 取り付きは移動力を使い切れば一手で登れる（cd===0）が、それ以上の道のりでは移動力が要る
             if (nd>mp && !(cd===0 && climb>1)) return;
-            const d=hexDist(nc,nr,nearest.col,nearest.row);
+            const d=near(nc,nr);
             if (d<bestD){ bestD=d; bestHex=[nc,nr]; }
             if (this._isSlopeCell(nc,nr)) return; // 坂の上で足が止まる（そこから先へは進めない）
             frontier.push([nc,nr,nd]);
@@ -19221,10 +19594,11 @@ class BattleScene extends GameKit.Scene {
         if (this.siege && s.side==='atk' && this.keepHex){ goal={col:this.keepHex[0], row:this.keepHex[1]}; }
         else { foes.forEach(e=>{ const d=hexDist(s.col,s.row,e.col,e.row); if (d<gd){ gd=d; goal=e; } }); }
         if (goal){
-          let bestHex=null, bestD=hexDist(s.col,s.row,goal.col,goal.row);
+          const near=this._nearnessTo(goal.col,goal.row,s.col,s.row,this.siege&&s.side==='atk');
+          let bestHex=null, bestD=near(s.col,s.row);
           for (const k in this.reach){
             const [c,r]=k.split(',').map(Number);
-            const d=hexDist(c,r,goal.col,goal.row);
+            const d=near(c,r);
             if (d<bestD){ bestD=d; bestHex=[c,r]; }
           }
           // 攻城戦: 天守へ真っ直ぐ近づける道が無いときは「未破壊の城門・柵に取り付ける位置」を目指す。
@@ -19414,7 +19788,7 @@ class BattleScene extends GameKit.Scene {
     for (let r=0;r<HEX.rows;r++) for (let c=0;c<HEX.cols;c++){
       const key=c+','+r;
       // 戦場外(sky=地平線より上の空・遠景)は枠も塗りも描かない(駒が空中に見える問題の対策)
-      if (this.fieldLayout && this.terrainMap[key]==='sky') continue;
+      if (this._isOffBoard(c,r)) continue;
       const [x,y]=hexCenter(c,r);
       const cell=this.castleCells && this.castleCells[key];
       if (siege && cell) this._drawCastleCell(ctx, cell, x, y);
@@ -19447,7 +19821,9 @@ class BattleScene extends GameKit.Scene {
     ctx.save();
     this._hexPath(ctx,x,y);
     ctx.lineWidth=3.0; ctx.strokeStyle='rgba(8,12,20,0.34)'; ctx.stroke(); // 背景から浮かせる下敷き
-    if (pass==='blocked'){
+    if (pass==='blocked' && cell.kind==='cliff'){
+      ctx.lineWidth=2.8; ctx.strokeStyle=PASSABILITY_STROKE.cliff; ctx.stroke();
+    } else if (pass==='blocked'){
       ctx.lineWidth=4.5; ctx.strokeStyle=PASSABILITY_STROKE.blocked; ctx.stroke();
       ctx.save(); ctx.translate(x,y); ctx.scale(0.78,0.78); ctx.translate(-x,-y);
       this._hexPath(ctx,x,y); ctx.lineWidth=2.0; ctx.strokeStyle=PASSABILITY_STROKE.blocked; ctx.stroke();
@@ -19463,6 +19839,17 @@ class BattleScene extends GameKit.Scene {
   }
   // 野戦の地形をヘックスマーカーで描画（戦場グラフィックの手前に控えめに重ねる）。
   // _drawCastleCell と同じ流儀: 森=緑、山=土色、川=水色、水面=青の枠＋淡い塗りで背景画像と一致させる。
+  // 崖・山＝侵入不可。赤茶の斜線と二重枠で「登れない」ことを示す（呼び出し側で六角のパスを張っておく）
+  _drawCliffMark(ctx, x, y){
+    const s=HEX.size;
+    ctx.save();
+    ctx.fillStyle='rgba(46,24,18,0.34)'; ctx.fill(); ctx.clip();
+    ctx.beginPath();
+    for (let i=-2;i<=2;i++){ ctx.moveTo(x+i*s*0.42-s*0.5,y+s); ctx.lineTo(x+i*s*0.42+s*0.5,y-s); }
+    ctx.lineWidth=2; ctx.strokeStyle='rgba(214,120,96,0.26)'; ctx.stroke();
+    ctx.restore();
+    this._hexPath(ctx,x,y); ctx.lineWidth=2.8; ctx.strokeStyle=PASSABILITY_STROKE.cliff; ctx.stroke();
+  }
   _drawFieldCell(ctx, terr, x, y){
     if (!terr || terr==='plain') return;
     ctx.save();
@@ -19471,8 +19858,7 @@ class BattleScene extends GameKit.Scene {
       ctx.fillStyle='rgba(34,110,60,0.20)'; ctx.fill();
       ctx.lineWidth=2.6; ctx.strokeStyle='rgba(110,200,140,0.60)'; ctx.stroke();
     } else if (terr==='mountain'){
-      ctx.fillStyle='rgba(122,102,70,0.22)'; ctx.fill();
-      ctx.lineWidth=2.6; ctx.strokeStyle='rgba(200,176,130,0.65)'; ctx.stroke();
+      this._drawCliffMark(ctx,x,y);
     } else if (terr==='river'){
       ctx.fillStyle='rgba(30,90,140,0.20)'; ctx.fill();
       ctx.lineWidth=2.6; ctx.strokeStyle='rgba(130,198,236,0.60)'; ctx.stroke();
@@ -19495,6 +19881,8 @@ class BattleScene extends GameKit.Scene {
     if (cell.destroyed){
       // 崩した塁・破った門＝瓦礫。通れるようになったことは枠(破線)側で示す
       ctx.fillStyle='rgba(70,64,58,0.26)'; ctx.fill();
+    } else if (k==='cliff'){
+      this._drawCliffMark(ctx,x,y);
     } else if (k==='moat'){
       // 水堀の青塗りは「背景の城グラフィックが透けて見えること」を優先して薄く敷く
       ctx.fillStyle='rgba(24,72,116,0.16)'; ctx.fill();
@@ -19714,12 +20102,12 @@ class BattleScene extends GameKit.Scene {
      if(this.naval) T(ctx,'\u9752\u3044\u6c34\u9762= \u8239\u56e3\u306e\u79fb\u52d5\u30a8\u30ea\u30a2',36,218,{size:16,color:'#7dd3fc'});
      else if(this.battleType==='siege'){
        // 枠の色＝侵入可否の3分類（_drawPassabilityFrame と対応）。日英併記
-       T(ctx,'枠＝侵入可否  水色二重=侵入出来ない（水堀）  橙=破壊すれば侵入出来る（門・柵・城壁・石垣・土塁・櫓）',36,204,{size:14,color:'#dbe4ee'});
+       T(ctx,'侵入不可: 水色二重=水堀  赤茶の斜線=崖・山  ／  橙=破壊すれば侵入可（門・柵・壁・石垣・土塁・櫓）',36,204,{size:14,color:'#dbe4ee'});
        T(ctx,'細白=侵入出来る（曲輪・通路・馬出・空堀・天守）  白破線=破壊済み（侵入出来る）',36,224,{size:14,color:'#dbe4ee'});
-       T(ctx,'Frame: cyan=impassable / amber=breakable / white=passable / dashed=breached',36,243,{size:13,color:'#9fb2c6'});
+       T(ctx,'Cyan=water, red hatch=cliff (impassable) / amber=breakable / white=passable / dashed=breached',36,243,{size:13,color:'#9fb2c6'});
        T(ctx,'兵=塁上の守備兵  坂N=登坂コスト  金枠=天守',36,262,{size:14,color:'#dbe4ee'});
      }
-     else if(this.fieldLayout) T(ctx,'緑=森(守備+・移動遅)  /  土色=山(守備+・移動遅)  /  水色=川(移動遅)  /  青=水面(通行不可)',36,218,{size:16,color:'#dbe4ee'});
+     else if(this.fieldLayout) T(ctx,'緑=森(守備+) 水色=浅瀬(移動遅) ／ 侵入不可: 青=深い水 赤茶の斜線=山・崖',36,218,{size:16,color:'#dbe4ee'});
     T(ctx,'\u30e9\u30a6\u30f3\u30c9 '+this.round+' / '+this.maxRounds+'  '+(this.phase==='player'?(this.delegated?'\u81ea\u8ecd\u30bf\u30fc\u30f3\uff08\u59d4\u4efb\u4e2d\uff09':'\u81ea\u8ecd\u30bf\u30fc\u30f3'):'\u6575\u8ecd\u30bf\u30fc\u30f3'),36,82,{size:22,color:this.delegated?'#67e8f9':'#9fb2c6'});
     if(this.isNaval) T(ctx,'\u2693 \u6d77\u6226\u30fb\u6c34\u8ecd\u652f\u63f4 +'+Math.round(this.navalBonus*100)+'% / Naval support',W/2-180,42,{size:22,weight:'bold',color:'#7dd3fc'});
     if(this.diplomacyBonus>0) T(ctx,'\u2691 \u5916\u4ea4\u5171\u95d8\u30fb\u5175\u7ad9 +'+Math.round(this.diplomacyBonus*100)+'%',W/2+180,42,{size:22,weight:'bold',color:'#86efac'});
