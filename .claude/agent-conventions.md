@@ -90,6 +90,7 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 | `notebook.html`（AI Notebook・貼り付けた本文を外部のAIへ送る） | `node scripts/verify-notebook.mjs`（`--inject` で故障注入12種） |
 | `kotonoha.html` / `kotonoha-lang.js`（ことのは・自作言語の学習環境） | `node scripts/verify-kotonoha.mjs`（`--inject` で故障注入10種／`--core-only` は言語コアのみでブラウザ不要） |
 | `hyakki.html` / `assets/hyakki/`（百鬼演武録） | `node scripts/verify-hyakki.mjs`（`--inject` で故障注入11種） |
+| `mahjong.html` / `assets/js/mahjong/**` / `assets/mahjong-table/`（AI麻雀） | `node scripts/verify-mahjong.mjs`（`--inject` で故障注入21種／`--core-only` はルールとAIだけ） |
 | `receipt-ocr.html` | `node scripts/verify-receipt-ocr.mjs`（OCRの精度に手を入れたら `--ocr` も） |
 | `oshikatsu.html` | `node scripts/verify-oshikatsu.mjs`（見た目を変えたら `--shots DIR` で撮って目視。`--inject` で故障注入） |
 | `health-log.html` / `health-log.webmanifest`（ヘルスログ・PWA） | `node scripts/verify-health-log.mjs`（`--inject` で故障注入6種）＋ `node scripts/verify-service-worker.mjs`（SW事前キャッシュ・通知タップに触れたとき） |

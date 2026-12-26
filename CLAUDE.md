@@ -9,6 +9,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `shogi.html` — 将棋パズル
+- `mahjong.html` — AI麻雀（ルール `assets/js/mahjong/core.js`／打ち手 `ai.js`／描画 `view.js`／進行 `game.js`／役一覧 `guide.js`。絵は `assets/mahjong-table/`）
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
 - `notebook.html` — AI Notebook（貼り付けたテキストをAIが要約・アウトライン化。**生成ボタンを押したときだけ**本文を外部へ送る＝最大5件・合計20,000文字を `cloudflare-worker/notebook-worker.js`（別Worker `notebook-proxy`、`wrangler-notebook.toml`）経由で Workers AI へ。資料と結果は localStorage に残る。送信の説明は `privacy.html` §3-2。CDN の `marked`・`dompurify` には sha384 の `integrity` が付く。**`ai-proxy` 用のデプロイには含まれず、別にデプロイが要る**）
@@ -701,6 +702,21 @@ node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から
 - **当たりは両者ぶんを先に判定してから適用する**。適用中は1人目の処理で2人目の技（`f.atk`）が消えるので、判定時の技を一覧に入れて渡す（入れ忘れると相打ちの瞬間に例外で落ちる）
 - 入力は入力元（キー/タッチ/パッド）ごとに持つ。1つにまとめると、つないだだけのパッドがタッチ入力を毎フレーム消す
 - 検査の窓口は `window.HYAKKI`（`__HYAKKI_TEST` のときだけ）。`__HYAKKI_FREEZE` で進行を止め、`tick()` を直接回せる
+
+## AI麻雀（mahjong.html）の必須チェック（mahjong.html / assets/js/mahjong/ / assets/mahjong-table/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-mahjong.mjs              # 役・符・フリテン・カン・流局→AIが見えない牌を使わない→自動対局→描画・マウス/キー/タッチ・待った・続きから・壊れた保存・画面幅（約15秒）
+node scripts/verify-mahjong.mjs --inject     # 故障を21種仕込んで ❌ が出ることを確認（約30秒）
+node scripts/verify-mahjong.mjs --core-only  # ルールとAIだけ（ブラウザ不要）
+node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す（HG行書体が要る）
+```
+
+- **「起動して例外0件」では何も分からなかった**。旧版はカンをするとゲームが止まり、風牌・四喜和・緑一色などが役にならず、強いAIは山の残りを直接見ていた
+- **AI（`ai.js`）は自分の手・河・副露・ドラ表示だけを使う**。`S.wall` や他家の `S.hands` を読まない（検査が、見えない牌を入れ替えても同じ手を選ぶかを見る）
+- **局面 `S` は素の JSON のまま保つ**。保存と「待った」がそのまま複製する。項目を足したら `revive()` の検疫にも足す
+- **タッチでは指を離すたびに `pointerleave` が来る**。選択を外す処理はマウスのときだけにする（外すと「2回目で捨てる」が永遠に成立せず、例外も出ない。2026-12-27）
+- `assets/js/mahjong/*.js` を変えたら `mahjong.html` の `?v=` を上げる（sw.js は cache-first）。検査の窓口は `window.MAHJONG`（`__MJ_TEST` のときだけ）
 
 ## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）
 
