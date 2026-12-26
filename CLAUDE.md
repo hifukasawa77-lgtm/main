@@ -217,8 +217,8 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
 ## 太平風雲記の必須チェック（taihei.html / assets/taihei/ を触ったら必ず実行）
 
 ```bash
-node scripts/verify-taihei-boot.mjs            # 実クリックで開始→内政→月送り／札／国の位置／合戦／効果音／保存／かんたん・名将録／390px／全時代（56項目・約20秒）
-node scripts/verify-taihei-boot.mjs --inject   # 故障を13種仕込んで、狙った検査が ✗ になることを確認
+node scripts/verify-taihei-boot.mjs            # 実クリックで開始→内政→月送り／札／国の位置／合戦／効果音／保存／かんたん・名将録／手ほどき・計略・短編・実績／映像／390px／全時代（75項目・約40秒）
+node scripts/verify-taihei-boot.mjs --inject   # 故障を16種仕込んで、狙った検査が ✗ になることを確認
 node scripts/verify-taihei-balance.mjs         # 最終年まで進めて停止・膠着・一強がないか
 python3 scripts/build-taihei-map.py --cache <作業フォルダ>  # 地図の作り直し（標高を取得・約80秒）→ gen-taihei-provinces.mjs → gen-taihei-embed.mjs の順に続ける
 node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用の画像を撮り直し、目で見る
@@ -231,6 +231,8 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 - **表の検索に利用者の保存データをそのまま使わない**。`FACILITIES['constructor']` は真になり、壊れた保存で起動ごと落ちた。`migrateState()` で表の prototype を外している
 - **標準は「かんたん」（`prefs.simple`・`st.simple`）**。命令は 育てる／兵を集める／兵を移す／攻める の4つで、恩賞・治安・普請・朝廷は `stewardTurn()`・`grow()` が片づける。設定で「くわしい」に切り替わる。命令や札を足すときは両方の表示を確かめる
 - **名将録（`gamekit:taihei:meisho`）は周回をまたいで残る**。`MEISHO` の並びは変えてよいが id は消さない。読むときは必ず `App.heroes()` を通す（知らない id を捨てる）
+- **出来事の映像は動画ファイルではない**（`js/movie.js`。絵を材料に30秒ぶんをその場で描く）。`drawFrame(g, W, H, t)` は時刻だけで絵が決まる作りを崩さない（検査と書き出しが同じ関数を使う）
+- **計略は `PLANS`（出陣前に選ぶ）と `BT.tactics`（盤の上）で同じ id**。勝ち目への効きは `planMul()`、盤の効きは `BattleModel.tactic()`。**規則や難しさを変えたら `node scripts/gen-taihei-short-goals.mjs` で短編の目標を測り直す**（手で決めた目標は「初月で達成」か「届かない」に偏った）
 - 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
 
 ## 幕末風雲記の必須チェック（bakumatsu.html / game.js / bakumatsu.css を触ったら必ず実行）

@@ -701,13 +701,28 @@ function campCombatMul(state, campId, foeId) {
   if (campId !== state.playerCamp && foeId === state.playerCamp) m *= difficultyOf(state).foe;
   return m;
 }
+/* 季節・性格・計略 */
+function seasonOf(month) { return [12, 1, 2].includes(month) ? 'winter' : month <= 5 ? 'spring' : month <= 8 ? 'summer' : 'autumn'; }
+function seasonMul(state, toId) { const t = DATA.provById[toId].terrain; return seasonOf(state.month) === 'winter' && t === 'mountain' ? 0.88 : state.month === 6 ? 0.95 : 1; }
+function traitOf(g) { const s = g.stats; if (s.suiren >= 45) return 'umi'; return s.chiryaku >= s.busou && s.chiryaku >= s.tosotsu ? 'chi' : s.busou >= s.tosotsu ? 'mou' : 'ryo'; }
+function planOf(order, side) { const k = order.plan && order.plan[side]; return typeof k === 'string' && Object.prototype.hasOwnProperty.call(PLANS, k) && (side === 'def' || !PLANS[k].def) ? k : null; }
+function planMul(state, order, side) {
+  const k = planOf(order, side); if (!k) return 1;
+  const ev = order.kind === 'event', to = state.provinces[order.toId], land = DATA.provById[order.toId].terrain, fort = side === 'atk' && (ev ? (order.fort || 0) > 0 : defenceInfo(state, to).castle > 0), wet = state.month === 6, defT = order.defTroops != null ? order.defTroops : to.garrison, few = side === 'atk' ? order.troops < defT : defT < order.troops;
+  let v = { fire: 0.1 + (fort ? 0.09 : 0) - (wet ? 0.07 : 0) + (seasonOf(state.month) === 'autumn' ? 0.03 : 0), kagyu: 0.14 + (land === 'mountain' ? 0.08 : 0) - (fort ? 0.05 : 0), youchi: 0.1 + (few ? 0.09 : 0), mizu: 0.09 + (land === 'plain' ? 0.06 : land === 'mountain' ? -0.05 : 0) + (wet ? 0.08 : 0), rakuseki: 0.08 + (land === 'mountain' ? 0.09 : 0) + (side === 'def' && !ev && defenceInfo(state, to).castle ? 0.05 : 0) }[k];
+  const g = state.generals[side === 'atk' ? order.genId : order.defGenId], t = g && traitOf(g); v *= 0.7 + (g ? g.stats.chiryaku : 30) / 150; if (t === 'chi' || (t === 'umi' && k === 'mizu')) v *= 1.3;
+  return 1 + v;
+}
+/* 計略の支度金を払って合戦に付ける */
+function setPlan(state, order, side, k) { const camp = side === 'atk' ? order.campId : order.defCampId, c = state.camps[camp]; if (!k || !planOf({ plan: { [side]: k } }, side) || planOf(order, side) || !c || c.gold < PLANS[k].cost) return false; c.gold -= PLANS[k].cost; order.plan = Object.assign({}, order.plan, { [side]: k }); return true; }
+const skillMul = (g) => (g && HERO_SKILLS[g.id] ? 1.04 : 1);
 function battlePowers(state, order) {
   const to = state.provinces[order.toId], ev = order.kind === 'event', gA = state.generals[order.genId], gD = state.generals[order.defGenId];
   const d = ev ? { land: 1.15, fort: (order.fort || 0) * 0.25, stand: 1 } : defenceInfo(state, to);
   const defT = order.defTroops != null ? order.defTroops : to.garrison;
   return {
-    atk: order.troops * generalMul(gA) * trainMul(order.train) * campCombatMul(state, order.campId, order.defCampId),
-    def: Math.max(1, defT) * generalMul(gD) * trainMul(ev ? 55 : to.train) * d.land * (1 + d.fort) * d.stand * campCombatMul(state, order.defCampId, order.campId),
+    atk: order.troops * generalMul(gA) * trainMul(order.train) * campCombatMul(state, order.campId, order.defCampId) * seasonMul(state, order.toId) * planMul(state, order, 'atk') * skillMul(gA),
+    def: Math.max(1, defT) * generalMul(gD) * trainMul(ev ? 55 : to.train) * d.land * (1 + d.fort) * d.stand * campCombatMul(state, order.defCampId, order.campId) * planMul(state, order, 'def') * skillMul(gD),
   };
 }
 function winChance(state, order) { const p = battlePowers(state, order), r = Math.pow(p.atk / p.def, 2.6); return clamp(r / (1 + r), 0.01, 0.99); }
@@ -1014,10 +1029,16 @@ function leadingCamp(state) {
   return { campId: id, provinces: Math.max(0, best), ratio: totalProvinceCount(state) ? Math.max(0, best) / totalProvinceCount(state) : 0 };
 }
 /* 自分の勢力にとっての勝敗と評定 */
+/* 短編を始める。目標は時代と家ごとに測った値 */
+function startShort(state) { const n = campProvinces(state, state.playerCamp).length; state.short = { goal: Math.max(n + 1, SHORT.goals[state.scenarioId + ':' + state.playerCamp] || n + 3), until: SHORT.turns }; return state.short; }
 function evaluateRun(state) {
   const me = state.playerCamp, camp = state.camps[me], n = campControlledProvinceCount(state, me), end = state.ending;
   const court = camp.court, start = playableCamps(state.scenarioId).find((c) => c.id === me), grew = n - (start ? start.provinces : 1);
   let verdict = 'draw';
+  if (state.short && end !== 'ruin') { // 短編は、早く届くほど高い評定
+    const won = end === 'short_win', left = Math.max(0, state.short.until - state.turn), score = Math.max(0, Math.round((won ? 700 : 150) + left * 60 + grew * 30 + (camp.battleWins || 0) * 5));
+    return { verdict: won ? 'victory' : grew > 0 ? 'draw' : 'defeat', score, rank: won ? (left >= 8 ? 'S' : left >= 3 ? 'A' : 'B') : grew > 0 ? 'C' : 'D', provinces: n, grew };
+  }
   if (end === 'ruin') verdict = 'defeat';
   else if (end === 'nancho_unification') verdict = court === 'nancho' ? 'victory' : 'defeat';
   else if (end === 'hokucho_unification') verdict = court === 'hokucho' ? 'victory' : 'defeat';
@@ -1160,7 +1181,7 @@ function migrateState(raw) {
   if (raw.version === SAVE_VERSION) {
     for (const [k, r] of Object.entries(raw.relations || {})) if (r && k.split('|').every((x) => st.camps[x])) st.relations[k] = { v: num(r.v, 0, -100, 100), truceUntil: num(r.truceUntil, -1, -1, 9999), ally: !!r.ally };
     const okOrder = (o) => o && (o.kind === 'war' || (o.kind === 'event' && TIMELINE_EVENTS.some((e) => e.id === o.eventId))) && st.camps[o.campId] && st.provinces[o.toId] && st.provinces[o.fromId] && Number.isFinite(o.troops) && (o.kind === 'event' || (Array.isArray(o.parts) && o.parts.length && o.parts.every((x) => x && st.provinces[x.id] && Number.isFinite(x.troops))));
-    st.pending = (Array.isArray(raw.pending) ? raw.pending : []).filter(okOrder);
+    st.pending = (Array.isArray(raw.pending) ? raw.pending : []).filter(okOrder); for (const o of st.pending) o.plan = { atk: planOf(o, 'atk'), def: planOf(o, 'def') };
     st.offers = (Array.isArray(raw.offers) ? raw.offers : []).filter((o) => o && st.camps[o.from]);
     st.localEvent = raw.localEvent && LOCAL_EVENTS.some((e) => e.id === raw.localEvent.id) && st.provinces[raw.localEvent.prov] ? { id: raw.localEvent.id, prov: raw.localEvent.prov } : null;
     st.autoDomestic = !!raw.autoDomestic; st.simple = !!raw.simple; st.lastBudget = raw.lastBudget && Number.isFinite(raw.lastBudget.net) ? raw.lastBudget : null;
@@ -1170,6 +1191,7 @@ function migrateState(raw) {
     for (const g of Object.values(st.generals)) if (!g.dead) placeGeneral(st, g);
     updateGeneralLifeCycle(st);
   }
+  st.short = raw.short && Number.isFinite(raw.short.goal) && Number.isFinite(raw.short.until) ? { goal: Math.round(clamp(raw.short.goal, 1, 66)), until: Math.round(clamp(raw.short.until, 1, 200)) } : null;
   st.version = SAVE_VERSION;
   return st;
 }
@@ -1349,6 +1371,7 @@ function endTurn(state) {
 function runDelegate(state) { let guard = 12; while (state.ap > 0 && guard-- > 0) if (!autoDomesticStep(state, state.playerCamp, 100)) break; }
 function settleTurn(state) {
   if (state.ending) return state.ending;
+  if (state.short) { const n = campProvinces(state, state.playerCamp).length; if (!n) return (state.ending = 'ruin'); return (state.ending = n >= state.short.goal ? 'short_win' : state.turn >= state.short.until ? 'short_end' : null); }
   state.ending = checkEndings(state) || (state.turn >= scenarioOf(state).maxTurns ? 'scenario_end_fallback' : null);
   return state.ending;
 }
@@ -1367,6 +1390,7 @@ function resolvePending(state, order, res) {
 }
 
 const Rule = {
+  seasonOf, seasonMul, traitOf, planOf, planMul, setPlan, startShort, winChance, battlePowers,
   grow, growCost, stewardTurn, canInvite, inviteGuest,
   buildState, applyActions, applyOneAction, endTurn, settleTurn, aiTurn, courtPropose, issueTobatsurei, grantKani, kaniChance, accrueLandDesire, contribution, recordContribution, evaluateReward, expectedReward,
   adjustLoyalty, checkDefection, pickDefectionTarget, defect, persuade, persuadeChance, hireAkutou, akutouCommand, akutouChance, checkTimelineEvents, checkEndings, dequeueCutscenes, leadingCamp, evaluateRun,

@@ -46,6 +46,7 @@ if (SCENE === 'map') {
   await page.evaluate(() => {
     const { App, Rule } = window.TAIHEI_DEBUG;
     localStorage.setItem('gamekit:taihei:seenHelp2', 'true');
+    App.setPref('movie', false);
     App.enter(Rule.buildState({ playerCamp: 'ashikaga', scenarioId: 'nanboku', seed: 3 }));
     document.querySelectorAll('dialog').forEach((d) => d.remove());
     App.select(null, true); App.map.pad = { l: 0, r: 0, t: 0, b: 0 };

@@ -13,7 +13,7 @@
 
 ## js/ ・ taihei.css
 
-- `data.js` データ／`rules.js` 規則と保存／`battle.js` 合戦／`map.js` 全国地図／`sfx.js` 効果音／`app.js` 画面と進行
+- `data.js` データ／`rules.js` 規則と保存／`battle.js` 合戦／`map.js` 全国地図／`sfx.js` 効果音／`movie.js` 出来事の映像（30秒）／`more.js` 手ほどき・計略の札・実績・戦果の絵／`app.js` 画面と進行
 - 効果音35種は Web Audio でその場で合成する。音声ファイル・外部素材は使っていない
 
 ## tokens/ ・ icons/
