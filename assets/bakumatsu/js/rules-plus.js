@@ -52,13 +52,13 @@
   C.reward = { id: 'reward', group: '内政', name: '労い', en: 'Reward a retainer', icon: '労', ap: 0, args: 'person', desc: '禄や刀を与え、忠誠を高める（行動力は使わない・月に一度）', cost: () => 40, check: (S, a) => (S.feted === S.turn ? no('労うのは月に一度まで') : !S.roster.length ? no('召し抱えた人物がいない') : a && !S.roster.includes(a.id) ? no('その人物はいない') : yes), run: (S, a) => { S.feted = S.turn; S.loyal[a.id] = clamp(R.loyal(S, a.id) + 16); return {}; }, logf: (S, a) => `${R.person(a.id).name}に刀を与えた（忠誠 ${int(S.loyal[a.id])}）。`, art: 'retain' };
   const baseAssign = R.assign; R.assign = (S, post, id) => { if (id && R.hurt(S, id)) return; baseAssign(S, post, id); };
   R.guardOk = (S) => S.year >= 1862 && S.year <= 1868;
-  const leave = (S, id) => { S.roster = S.roster.filter((x) => x !== id); Object.keys(S.post).forEach((k) => { if (S.post[k] === id) delete S.post[k]; }); S.gone.push(id); delete S.loyal[id]; };
+  const leave = (S, id) => { S.roster = S.roster.filter((x) => x !== id); Object.keys(S.post).forEach((k) => { if (S.post[k] === id) delete S.post[k]; }); S.gone.push(id); delete S.loyal[id]; delete S.hurt[id]; };
 
   /* ---- 申し入れ ---- */
   R.bargain = (S) => { const x = R.armory(S).filter((y) => !y.why && y.k !== 'gatling' && y.w.power > (y.k === 'weapon' ? B.WEAPONS[S.weapon].power : B.CANNONS[S.cannon].power)).sort((a, b) => b.w.power - a.w.power)[0]; return x && Object.assign(x, { price: int(x.cost * 0.62) }); };
   R.exile = (S, f) => { const l = R.pool(S).filter((p) => B.HOME[p.faction] === f && !B.LORDS.includes(p.id)); return l.length ? l[S.turn % l.length].id : null; };
   R.offer = (S) => { const o = S.offer && B.offerById[S.offer.id], f = S.offer && F[S.offer.f]; if (!o || !f || !R.alive(S, f.id) || !o.when(S, f.id, R)) { S.offer = null; return null; } const need = o.yes.deal ? R.bargain(S).price : o.yes.need || 0; return { o, f, text: o.text(f.name, S, R, f.id), need, can: S.gold >= need }; };
-  const makeOffer = (S) => { const bag = []; R.others(S).forEach((f) => B.OFFERS.forEach((o) => { if (o.only && o.only !== f.id) return; if (S.flags['o_' + o.id] > S.turn) return; if (o.when(S, f.id, R)) bag.push({ id: o.id, f: f.id, w: o.w * (o.only ? 5 : 1) * (LINK_OF(S, f.id) ? 2.2 : 1) }); })); let t = R.rnd(S) * bag.reduce((n, x) => n + x.w, 0); return bag.find((x) => (t -= x.w) <= 0) || null; };
+  const makeOffer = (S) => { const bag = []; R.others(S).forEach((f) => B.OFFERS.forEach((o) => { if (o.only && o.only !== f.id) return; if (S.flags['o_' + o.id] > S.turn) return; if (o.when(S, f.id, R)) bag.push({ id: o.id, f: f.id, w: o.w * (o.only ? 5 : 1) * (LINK_OF(S, f.id) ? 2.2 : 1) }); })); let t = R.rnd(S) * bag.reduce((n, x) => n + x.w, 0); const g = bag.find((x) => (t -= x.w) <= 0); return g ? { id: g.id, f: g.f } : null; };
   const LINK_OF = (S, f) => R.sitesOf(S, f).some((x) => LINK[x.id].some((n) => S.control[n.id] === S.faction));
   R.answer = (S, ok) => {
     const x = R.offer(S); if (!x) return null; const a = ok && x.can ? x.o.yes : x.o.no, f = x.f.id, was = { ...S }; let text = a.log; const troops = R.troopsOf(S, S.faction);
