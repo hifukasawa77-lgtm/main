@@ -284,7 +284,7 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-bakumatsu-map.mjs    # 拠点37件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入16種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入19種）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```

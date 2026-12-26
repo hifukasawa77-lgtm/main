@@ -16,7 +16,10 @@
   const read = (k) => { try { const x = JSON.parse(get(k) || 'null'), S = R.parse(x); return S ? { S, at: typeof x.at === 'number' && isFinite(x.at) ? x.at : 0 } : null; } catch (e) { return null; } };
   const slots = () => [...['auto', '1', '2', '3'].map((n) => ({ key: KEY + n, name: n === 'auto' ? '自動の記録' : `記録${'一二三'[n - 1]}`, en: n === 'auto' ? 'Autosave' : `Slot ${n}`, n })), ...[OLD, OLD + ':1', OLD + ':2', OLD + ':3'].map((key, i) => ({ key, name: i ? `旧版の記録${'一二三'[i - 1]}` : '旧版の記録', en: 'Older version', old: 1 }))].map((x) => Object.assign(x, { got: read(x.key) }));
   let warned = false;
-  A.save = (n = 'auto') => { if (!A.S) return false; const ok = put(KEY + n, JSON.stringify(Object.assign({}, A.S, { at: Date.now() }))); if (!ok && !warned) { warned = true; U.toast({ text: 'この端末では記録を残せません。閉じると進み具合が消えます。', bad: 1, ms: 6000 }); } return ok; };
+  /* 合戦の途中の盤は記録しない。出した兵は城から引かれ、行き先は合戦の側だけが知っているので、
+   * そのまま残すと、読み直したときに兵が消える。片づくまでは、始める前の盤（hold）を記録する */
+  let hold = null; const keep = () => { hold = JSON.stringify(A.S); };
+  A.save = (n = 'auto') => { if (!A.S) return false; const ok = put(KEY + n, JSON.stringify(Object.assign({}, hold ? JSON.parse(hold) : A.S, { at: Date.now() }))); if (!ok && !warned) { warned = true; U.toast({ text: 'この端末では記録を残せません。閉じると進み具合が消えます。', bad: 1, ms: 6000 }); } return ok; };
   const when = (t) => { if (!t) return ''; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const slotRow = (x, onclick, off) => { const S = x.got && x.got.S; return h('button.d-row', { onclick, disabled: off, data: { slot: x.key } }, S ? crest(F[S.faction]) : h('span.crest.none'), h('span', null, h('b', null, x.name), h('small', null, S ? `${F[S.faction].name}・${D.date(S.year, S.month)}（${S.year}）・${R.mine(S).length}拠点` : '空き')), h('small', null, S ? `${R.diff(S).name} ${when(x.got.at)}` : '')); };
   A.loadBox = () => { const l = slots().filter((x) => x.got); modal({ title: '記録から再開', en: 'Continue', cls: 'small', body: l.length ? h('div.list', null, l.map((x) => slotRow(x, () => { U.close(); play(x.got.S); }))) : h('p', null, 'まだ記録がありません。') }); };
@@ -59,11 +62,11 @@
 
   A.invade = async (a) => {
     if (locked()) return; const S = A.S, g = A.gen, was = S.control[a.to], ok = R.can(S, 'invade', a); if (!ok.ok) { U.toast({ text: ok.reason, bad: 1 }); return; }
-    U.close(); busy = true; const x = R.invade(S, a); if (!x.ok) { busy = false; U.toast({ text: x.reason, bad: 1 }); return; } A.sheet = ''; A.refresh(); A.view.focus(a.to); A.view.addEffect({ from: a.from, to: a.to, color: F[S.faction].color }); U.sfx('horagai', 0.8); await nap(B.REDUCED.matches ? 100 : 1300); if (g !== A.gen) return;
+    U.close(); busy = true; keep(); const x = R.invade(S, a); if (!x.ok) { busy = false; hold = null; U.toast({ text: x.reason, bad: 1 }); return; } A.sheet = ''; A.refresh(); A.view.focus(a.to); A.view.addEffect({ from: a.from, to: a.to, color: F[S.faction].color }); U.sfx('horagai', 0.8); await nap(B.REDUCED.matches ? 100 : 1300); if (g !== A.gen) return;
     let go = true;
-    if (x.naval) { const c = await conduct(x.naval, { lead: h('p.lead', null, `${F[was].name}の艦隊が沖で待ち構えている。海を制しなければ、兵を上陸させられない。`) }); if (!c) return; const o = R.settleNaval(S, x.naval, c.r, x.spec); report(x.naval, o, c.auto); go = o.win; A.save(); A.refresh(); if (c.auto) await nap(900); if (g !== A.gen) return; }
+    if (x.naval) { const c = await conduct(x.naval, { lead: h('p.lead', null, `${F[was].name}の艦隊が沖で待ち構えている。海を制しなければ、兵を上陸させられない。`) }); if (!c) return; const o = R.settleNaval(S, x.naval, c.r, x.spec); report(x.naval, o, c.auto); go = o.win; A.refresh(); if (c.auto) await nap(900); if (g !== A.gen) return; }
     if (go) { const c = await conduct(x.spec, { lead: h('p.lead', null, `${SITE[a.to].name}へ攻め入る。${x.harass ? `海の上で敵の軍艦に襲われ、${num(x.harass)}人を失った。` : ''}${x.spec.ally ? `同盟の${F[x.spec.ally.f].name}も兵を出した。` : ''}`) }); if (!c) return; const o = R.settle(S, x.spec, c.r); report(x.spec, o, c.auto); }
-    busy = false; A.sel = a.to; A.save(); A.refresh(); flow();
+    busy = false; hold = null; A.sel = a.to; A.save(); A.refresh(); flow();
   };
 
   /* ---- 事件・防衛・申し入れ ---- */
@@ -91,9 +94,9 @@
     if (busy || !A.S) return; busy = true; const g = A.gen, S = A.S;
     try {
       if (rep && rep.news && rep.news.length) await news(rep.news); let n = 40;
-      while (g === A.gen && !S.over && n-- && (S.queue.length || S.pending)) { if (S.queue.length) await event(S.queue[0]); else await defend(); if (g !== A.gen) return; A.save(); A.refresh(); if (S.queue.length || S.pending) await nap(500); }
+      while (g === A.gen && !S.over && n-- && (S.queue.length || S.pending)) { keep(); if (S.queue.length) await event(S.queue[0]); else await defend(); if (g !== A.gen) return; hold = null; A.save(); A.refresh(); if (S.queue.length || S.pending) await nap(500); }
       if (g === A.gen && !S.over && S.offer) { await offer(); if (g === A.gen) { S.offer = null; A.save(); A.refresh(); } }
-    } finally { if (g === A.gen) busy = false; }
+    } finally { if (g === A.gen) { busy = false; hold = null; } }
     if (g === A.gen && S.over) ending();
   };
   const advance = () => {
@@ -116,7 +119,7 @@
 
   /* ---- 題字と支度 ---- */
   const step = (n) => { start.querySelectorAll('.step').forEach((e) => { e.hidden = e.dataset.step !== n; }); start.dataset.step = n; start.scrollTop = 0; };
-  const title = A.title = () => { A.gen++; busy = false; U.hush(); if (U.isOpen()) U.close(); A.sheet = ''; step('title'); const any = slots().some((x) => x.got); $('continue-start').hidden = !any; if (!start.open) start.showModal(); B.audio.bgm('theme'); };
+  const title = A.title = () => { A.gen++; busy = false; hold = null; U.hush(); if (U.isOpen()) U.close(); A.sheet = ''; step('title'); const any = slots().some((x) => x.got); $('continue-start').hidden = !any; if (!start.open) start.showModal(); B.audio.bgm('theme'); };
   let pick = { scenario: 'blackships', faction: 'satsuma', difficulty: 'normal' };
   const setup = () => {
     const el = $('step-setup'), sc = B.SCENARIOS.find((s) => s.id === pick.scenario), f = F[pick.faction], top = start.scrollTop;
@@ -131,7 +134,7 @@
   };
   const redo = () => { const a = document.activeElement, k = a && Object.entries(a.dataset || {})[0]; U.sfx('ui_click', 0.4); setup(); if (k) { const e = $('step-setup').querySelector(`[data-${k[0]}="${k[1]}"]`); if (e) e.focus({ preventScroll: true }); } };
   const play = async (S, fresh) => {
-    A.gen++; const g = A.gen; busy = false; A.S = S; A.sel = S.selected; A.tab = 'site'; A.sheet = ''; if (start.open) start.close(); if (U.isOpen()) U.close(); B.audio.bgm('map'); A.view.resize(); A.refresh(); A.view.showAll(true); A.save();
+    A.gen++; const g = A.gen; busy = false; hold = null; A.S = S; A.sel = S.selected; A.tab = 'site'; A.sheet = ''; if (start.open) start.close(); if (U.isOpen()) U.close(); B.audio.bgm('map'); A.view.resize(); A.refresh(); A.view.showAll(true); A.save();
     await nap(60); if (g !== A.gen) return; A.view.resize(); layout(); A.view.focus(SITE[A.sel].id, D.narrow() ? 0.5 : 0.8);
     if (S.over) return ending(); if (fresh && !U.prefs.tip) { U.pref('tip', true); await new Promise((ok) => { modal({ title: `${F[S.faction].name}を託す`, en: 'Before you begin', body: [h('ol.tips', null, HELP.slice(0, 3).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, 'くわしい遊び方は、右上の「指南」でいつでも読めます。')], foot: [btn('はじめる', 'Begin', () => U.close(), { main: 1 })], close: ok }); }); if (g !== A.gen) return; } flow();
   };

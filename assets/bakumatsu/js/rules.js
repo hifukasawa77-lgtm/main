@@ -324,11 +324,13 @@
     const S = R.newGame({ scenario: str(x.scenario, (v) => B.SCENARIOS.some((s) => s.id === v), 'blackships'), faction: x.faction, difficulty: str(x.difficulty, (v) => B.DIFFICULTIES.some((d) => d.id === v), 'normal'), seed: num(x.seed, 1, 4294967295, 7) }), v1 = x.v !== 2;
     S.year = int(num(x.year, 1853, 1869, S.year)); S.month = int(num(x.month, 1, 12, S.month)); S.turn = int(num(x.turn, 1, 999, 1));
     ['modern', 'prestige', 'people', 'hanron', 'kyotoInfluence', 'foreignDependency'].forEach((k) => { S[k] = num(x[k], 0, 100, S[k]); }); S.gold = int(num(x.gold, 0, 99999, S.gold)); S.queue = []; S.log = []; S.seen = {};
-    const ctl = x.control || x.regionControl; if (ctl && typeof ctl === 'object') B.SITES.forEach((s) => { const o = has(ctl, s.id) ? ctl[s.id] : null; if (typeof o === 'string' && has(F, o)) S.control[s.id] = o; });
+    const ctl = x.control; if (ctl && typeof ctl === 'object') B.SITES.forEach((s) => { const o = has(ctl, s.id) ? ctl[s.id] : null; if (typeof o === 'string' && has(F, o)) S.control[s.id] = o; });
     if (!mine(S).length) S.control[F[S.faction].seat] = S.faction;
     if (v1) { /* 旧版: 兵は総数だけ。持っていた拠点へ割り振る */
       const n = num(x.troops, 0, 200000, troopsOf(S, S.faction)), l = mine(S), sum = l.reduce((a, s) => a + s.income, 0); l.forEach((s) => { S.garrison[s.id] = Math.max(300, int(n * s.income / sum)); });
-      if (Array.isArray(x.recruited)) S.roster = [...new Set([...S.roster, ...x.recruited.filter((p) => typeof p === 'string' && has(PEOPLE, p))])].slice(0, 14);
+      /* 登用した人物も連れてくる。14人を超える分は腕の立つ者から。他藩の藩主は、いまの規則では召し抱えられない */
+      const top = (p) => Math.max(...PEOPLE[p].stats), old = (Array.isArray(x.roster) ? x.roster : []).filter((p) => typeof p === 'string' && has(PEOPLE, p) && !(B.LORDS.includes(p) && B.HOME[PEOPLE[p].faction] !== S.faction));
+      S.roster = [...new Set([...S.roster, ...old.sort((a, b) => top(b) - top(a))])].slice(0, 14);
       const yrs = S.year - 1853; S.auth = clamp(78 - yrs * 3.4); S.moment = clamp(8 + yrs * 4.6); if (S.year >= 1868) S.flags.boshin = true;
       Object.keys(S.npc).forEach((f) => { S.npc[f].modern = clamp(F[f].start.modern + yrs * 1.8); });
       B.EVENTS.forEach((e) => { if (e.y < S.year || (e.y === S.year && e.m < S.month)) S.seen[e.id] = 'past'; });
