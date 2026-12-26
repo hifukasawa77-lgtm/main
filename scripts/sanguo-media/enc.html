@@ -1,0 +1,23 @@
+<script type=module>
+import {Muxer,ArrayBufferTarget} from '/enc/mp4-muxer.js';
+const SR=44100;
+window.enc=async(name,loop,br,pre=.1,post=.3)=>{
+ const ac=new OfflineAudioContext(2,1,SR);const b=await ac.decodeAudioData(await (await fetch('/music/wav/'+name+'.wav')).arrayBuffer());
+ const L=b.length,p=loop?Math.round(pre*SR):0,q=loop?Math.round(post*SR):0,n=L+p+q,ch=[0,1].map(c=>{const s=b.getChannelData(c),o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=s[((i-p)%L+L)%L];return o;});
+ const m=new Muxer({target:new ArrayBufferTarget(),audio:{codec:'aac',sampleRate:SR,numberOfChannels:2},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+ let err;const e=new AudioEncoder({output:(c,d)=>m.addAudioChunk(c,d),error:x=>err=x});e.configure({codec:'mp4a.40.2',sampleRate:SR,numberOfChannels:2,bitrate:br});
+ const F=4096;for(let i=0;i<n;i+=F){const k=Math.min(F,n-i),d=new Float32Array(k*2);d.set(ch[0].subarray(i,i+k),0);d.set(ch[1].subarray(i,i+k),k);const a=new AudioData({format:'f32-planar',sampleRate:SR,numberOfFrames:k,numberOfChannels:2,timestamp:Math.round(i/SR*1e6),data:d});e.encode(a);a.close();if(e.encodeQueueSize>50)await new Promise(r=>setTimeout(r));}
+ await e.flush();if(err)throw err;m.finalize();const buf=m.target.buffer;await fetch('/save/'+name+'.m4a',{method:'POST',body:buf});
+ const d=await new OfflineAudioContext(2,1,SR).decodeAudioData(buf.slice(0));
+ // 遅延の測定: 相互相関
+ const x=b.getChannelData(0),y=d.getChannelData(0);let best=[-1,0];const a0=loop?0:0;const seg=8000,o0=loop?SR*5:Math.min(SR*.3|0,L/3|0);for(let lag=-100;lag<4000;lag++){let s=0,yy=0;for(let i=0;i<seg;i+=2){const v=y[o0+p+lag+i]||0;s+=x[o0+i]*v;yy+=v*v;}s/=Math.sqrt(yy+1e-9);if(s>best[0])best=[s,lag];}
+ // ループのつなぎ目の段差
+ let seam=null;if(loop){const A=Math.round(.1*SR),E=A+L;let dmax=0,ref=0;for(let i=0;i<2000;i++){dmax=Math.max(dmax,Math.abs(y[A+i]-y[E+i]));ref=Math.max(ref,Math.abs(y[A+i]));}seam=[dmax.toFixed(3),ref.toFixed(3)];}
+ return {name,dur:b.duration,out:d.duration,kb:buf.byteLength>>10,lag:best[1],seam};
+};
+window.mv=async(n)=>{const v=document.createElement('video');v.muted=true;v.src='/movie/out/'+n+'.mp4';await new Promise((r,j)=>{v.onloadeddata=r;v.onerror=()=>j(Error('video '+n));});
+ const c=document.createElement('canvas');c.width=1280;c.height=480;const g=c.getContext('2d');const T=[.6,2.5,5,7.5,10,12.5,14,14.9];for(let i=0;i<8;i++){v.currentTime=T[i];await new Promise(r=>v.onseeked=r);g.drawImage(v,i%4*320,(i>>2)*180,320,180);}
+ const a=await new OfflineAudioContext(2,1,44100).decodeAudioData(await (await fetch(v.src)).arrayBuffer());const y=a.getChannelData(0);let pk=0,s=0;for(const q of y){pk=Math.max(pk,Math.abs(q));s+=q*q;}
+ return {n,dur:v.duration,w:v.videoWidth,h:v.videoHeight,adur:a.duration,peak:pk.toFixed(2),rms:Math.sqrt(s/y.length).toFixed(3),img:c.toDataURL('image/jpeg',.8)};};
+window.ok=1;
+</script>

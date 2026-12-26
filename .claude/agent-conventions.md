@@ -74,7 +74,7 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 | 変更したファイル | 必須検査 |
 |---|---|
 | `sengoku.html` | `node scripts/verify-sengoku-boot.mjs` / `node scripts/verify-castle-csv.mjs` / `node scripts/verify-castle-layouts.mjs` / `node scripts/verify-map-assets.mjs` / `node scripts/verify-force-list.mjs` / `node scripts/verify-sengoku-balance.mjs` / `node scripts/verify-known-bug-patterns.mjs` / `node scripts/verify-sengoku-affiliation.mjs` / `node scripts/verify-sengoku-presentation.mjs` |
-| `sanguo.html` | `node scripts/verify-sanguo-boot.mjs` / `node scripts/verify-known-bug-patterns.mjs` |
+| `sanguo.html` | `node scripts/verify-sanguo-boot.mjs` / `node scripts/verify-sanguo-plus.mjs` / `node scripts/verify-known-bug-patterns.mjs` |
 | `taihei.html` / `assets/taihei/`（js・css・map） | `node scripts/verify-taihei-boot.mjs`（`--inject` で故障注入）/ `node scripts/verify-taihei-balance.mjs` |
 | `genpei.html` | `node scripts/verify-genpei-boot.mjs` / `node scripts/verify-genpei-balance.mjs` / `node scripts/verify-genpei-kyoten.mjs` |
 | `bakumatsu.html` / `game.js` / `bakumatsu.css` / `bakumatsu-guide.js` | `node scripts/verify-bakumatsu-map.mjs` ＋ `node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 8`（複数の `--seed` で。無限ループ型の固まりは操作しないと出ない） |
