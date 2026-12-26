@@ -17,6 +17,9 @@ const open=(b,c,r)=>c>=0&&r>=0&&c<HEX.cols&&r<HEX.rows&&!b._isOffBoard(c,r)&&!b.
 function lane(b,s,t){ const a=hexCenter(s.col,s.row), z=hexCenter(t.col,t.row), n=hexDist(s.col,s.row,t.col,t.row), out=[]; for (let i=1;i<=n+2;i++){ const h=b._pickHex(a[0]+(z[0]-a[0])*i/n,a[1]+(z[1]-a[1])*i/n); if (!h||!open(b,h[0],h[1])) break; if (!out.some(o=>o[0]===h[0]&&o[1]===h[1])) out.push(h); } return out; }
 const laneOK=(b,s,t)=>{ const L=lane(b,s,t), at=L.findIndex(h=>h[0]===t.col&&h[1]===t.row); return at>=0&&!L.slice(0,at).some(h=>{ const o=b.stackAt(h[0],h[1]); return o&&o.side===s.side; }); };
 const lureSpot=(b,s)=>hexNeighbors(s.col,s.row).filter(([c,r])=>open(b,c,r)&&!b.stackAt(c,r));
+/* 挟み撃ち: 的をはさんで真向かいにいる味方 / 的に組み付いている味方 */
+const across=(b,s,e)=>{ for (let w=0;w<6;w++){ const h=downwind(e.col,e.row,w); if (h[0]!==s.col||h[1]!==s.row) continue; const o=downwind(e.col,e.row,[1,0,5,4,3,2][w]), m=b.stackAt(o[0],o[1]); return m&&m.side===s.side&&!m.dead&&!(m._stunT>0)?m:null; } return null; };
+const around=(b,s,e,n)=>b.stacks.filter(o=>o.side===s.side&&!o.dead&&!(o._stunT>0)&&hexDist(o.col,o.row,e.col,e.row)<=n);
 /* 計の一覧。why=使えないときの理由 / targets=狙える相手 / set=仕込むだけで成否なし */
 const PLOYS=[
   {id:'fire',jp:'火矢の計',en:'Fire Arrows',cost:2,base:.66,tip:'火は風下へ燃え広がる。味方も焼くので、風を見て放つ',why:b=>WET.includes(b.weather)?'雨や雪で火がつかない':'',none:'3マス以内に燃やせる敵がいない',targets:(b,s)=>foes(b,s,3).filter(e=>b.naval||!wetCell(b,e.col,e.row))},
@@ -27,9 +30,12 @@ const PLOYS=[
   {id:'discord',jp:'離間の計',en:'Sow Discord',cost:2,base:.56,tip:'隣り合う敵に疑いの種をまき、同士討ちをさせる',why:()=>'',none:'4マス以内に、隣り合う敵がいない',targets:(b,s)=>foes(b,s,4).filter(e=>mates(b,e).length)},
   {id:'empty',jp:'空城の計',en:'Open Gates',cost:2,base:.58,self:true,tip:'静かに門を開けておく。罠を疑った敵は、しばらく足を止める',why:(b,s)=>s.count>s.count0*.65?'兵が元の65%以下の隊だけが使える':!foes(b,s,3).length?'3マス以内に敵がいない':''},
   {id:'chain',jp:'連環の計',en:'Chained Ships',cost:2,base:.62,tip:'敵の船を鎖でつなぐ。動けなくなり、火は鎖を伝って広がる',why:b=>b.naval?'':'船の戦でしか使えない',none:'4マス以内に、隣り合う船がいない',targets:(b,s)=>foes(b,s,4).filter(e=>mates(b,e).length)},
-  {id:'straw',jp:'藁人形の計',en:'Straw Soldiers',cost:1,set:true,self:true,tip:'人形に矢玉を射させる。被害が減り、射られるたびに機を得る',why:(b,s)=>s._decoyT>0?'もう人形を立てている':''}
+  {id:'straw',jp:'藁人形の計',en:'Straw Soldiers',cost:1,set:true,self:true,tip:'人形に矢玉を射させる。被害が減り、射られるたびに機を得る',why:(b,s)=>s._decoyT>0?'もう人形を立てている':''},
+  {id:'pincer',jp:'掎角の計',en:'Horn and Heel',cost:2,base:.66,tip:'角をつかみ、足を引く。前と後ろから攻め、敵の動きを封じる',why:()=>'',none:'真向かいの味方と挟める敵がいない',targets:(b,s)=>foes(b,s,1).filter(e=>across(b,s,e))},
+  {id:'three',jp:'三方挟撃',en:'Three-Sided Assault',cost:2,base:.70,tip:'三つの隊で囲んで一度に攻める。囲まれた敵は隙だらけになる',why:()=>'',none:'三隊以上で囲んだ敵がいない',targets:(b,s)=>foes(b,s,1).filter(e=>around(b,s,e,1).length>=3)},
+  {id:'ten',jp:'十面埋伏の計',en:'Ambush on Ten Sides',cost:4,base:.60,max:1,tip:'敵を引き込み、伏せた兵が四方八方から立つ。まわりの敵も乱れる',why:b=>b.naval||b.siege?'野の戦でしか使えない':'',none:'味方三隊の5マス以内に入った敵がいない',targets:(b,s)=>foes(b,s,4).filter(e=>around(b,s,e,5).length>=3)}
 ];
-const byId={}; PLOYS.forEach(p=>byId[p.id]=p); const AUTO=['fire','ox','flood','discord','chain','feint'];
+const byId={}; PLOYS.forEach(p=>byId[p.id]=p); const AUTO=['fire','ox','flood','discord','chain','feint','pincer','three','ten'];
 function wits(b,side){ return b.stacks.reduce((m,s)=>s.side===side?Math.max(m,s.stat.chi||0):m,0); }
 function begin(b){ const st=b.state, w=((st.month||1)*7+(st.year||1560)*3+(b.battlefieldKey||'').length)%6, K={ki:{},used:{atk:{},def:{}},wind:w,fires:{},panel:false,aim:null,cut:null,runs:[],later:[],log:[]}; for (const s of ['atk','def']) K.ki[s]=2+(wits(b,s)>=75?1:0); return b.kei=K; }
 function check(b,id,s){
@@ -47,6 +53,7 @@ const say=s=>s.gen?s.name+'隊':s.name;
 function cast(b,game,id,s,t){
   const P=byId[id], K=b.kei, c=check(b,id,s); if (!c.ok||(!P.self&&!c.list.includes(t))) return null; const p=chance(b,id,s,t), ok=Math.random()<p, side=s.side, last=side===b.playerSide?2:1, W0=1.15; let sum=0;
   K.ki[side]-=P.cost; K.used[side][id]=(K.used[side][id]||0)+1; s.hasAttacked=s.hasMoved=s.commandUsed=true; s._schemed=b.round; b.selected=null; b.reach={}; b.targets={}; b.wallTargets={}; K.panel=false; K.aim=null; K.cut={id,side,gen:s.gen,name:say(s),ok,set:!!P.set,t:0}; SFX.play('ploy'); b._hitDelay=W0; const at=(d,fn)=>K.later.push({t:d,fn}), pos=o=>hexCenter(o.col,o.row), fx=b._fx();
+  const rush=(who,e)=>{ const z=pos(e); who.forEach((o,i)=>{ const a=pos(o); o._lunge={x:(z[0]-a[0])*.55,y:(z[1]-a[1])*.55,t:-(W0-.35+i*.09),d:.7}; }); at(W0-.1,()=>{ SFX.play('melee'); if (fx) fx.dust(z[0],z[1],10,HEX.size,0); }); };
   const E={
     fire(){ const all=t._chainT>0?b.stacks.filter(o=>o.side===t.side&&o._chainT>0):[t]; all.forEach(o=>{ sum+=harm(b,o,.13); K.fires[key(o.col,o.row)]={t:2,at:W0}; }); at(W0-.25,()=>{ SFX.play('fire'); all.forEach(o=>{ const q=pos(o); if (fx) fx.burn(q[0],q[1],HEX.size,0); }); }); },
     ox(){ const L=lane(b,s,t); K.runs.push({t:0,from:pos(s),to:hexCenter(...L[L.length-1])}); at(.35,()=>SFX.play('ox')); L.slice().reverse().forEach(h=>{ const o=b.stackAt(h[0],h[1]); if (!o||o.side===side) return; sum+=harm(b,o,.22); o._confusedT=Math.max(o._confusedT||0,last); o._shieldWall=false; const i=L.indexOf(h), n=L[i+1]; if (n&&!b.stackAt(n[0],n[1])){ o.col=n[0]; o.row=n[1]; } }); at(W0,()=>{ if (fx) L.forEach(h=>{ const q=hexCenter(...h); fx.dust(q[0],q[1],5,HEX.size,0); }); }); },
@@ -56,7 +63,10 @@ function cast(b,game,id,s,t){
     discord(){ const o=mates(b,t).sort((u,v)=>v.count-u.count)[0]; [[t,.12],[o,.12]].forEach(([u,f])=>{ sum+=harm(b,u,f); u._confusedT=Math.max(u._confusedT||0,last); float(b,u,'疑','#d9b8ff',W0-.3); }); at(W0,()=>SFX.play('melee')); },
     empty(){ foes(b,s,3).forEach(o=>{ o._stunT=Math.max(o._stunT||0,last); float(b,o,'…罠か？','#cfe6ff',W0); }); at(.8,()=>SFX.play('advice')); },
     chain(){ [t,...mates(b,t)].forEach(o=>{ o._chainT=3; float(b,o,'鎖','#d8dde3',W0); }); at(W0-.2,()=>SFX.play('gate')); },
-    straw(){ s._decoyT=2; }
+    straw(){ s._decoyT=2; },
+    pincer(){ const o=across(b,s,t); sum+=harm(b,t,.15); t._stunT=Math.max(t._stunT||0,last); t._shieldWall=false; rush([s,o],t); },
+    three(){ sum+=harm(b,t,.23); t._exposedT=1; t._shieldWall=false; rush(around(b,s,t,1),t); },
+    ten(){ const hit=b.stacks.filter(o=>o.side!==side&&!o.dead&&!o.ambush&&hexDist(o.col,o.row,t.col,t.row)<=2), q=pos(t); hit.forEach(o=>{ sum+=harm(b,o,o===t?.2:.12); o._confusedT=Math.max(o._confusedT||0,last); }); at(W0-.55,()=>{ SFX.play('ambush'); if (fx) for (let i=0;i<10;i++){ const a=i/10*6.283, z=[q[0]+Math.cos(a)*HEX.size*3.6,q[1]+Math.sin(a)*HEX.size*2.7]; fx.dust(z[0],z[1],3,HEX.size,0); fx.attack('bow',z,q,HEX.size); } }); at(W0,()=>SFX.play('melee')); float(b,t,'四方に伏兵','#ffd98a',W0); }
   };
   if (ok) E[id](); else { K.ki[foeSide(side)]=Math.min(MAX_KI,K.ki[foeSide(side)]+1); const o=t&&t!==s?t:foes(b,s,3)[0]||s; float(b,o,'看破','#ff9d86',W0); if (id==='ox'){ sum=-harm(b,s,.08); K.runs.push({t:0,from:pos(s),to:pos(s),back:true}); at(.35,()=>SFX.play('ox')); } }
   b._hitDelay=0; const who=say(s), msg=ok?(P.set?who+'が'+P.jp+'を仕込んだ / '+P.en+' set':P.jp+'！'+(sum>0?' 敵-'+sum:'')+' / '+P.en):(P.jp+'は見破られた。敵の機+1 / Seen through'); at(1.9,()=>{ if (!b.over) b._flash(msg); }); K.log.push({id,side,ok,p,sum});
@@ -70,7 +80,7 @@ function phase(b,game){
 }
 function downwind(c,r,w){ const even=r%2===0, D=[[1,0],[-1,0],[even?0:1,-1],[even?-1:0,-1],[even?0:1,1],[even?-1:0,1]][w]; return [c+D[0],r+D[1]]; }
 function auto(b,game,side,min){
-  let best=null; for (const s of b.stacks){ if (s.side!==side||s.ambush||s.dead||s.castlePost==='keep') continue; for (const id of AUTO){ const c=check(b,id,s); if (!c.ok) continue; for (const t of c.list){ const p=chance(b,id,s,t); if (p<min) continue; const hits=id==='ox'?lane(b,s,t).reduce((n,h)=>{ const o=b.stackAt(...h); return n+(o&&o.side!==side?o.count*.22:0); },0):id==='discord'?(t.count+mates(b,t)[0].count)*.12:id==='flood'?t.count*.17-b.stacks.reduce((n,o)=>n+(o.side===side&&hexDist(o.col,o.row,t.col,t.row)<=2&&byRiver(b,o)?o.count*.08:0),0):id==='fire'?t.count*.2:id==='chain'?t.count*.1:t.count*.08; const v=p*hits/byId[id].cost; if (v>0&&(!best||v>best.v)) best={v,id,s,t}; } } } return best?cast(b,game,best.id,best.s,best.t):null;
+  let best=null; for (const s of b.stacks){ if (s.side!==side||s.ambush||s.dead||s.castlePost==='keep') continue; for (const id of AUTO){ const c=check(b,id,s); if (!c.ok) continue; for (const t of c.list){ const p=chance(b,id,s,t); if (p<min) continue; const hits=id==='ox'?lane(b,s,t).reduce((n,h)=>{ const o=b.stackAt(...h); return n+(o&&o.side!==side?o.count*.22:0); },0):id==='discord'?(t.count+mates(b,t)[0].count)*.12:id==='flood'?t.count*.17-b.stacks.reduce((n,o)=>n+(o.side===side&&hexDist(o.col,o.row,t.col,t.row)<=2&&byRiver(b,o)?o.count*.08:0),0):id==='fire'?t.count*.2:id==='chain'?t.count*.1:id==='pincer'?t.count*.2:id==='three'?t.count*.26:id==='ten'?b.stacks.reduce((n,o)=>n+(o.side!==side&&!o.ambush&&hexDist(o.col,o.row,t.col,t.row)<=2?o.count*(o===t?.2:.12):0),0):t.count*.08; const v=p*hits/byId[id].cost; if (v>0&&(!best||v>best.v)) best={v,id,s,t}; } } } return best?cast(b,game,best.id,best.s,best.t):null;
 }
 /* 敵の番の終わり: 潜んでいた隊が襲いかかる */
 function spring(b,game){ const K=b.kei; if (!K) return; b.stacks.filter(s=>s._lurk).forEach(s=>{ s._lurk=false; const e=b.stacks.filter(o=>o.side!==s.side&&!o.dead&&hexDist(s.col,s.row,o.col,o.row)<=2).sort((u,v)=>v.count-u.count)[0]; if (!e) return; const n=harm(b,e,clamp(.16+(s.stat.bu||48)/900+s.count/Math.max(1,e.count)*.03,.16,.34)); e._exposedT=2; float(b,e,'伏兵！','#ffd98a',0); b._ployFx('ambush',e,'dust'); b._flash(say(s)+'の伏兵が襲いかかった 敵-'+n+' / Ambush sprung!'); K.log.push({id:'spring',side:s.side,ok:true,sum:n}); }); b._cleanupStacks(); }
@@ -80,11 +90,11 @@ function straw(b,d){ const K=b.kei; if (!K) return; K.ki[d.side]=Math.min(MAX_KI
 /* ---- 操作 ---- */
 const casters=b=>b.stacks.filter(s=>s.side===b.playerSide&&!s.hasAttacked&&!(s._stunT>0)&&!s._lurk).sort((u,v)=>(v.stat.chi||0)-(u.stat.chi||0));
 function openPanel(b){ const L=casters(b), K=b.kei; if (!L.length){ b._flash('計略を使える隊がもういません / No unit can act'); return; } K.aim=null; K.who=L.includes(b.selected)?b.selected:L[0]; K.panel=true; }
-const PX=230, PY=(window.matchMedia&&matchMedia('(pointer: coarse)').matches)?236:150, PW=2100, PH=1140, CW=660, CH=286;
+const PX=80, PY=(window.matchMedia&&matchMedia('(pointer: coarse)').matches)?236:176, PW=2400, PH=1140, CW=564, CH=286;
 function buttons(b){
   const K=b.kei; if (!K||b.over||b.phase!=='player') return null;
   if (K.aim) return [{x:W/2-190,y:H-204,w:380,h:132,sz:38,jp:'やめる',en:'Cancel',accent:'rgba(148,163,184,0.7)',action:()=>{ K.aim=null; }}]; if (!K.panel) return null;
-  const s=K.who, bs=PLOYS.map((P,i)=>{ const c=check(b,P.id,s); return {x:PX+36+(i%3)*(CW+24),y:PY+196+Math.floor(i/3)*(CH+20),w:CW,h:CH,jp:'',en:'',_ploy:P.id,_check:c,on:c.ok,accent:c.ok?'rgba(232,170,90,0.75)':'rgba(100,116,139,0.35)',action:g=>choose(b,g,P.id)}; }), L=casters(b);
+  const s=K.who, bs=PLOYS.map((P,i)=>{ const c=check(b,P.id,s); return {x:PX+36+(i%4)*(CW+24),y:PY+196+Math.floor(i/4)*(CH+20),w:CW,h:CH,jp:'',en:'',_ploy:P.id,_check:c,on:c.ok,accent:c.ok?'rgba(232,170,90,0.75)':'rgba(100,116,139,0.35)',action:g=>choose(b,g,P.id)}; }), L=casters(b);
   if (L.length>1) bs.push({x:PX+PW-650,y:PY+44,w:300,h:104,sz:32,ensz:19,jp:'別の将',en:'Next general',accent:'rgba(56,189,248,0.6)',action:()=>{ K.who=L[(L.indexOf(K.who)+1)%L.length]; }}); bs.push({x:PX+PW-330,y:PY+44,w:290,h:104,sz:32,ensz:19,jp:'閉じる',en:'Close',accent:'rgba(148,163,184,0.6)',action:()=>{ K.panel=false; }}); return bs;
 }
 function mainButton(b){ const K=b.kei; return {jp:'計略　機'+K.ki[b.playerSide],en:'Stratagems',on:!b.delegated,accent:b.delegated?'rgba(100,116,139,0.35)':'rgba(248,140,90,0.75)',action:()=>openPanel(b)}; }
@@ -115,6 +125,6 @@ function drawCards(ctx,b,bs){ const K=b.kei; if (!K||!K.panel) return; const s=K
     if (on){ const p=P.set?null:Math.max(...c.list.map(t=>chance(b,P.id,s,t))); T(ctx,P.set?'仕込む':'成功 '+(c.list.length>1?'最大 ':'')+Math.round(p*100)+'%',x,y+CH-56,{size:32,weight:'bold',color:P.set||p>=.6?'#a9dd9a':p>=.4?'#ffd27a':'#ff9d86'}); } else T(ctx,c.why,x,y+CH-52,{size:26,weight:'bold',color:'#e08f7a'}); }); }
 function drawCut(ctx,b){ const K=b.kei, C=K&&K.cut; if (!C) return; const P=byId[C.id], t=C.t, still=calm(), a=clamp(t/.18,0,1)*clamp((2.05-t)/.4,0,1), u=still?1:1-Math.pow(1-clamp(t/.35,0,1),3), mine=C.side===b.playerSide, cy=180, h=236; ctx.save(); ctx.globalAlpha=a; const g=ctx.createLinearGradient(0,0,W,0), base=mine?'22,30,48':'58,16,14'; g.addColorStop(0,'rgba('+base+',0)'); g.addColorStop(.14,'rgba('+base+',.93)'); g.addColorStop(.86,'rgba('+base+',.93)'); g.addColorStop(1,'rgba('+base+',0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(0,cy-h/2); for (let i=0;i<=40;i++) ctx.lineTo(W*u*i/40,cy-h/2+Math.sin(i*2.1)*7); for (let i=40;i>=0;i--) ctx.lineTo(W*u*i/40,cy+h/2+Math.sin(i*1.7)*8); ctx.fill();
   if (u>.5){ if (C.gen) drawGeneralPortrait(ctx,C.gen,W/2-720,cy-105,210,{stroke:mine?'#9fc4ee':'#f0a08c',lineWidth:4}); ctx.font='900 148px "Yu Mincho","Hiragino Mincho ProN",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round'; ctx.lineWidth=16; ctx.strokeStyle='rgba(0,0,0,.6)'; const X=W/2+60+(1-u)*200; ctx.strokeText(P.jp,X,cy-14); ctx.fillStyle='#fbf1da'; ctx.fillText(P.jp,X,cy-14); T(ctx,C.name+'　'+P.en,X,cy+76,{size:34,color:mine?'#c5dcf7':'#ffcabb',align:'center'}); }
-  if (t>.8&&!C.set){ const k=still?1:1+1.1*Math.exp(-(t-.8)*13); ctx.translate(W/2+620,cy-6); ctx.rotate(-.1); ctx.scale(k,k); ctx.strokeStyle=ctx.fillStyle=C.ok?'#e2503a':'#9aa4b0'; ctx.lineWidth=8; ctx.strokeRect(-92,-62,184,124); ctx.font='900 '+(C.ok?70:62)+'px "Yu Mincho","Hiragino Mincho ProN",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(C.ok?'成就':'看破',0,4); } ctx.restore(); }
+  if (t>.8&&!C.set){ const k=still?1:1+1.1*Math.exp(-(t-.8)*13); ctx.translate(W/2+Math.max(620,60+P.jp.length*74+178),cy-6); ctx.rotate(-.1); ctx.scale(k,k); ctx.strokeStyle=ctx.fillStyle=C.ok?'#e2503a':'#9aa4b0'; ctx.lineWidth=8; ctx.strokeRect(-92,-62,184,124); ctx.font='900 '+(C.ok?70:62)+'px "Yu Mincho","Hiragino Mincho ProN",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(C.ok?'成就':'看破',0,4); } ctx.restore(); }
 window.SengokuKei={PLOYS,MAX_KI,begin,check,chance,cast,phase,spring,round,straw,auto,buttons,mainButton,openPanel,choose,tap,tick,lane,downwind,drawField,drawPanel,drawCards,drawCut,busy:b=>!!(b.kei&&(b.kei.panel||b.kei.aim))};
 })();
