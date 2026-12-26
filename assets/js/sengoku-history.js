@@ -231,14 +231,16 @@ function found(st,did){
   ensureRealmSystems(st);
   return true;
 }
-/* 興った家へ、史実の家臣を集める。元の家(parents)・浪人だけを動かし、プレイヤーの家臣には触れない */
+/* 興った家へ、史実の家臣を集める。元の家(parents)・浪人だけを動かし、プレイヤーの家臣には触れない。
+ * 当主本人だけは、主家の滅亡などで別の他家へ移っていても戻る（真田昌幸が徳川に居ると、息子が当主になってしまう） */
 function gather(st,did,parents){
   const scn=eraScenario(st.year,did), base=rosterState(scn), lord=(scn.daimyo.find(d=>d.id===did)||{}).lord;
   Object.keys(base.generals).forEach(gid=>{
     const b=base.generals[gid], g=st.generals[gid]; if (!g || !b.alive || b.daimyo!==did) return;
     const life=lifeOf(gid);
     if (!g.alive && !(gid===lord && (!life.died || life.died>=st.year) && (!life.born || st.year-life.born>=13))) return;
-    if (g.alive && g.daimyo && (g.daimyo===st.playerDaimyo || !parents.has(g.daimyo))) return;
+    const recall=gid===lord && g.daimyo!==st.playerDaimyo && (daimyoDef(st,g.daimyo)||{}).lord!==gid;
+    if (g.alive && g.daimyo && !recall && (g.daimyo===st.playerDaimyo || !parents.has(g.daimyo))) return;
     const pid=(b.location && st.provinces[b.location] && st.provinces[b.location].owner===did) ? b.location : homeOf(st,did);
     if (pid) seat(st,gid,pid,did);
   });
