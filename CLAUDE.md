@@ -167,6 +167,7 @@ node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行�
 node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
 node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入17件）
+node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
 node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
 node scripts/check-castle-provinces.mjs # 城の国名と地図上の位置が合うか（--inject で故障注入7件。CI castle-provinces.yml でも自動実行）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）

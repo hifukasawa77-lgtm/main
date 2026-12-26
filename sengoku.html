@@ -1629,6 +1629,7 @@
 <script src="assets/js/sengoku-hearth.js?v=1"></script>
 <script src="assets/js/sengoku-bounty.js?v=2"></script>
 <script src="assets/js/sengoku-towns.js?v=1"></script>
+<script src="assets/js/sengoku-territory.js?v=1"></script>
 <script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
@@ -14583,7 +14584,7 @@ class MapScene extends GameKit.Scene {
     ctx.save();
     ctx.beginPath(); ctx.rect(MAP.clip.x, MAP.clip.y, MAP.clip.w, MAP.clip.h); ctx.clip();
     this._drawTerrainScreenCached(ctx);
-    if (this.showTerritory){ const cv=this._territoryLayer(), L=this._terrLayer; if (cv){ const a=this._worldToScreen(L.x,L.y), b=this._worldToScreen(L.x+L.w,L.y+L.h), c=MAP.clip; ctx.save(); ctx.beginPath(); ctx.rect(c.x,c.y,c.w,c.h); ctx.clip(); ctx.globalAlpha=0.6; ctx.drawImage(cv,a.x,a.y,b.x-a.x,b.y-a.y); ctx.restore(); } }
+    if (this.showTerritory) SengokuTerritory.draw(ctx, this); // 勢力図（家ごとの色分け）
     this._drawRivers(ctx);  // 実在の川（88本）
     this._drawSeaLanes(ctx);// 日本海の航路と、そこを行き来する船
     this._drawRoads(ctx);   // 地形の上・城レイヤーの下に街道（城同士をつなぐ道）を描く
@@ -16533,35 +16534,6 @@ class MapScene extends GameKit.Scene {
     ctx.restore();
     return placed.length;
   }
-  // 勢力図の色の層: 国の領域を大名の色で塗り、海は塗らず、家どうしの境だけ濃くする。
-  // 城の持ち主が変わったときだけ作り直す（地図の絵と同じ画素の並び）。
-  _territoryLayer(){
-    const st=this.state, im=ASSETS.img.map, f=ASSETS.img.mapLayerField; if (!im||!mapImageReady()||!this.cells) return null;
-    const key=DATA.provinces.map(p=>(st.provinces[p.id]||{}).owner||'-').join()+(f&&f.naturalWidth?'F':'');
-    if (this._terrLayer&&this._terrLayer.key===key) return this._terrLayer.cv;
-    const iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height, w=MAP.world, k=iw/w.w, y0=w.y+(w.h-ih/k)/2;
-    if (!this._landMask){
-      const c=document.createElement('canvas'); c.width=iw; c.height=ih; const x=c.getContext('2d',{willReadFrequently:true});
-      if (f&&f.naturalWidth){ x.drawImage(f,0,0,iw,ih); const d=x.getImageData(0,0,iw,ih).data; const m=new Uint8Array(iw*ih); for (let i=0;i<m.length;i++) m[i]=d[i*4]>=129?1:0; this._landMask=m; }
-    }
-    const ids=document.createElement('canvas'); ids.width=iw; ids.height=ih; const x=ids.getContext('2d',{willReadFrequently:true}), owners=[], cols=[];
-    x.fillStyle='#000'; x.fillRect(0,0,iw,ih);
-    DATA.provinces.forEach(p=>{
-      const o=(st.provinces[p.id]||{}).owner, dd=o&&daimyoDef(st,o), poly=this.cells[p.id]; if (!dd||!poly||poly.length<3) return;
-      let i=owners.indexOf(o); if (i<0){ i=owners.length; owners.push(o); const m=/^#?([0-9a-f]{6})/i.exec(dd.color||''), v=m?parseInt(m[1],16):0x889099; cols.push([v>>16,v>>8&255,v&255]); }
-      x.fillStyle='rgb('+(i+1)*2+',0,0)'; x.beginPath(); poly.forEach((q,j)=>{ const a=(q[0]-w.x)*k, b=(q[1]-y0)*k; j?x.lineTo(a,b):x.moveTo(a,b); }); x.closePath(); x.fill(); x.strokeStyle=x.fillStyle; x.lineWidth=1; x.stroke();
-    });
-    const s=x.getImageData(0,0,iw,ih), d=s.data, src=new Uint8Array(iw*ih), M=this._landMask;
-    for (let i=0;i<src.length;i++) src[i]=(d[i*4]+1)>>1;
-    for (let yy=0;yy<ih;yy++) for (let xx=0;xx<iw;xx++){
-      const i=yy*iw+xx, v=src[i], j=i*4, c=cols[v-1];
-      if (!c||(M&&!M[i])){ d[j+3]=0; continue; }
-      const e=(xx>2&&src[i-3]!==v)||(xx<iw-3&&src[i+3]!==v)||(yy>2&&src[i-3*iw]!==v)||(yy<ih-3&&src[i+3*iw]!==v);
-      d[j]=c[0]; d[j+1]=c[1]; d[j+2]=c[2]; d[j+3]=e?235:118;
-    }
-    x.putImageData(s,0,0);
-    this._terrLayer={key,cv:ids,x:w.x,y:y0,w:w.w,h:ih/k}; return ids;
-  }
   _drawMiddleMap(ctx){
     const st=this.state, L=this._middleMapLayout();
     GameKit.UI.glassPanel(ctx,L.px,L.py,L.pw,L.ph,{radius:20,fill:'rgba(7,12,21,0.985)',stroke:'rgba(232,192,122,0.72)'});
@@ -16577,8 +16549,7 @@ class MapScene extends GameKit.Scene {
     ctx.translate(ox-world.x*scale,oy-world.y*scale*MAP_VERTICAL_STRETCH);
     ctx.scale(scale,scale*MAP_VERTICAL_STRETCH);
     drawTerrainBackdrop(ctx,ASSETS.img.map,{sharpen:false});
-    const terr=this._territoryLayer(), TL=this._terrLayer;
-    if (terr) ctx.drawImage(terr,TL.x,TL.y,TL.w,TL.h);
+    SengokuTerritory.drawWorld(ctx, this, scale);
     DATA.provinces.forEach(p=>{
       const prov=st.provinces[p.id], owner=prov&&prov.owner, dd=owner&&daimyoDef(st,owner); if(!dd) return;
       const pt=provinceScreenPoint(p), mark=Math.max(5,9/scale);
