@@ -2111,6 +2111,11 @@ function seedCastleRow(name){
   if (!_seedCastleRows) _seedCastleRows=new Map(parseCastlePositionCsv(CASTLE_POS_SEED_CSV).map(r=>[r.castleName,r]));
   return _seedCastleRows.get(name)||null;
 }
+/* 利用者が城一覧で変えた城主を、CSVの取り込みと年代の監査の後にもう一度当てる（先に当てた分はCSVが上書きするため） */
+function reapplyOwnerOverridesAfterCsv(){
+  Object.keys(CASTLE_META_OVERRIDES).forEach(id=>{ const by=(CASTLE_META_OVERRIDES[id]||{}).ownerByScenario; if (!by||!DATA.provById[id]) return;
+    (DATA.scenarios||[]).forEach(scn=>{ if (by[scn.id] && (scn.daimyo||[]).some(d=>d.id===by[scn.id])){ scn.own=scn.own||{}; scn.own[id]=by[scn.id]; } }); });
+}
 function isSeedCastleName(name){ return !!seedCastleRow(name); }
 /* 城主の汚染の修復（2026-12-26）。
  * 旧版の「城一覧→確定」「城CSVの出力」は、その時点のゲーム内の城主を全シナリオの初期城主として
@@ -2766,8 +2771,11 @@ async function loadCastlePositionsFromCsv(){
         }
       }
     }
-    // 直した城主は端末の控えにも書き戻す（書かないと、次の起動で汚れた値がまた読まれる）
-    if (repairPollutedCastleOwners(fromSeed?[]:rows) && !fromSeed) saveCastlePositionCsvToLocal(rewriteCsvOwners(text, rows));
+    // 端末の控えは、今回使わなくても（同梱CSVを読めた起動でも）必ず直す。直さずに「修復済み」とすると、
+    // 次に同梱CSVを取れなかった起動で汚れた控えがそのまま読まれる
+    let kept=null; try { kept=localStorage.getItem(CASTLE_POS_CSV_STORE)||null; } catch(_){}
+    const keptRows=kept?(fromSeed?parseCastlePositionCsv(kept):rows):[];
+    if (repairPollutedCastleOwners(keptRows) && kept) saveCastlePositionCsvToLocal(rewriteCsvOwners(kept, keptRows));
     integrateSiroIchiCsvRows(rows);
     return applyCastlePositionCsvRows(rows, false, fromSeed);
   } catch (_) { return 0; }
@@ -9949,6 +9957,7 @@ class BootScene extends GameKit.Scene {
     }).then(()=>{
       reapplyScenarioSpecificOwnershipAfterCastleCsv();
       reapply1534FourNewClansAfterCastleCsv();
+      reapplyOwnerOverridesAfterCsv();
       // 追加城の初期領主がその年代に存在しない場合だけ、後継・地域勢力で補完する。
       for (const scn of DATA.scenarios){
         const valid=new Set(scn.daimyo.map(d=>d.id));

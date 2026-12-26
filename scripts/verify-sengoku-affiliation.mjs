@@ -34,6 +34,8 @@ const SCENARIOS = [1534, 1550, 1560, 1568, 1574, 1578, 1582, 1583];
 const FAULTS = [
   ['開始時の所属合わせをしない', 'settleStartingAffiliations(state, scn);\n', '\n', [1, 2]],
   ['汚染した城主の修復をしない', "try { if (localStorage.getItem(CASTLE_OWNER_FIX_STORE)) return 0; } catch(_){ }\n  let fixed=0;", 'return 0; let fixed=0;', [4]],
+  ['控えのCSVを直さずに修復済みにする', 'const keptRows=kept?(fromSeed?parseCastlePositionCsv(kept):rows):[];', 'const keptRows=fromSeed?[]:rows;', [4]],
+  ['変えた城主が再読み込みで戻る', '      reapplyOwnerOverridesAfterCsv();\n', '', [5]],
   ['城主交代の後始末をしない', 'if (!state || !state.provinces || !state.generals) return 0;\n  const away', 'return 0; const away', [6]],
   ['歴史イベントが当主の定義を直接書き換える', 'function setClanLord(state, did, gid){', "function setClanLord(state, did, gid){ const _d=DATA.scenarios.find(s=>s.id===state.scenarioId).daimyo.find(d=>d.id===did); if(_d)_d.lord=gid;", [7]],
   ['家督相続をしない', 'const heir=clanHeirOf(state,d.id); if (!heir) return;', 'return; const heir=null;', [6]],
@@ -76,7 +78,7 @@ async function run(patch, quiet) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const p = await ctx.newPage(); p.on('pageerror', e => pageErrors.push(String(e.message)));
     // 端末に保存された城CSVが使われるのは、同梱CSVを取りに行けないとき（圏外など）だけ。その経路を通す
-    if (init) { await p.addInitScript(init.fn, init.arg); await p.route(/siro_ichi\.csv/, r => r.abort()); }
+    if (init) { await p.addInitScript(init.fn, init.arg); if (!init.online) await p.route(/siro_ichi\.csv/, r => r.abort()); }
     // 絵は所属に関係しない。読まないほうが速い
     await p.route(/\.(webp|png|jpg)(\?|$)/, r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }));
     await p.goto(`http://127.0.0.1:${server.address().port}/sengoku.html`);
@@ -132,11 +134,19 @@ async function run(patch, quiet) {
     // 4. 旧版の汚染データ
     const ids = await p.evaluate(() => { const y = Object.keys(CASTLE_NAMES).find(k => CASTLE_NAMES[k] === '米沢城'); return { y, meta: CASTLE_META_STORE, csvKey: CASTLE_POS_CSV_STORE, csv: CASTLE_POS_SEED_CSV }; });
     const csv = ids.csv.split('\n').map(l => l.startsWith('米沢城,') ? l.replace(/伊達/g, '最上') : l).join('\n');
-    const q = await open({ fn: a => { if (sessionStorage.getItem('__seeded')) return; sessionStorage.setItem('__seeded', '1'); localStorage.setItem(a.meta, JSON.stringify({ [a.y]: { castleName: '米沢城', daimyoId: 'mogami', deleted: false } })); localStorage.setItem(a.csvKey, a.csv); }, arg: { ...ids, csv } });
-    const chk = () => q.evaluate(() => [1534, 1568, 1582].map(sid => { const st = buildGameState(sid, 'shimazu', 'normal'), y = Object.keys(st.provinces).find(k => CASTLE_NAMES[k] === '米沢城'); return st.provinces[y].owner + ':' + __aff(st).length; }));
-    const first = await chk(); await q.reload(); await q.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 120000 }); await q.evaluate(PROBE);
-    const second = await chk();
-    say(4, [...first, ...second].every(v => v === 'date:0'), '端末に残った汚染データが起動で直る（再読み込み後も）', JSON.stringify({ first, second }));
+    const seed = { fn: a => { if (sessionStorage.getItem('__seeded')) return; sessionStorage.setItem('__seeded', '1'); localStorage.setItem(a.meta, JSON.stringify({ [a.y]: { castleName: '米沢城', daimyoId: 'mogami', deleted: false } })); localStorage.setItem(a.csvKey, a.csv); }, arg: { ...ids, csv } };
+    const q = await open(seed);
+    const chk = (w = q) => w.evaluate(() => [1534, 1568, 1582].map(sid => { const st = buildGameState(sid, 'shimazu', 'normal'), y = Object.keys(st.provinces).find(k => CASTLE_NAMES[k] === '米沢城'); return st.provinces[y].owner + ':' + __aff(st).length; }));
+    const again = async (w = q) => { await w.reload(); await w.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 120000 }); await w.evaluate(PROBE); };
+    const first = await chk(); await again(); const second = await chk();
+    // 同梱CSVを読めた起動が先にあっても、端末の控えが直っていること（その後に取れない起動が来ると控えが使われる）
+    const w = await open({ ...seed, online: true });
+    // 自分で変えた城主は、同梱CSVを読み直しても残る（そのシナリオだけ）
+    await w.evaluate(y => { setScenarioCastleOwner(1568, y, 'mogami'); }, ids.y); await again(w);
+    const kept = await w.evaluate(y => [1568, 1574].map(sid => { const st = buildGameState(sid, 'shimazu', 'normal'); return st.provinces[y].owner + ':' + __aff(st).length; }), ids.y);
+    await w.evaluate(y => { setScenarioCastleOwner(1568, y, 'date'); }, ids.y); await w.route(/siro_ichi\.csv/, t => t.abort()); await again(w); const offline = await chk(w);
+    say(5, kept[0] === 'mogami:0' && kept[1] === 'date:0', '自分で変えた城主が再読み込みのあとも残る', JSON.stringify(kept));
+    say(4, [...first, ...second, ...offline].every(v => v === 'date:0'), '端末に残った汚染データが起動で直る（再読み込み後も・同梱CSVを取れない時も）', JSON.stringify({ first, second, offline }));
     say(8, !errs.length && !pageErrors.length, '例外0件', [...errs, ...pageErrors].slice(0, 3).join(' / '));
   } finally { await browser.close(); server.close(); }
   return failed;
