@@ -1627,7 +1627,8 @@
 <script src="assets/js/sengoku-march.js?v=1"></script>
 <script src="assets/js/sengoku-tales.js?v=1"></script>
 <script src="assets/js/sengoku-hearth.js?v=1"></script>
-<script src="assets/js/sengoku-bounty.js?v=1"></script>
+<script src="assets/js/sengoku-bounty.js?v=2"></script>
+<script src="assets/js/sengoku-towns.js?v=1"></script>
 <script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=1"></script>
 <script src="assets/sengoku/general_lifespans.js"></script>
@@ -9612,7 +9613,7 @@ function diplomaticAttackBonus(st,attackerId,dstId){
     if (supports && partner!==defender) bonus=Math.max(bonus,0.08);
   });
   if (defender && jointWarTargetsFor(st,attackerId).has(defender)) bonus=Math.max(bonus,0.12);
-  bonus -= checkpointRoadPenalty(dstId);
+  bonus -= Math.max(checkpointRoadPenalty(dstId), SengokuTowns.ownGate(st,dstId)?CHECKPOINT_DEFENSE_BONUS:0);
   return bonus;
 }
 function diplomacyAcceptance(st,proposer,target,base=0.35,fearWeight=0.001){
@@ -11825,7 +11826,7 @@ class MapScene extends GameKit.Scene {
     if (!this.cam || this.cam.zoom < MAP_FORCE_FACILITY_ZOOM_THRESHOLD) return null;
     let best=null, bestDist=Infinity;
     for (const marker of RESOURCE_MARKERS){
-      if (isMarkerDeleted(marker.id)) continue;
+      if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue;
       const pt=resourceMarkerPoint(marker), screen=this._worldToScreen(pt[0],pt[1]);
       const d=Math.hypot(x-screen.x,y-screen.y);
       if (d<bestDist){ bestDist=d; best=marker; }
@@ -11959,6 +11960,8 @@ class MapScene extends GameKit.Scene {
     if (rising){ this.overlay={type:'uprising', u:rising}; return; }
     const craft=window.SengokuBounty&&(this.mode==='select'||this.mode==='province')&&!this._pickCastleMarker(x, y, 20)?SengokuBounty.pick(this, x, y):null;
     if (craft){ this.overlay={type:'bounty', g:craft}; return; }
+    const town=(this.mode==='select'||this.mode==='province')&&!this._pickCastleMarker(x, y, 20)?SengokuTowns.pick(this, x, y):null;
+    if (town){ this.overlay={type:'town', o:town}; return; }
     const marker=this._pickResourceMarker(x, y);
     if (marker){ this._showResourceInfo(marker); return; }
     const force=this._pickReligiousForce(x, y);
@@ -12676,6 +12679,8 @@ class MapScene extends GameKit.Scene {
         '◆ 家臣の願い: 約束して果たせば忠誠が上がり、破れば下がる。交わした約束は「献策」に並ぶ',
         '◆ 囲炉裏ばなし: 家臣が考えを木札で出す。見立ては人柄で偏るので、当たり外れの記録も見て選ぶ',
         '◆ 土地の恵み: 地図を寄せると特産品の産地が見える。押して育てると、毎月の稼ぎと旬の恵みが増える',
+        '◆ 町: 城下町・寺内町・門前町・港町。治める城を持てば、三か月ごとに金や兵糧などが入る',
+        '◆ 関所: 内政から築く。間者を取り押さえるが、人の往来が減り、町の実入り・収入・民忠が下がる',
         '◆ 合戦の計略: 毎ラウンドたまる「機」を使う。火は風下へ、水は川辺へ及び、味方も巻き込む。同じ計は読まれやすい',
       ]},
       { title:'外交・人事・難易度 / Diplomacy & More', lines:[
@@ -12907,7 +12912,7 @@ class MapScene extends GameKit.Scene {
       if (!enemies.length){ game.audio.beep(240,0.12,'sawtooth'); this._flash('対象に調略できる武将がいません', 'No general to turn'); this._save(); return; }
       let tgtG=enemies[0], lo=st.generals[tgtG].loyalty;
       enemies.forEach(g=>{ if(st.generals[g].loyalty<lo){ lo=st.generals[g].loyalty; tgtG=g; } });
-      const chance=clamp(0.14 + (chi - lo + 12)/120, 0.05, 0.82);
+      const chance=clamp(0.14 + (chi - lo + 12)/120, 0.05, 0.82)*SengokuTowns.sneak(st,tid); // 関所は間者の道をふさぐ
       if (roll<chance){
         // 寝返り成立: 自国の出陣元へ加入、敵兵の一部が離散
         const gi=tp.generals.indexOf(tgtG); if(gi>=0) tp.generals.splice(gi,1);
@@ -12925,7 +12930,7 @@ class MapScene extends GameKit.Scene {
         this._flash('寝返り工作は露見した…', 'Defection plot exposed…');
       }
     } else { // agitate（流言・扇動）
-      const chance=clamp(0.34 + (chi-50)/120, 0.12, 0.9);
+      const chance=clamp(0.34 + (chi-50)/120, 0.12, 0.9)*SengokuTowns.sneak(st,tid);
       if (roll<chance){
         const loss=Math.round(tp.soldiers*(0.08+srand(st)*0.08)); tp.soldiers=Math.max(0, tp.soldiers-loss);
         tp.generals.forEach(g=>{ if(st.generals[g].alive) st.generals[g].loyalty=clamp(st.generals[g].loyalty-9,0,100); });
@@ -13030,7 +13035,7 @@ class MapScene extends GameKit.Scene {
         const development=Number(prov.development) || 0;
         const incomeWeather=Number.isFinite(weather.income) ? weather.income : 1;
         const townBoost=townIncomeBonus(st,pid)*(hasSengokuTech(st,d.id,'castle_town')?1.5:1);
-        inc += Math.round(kd*(development/100)*(1+townBoost)*SEASONS[season].mod*0.9*incomeWeather);
+        inc += Math.round(kd*(development/100)*(1+townBoost)*SEASONS[season].mod*0.9*incomeWeather*SengokuTowns.flow(st,pid))+SengokuTowns.toll(st,pid); // 関所は往来を減らし、通行料を生む
         sol += prov.soldiers;
         if (season===2) harvest += Math.round(kd*(prov.development/100)*RICE_HARVEST_RATE*weather.harvest);
         // 湊・鉱山・特産品ボーナス（sengoku_expansion_v1）
@@ -13167,7 +13172,7 @@ class MapScene extends GameKit.Scene {
       });
     }
     // 民忠低下 & 一揆チェック
-    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[], window.SengokuHearth?SengokuHearth.monthly(st,o=>this._isFoe(o)):[], window.SengokuBounty?SengokuBounty.monthly(st):[]);
+    const ikkiLog=this._processUprisings(st).concat(window.SengokuTales?SengokuTales.monthly(st):[], window.SengokuHearth?SengokuHearth.monthly(st,o=>this._isFoe(o)):[], window.SengokuBounty?SengokuBounty.monthly(st):[], SengokuTowns.monthly(st,o=>this._isFoe(o)));
     Object.keys(st.provinces).forEach(pid=>{
       const prov=st.provinces[pid]; if (!prov.owner) return;
       // 毎ターン民忠-1（課税の歪み）。一揆判定は減算後の民忠で行う
@@ -14148,6 +14153,7 @@ class MapScene extends GameKit.Scene {
     const cine=this._cinema();
     if (cine && cine.playing) return [{x:-W*2,y:-H*2,w:W*5,h:H*5,jp:'飛ばす',en:'Skip',_noRender:true,action:()=>cine.skip()}];
     if (ov.type==='bounty') return SengokuBounty.buttons(this, ov.g, ()=>{ this.overlay=null; });
+    if (ov.type==='town') return SengokuTowns.buttons(this, ov.o, ()=>{ this.overlay=null; });
     if (ov.type==='hearth') return SengokuHearth.buttons(this, ()=>{ this.overlay=null; });
     if (ov.type==='counsel'){
       const px=W/2-620, py=H/2-470, pw=1240, ph=940;
@@ -14391,6 +14397,7 @@ class MapScene extends GameKit.Scene {
       if (window.SengokuTales){ const lv=SengokuTales.roadOf(prov), cost=SengokuTales.roadCost(prov);
         bs.push({x:bx, y:py+586, w:bw, h:116, jp:lv>=3?'道普請　街道は整いきった':'道普請（'+cost+'貫）　'+SengokuTales.ROAD[lv]+' → '+SengokuTales.ROAD[lv+1], en:'Improve Roads', sz:34, ensz:21,
           accent:'rgba(96,165,250,0.55)', on:!!prov&&lv<3&&gold>=cost, action:g=>{ if (SengokuTales.buildRoad(st,pid)){ SFX.play('advice'); this._flash('街道を整えた（行軍が速く、兵糧が軽くなる）','Roads improved'); this._save(); } }}); }
+      if (prov) bs.push({x:bx, y:py+952, w:350, h:90, jp:SengokuTowns.built(st,pid)?'関所を見る':'関所を築く', en:'Barrier', sz:30, ensz:18, accent:'rgba(232,192,122,0.55)', action:()=>{ this.overlay={type:'town', o:{gate:true, pid}}; }});
       bs.push({x:px+pw/2-105, y:py+952, w:210, h:90, jp:'閉じる', en:'Close', sz:34, action:()=>{ this.overlay=null; }});
     } else if (ov.type==='shonin'){
       const d=st.daimyo[st.playerDaimyo], price=st.ricePrice??100, gold=d.gold;
@@ -14583,6 +14590,7 @@ class MapScene extends GameKit.Scene {
     this._drawCustomRoads(ctx);
     this._drawCheckpoints(ctx);
     if (window.SengokuBounty) SengokuBounty.drawMap(ctx, this); // 特産品の産地（城とラベルの下）
+    SengokuTowns.drawMap(ctx, this); // 城下町・寺内町・門前町・港町と関所
     ctx.save();
     this._camApply(ctx);
     this._drawCastleLayer(ctx);
@@ -14590,6 +14598,7 @@ class MapScene extends GameKit.Scene {
     this._drawCastleEditHints(ctx);
     this._drawReligiousEditHints(ctx);
     ctx.restore();
+    if (window.SengokuBounty) SengokuBounty.kites(ctx, this); // 空の鳶
     this._drawProvinceOverviewLabels(ctx);
     if (window.SengokuTales) SengokuTales.drawRumors(ctx, this);
     this._drawUprisings(ctx);
@@ -14969,7 +14978,7 @@ class MapScene extends GameKit.Scene {
     if (showForcesAndFacilities){
     // 寺社勢力は領地を奪わず、史跡位置に独立勢力マーカーとして表示する。
     for (const marker of RESOURCE_MARKERS){
-      if (isMarkerDeleted(marker.id)) continue;
+      if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue; // 町として描く湊は二重に描かない
       const [cx, cy] = resourceMarkerPoint(marker);
       if (cx<vx0 || cx>vx1 || cy<vy0 || cy>vy1) continue;
       const labelSize = marker.nameJP.length >= 6 ? 6 : 7;
@@ -14977,7 +14986,10 @@ class MapScene extends GameKit.Scene {
       const labelH = Math.max(18, Array.from(marker.nameJP).length*gap+6);
       const s=lscale*MK;
       if (s!==1){ ctx.save(); ctx.translate(cx,cy); ctx.scale(s,s); ctx.translate(-cx,-cy); }
+      if (marker.kind==='onsen' && window.SengokuBounty) SengokuBounty.steam(ctx, cx, cy, 17, this.t||0); // 温泉地から湯気が立つ
+      const gold=marker.kind==='gold' && window.SengokuBounty; if (gold) SengokuBounty.gleam(ctx, cx, cy, 24, this.t||0); // 金山は金色に光る
       drawResourceMarker(ctx, marker, cx, cy-labelH-7, {labelSize, gap, iconSize:19.5*MAP_ICON_SCALE*graphicSizeMult, showIcon: this.cam.zoom >= MAP_SITE_GRAPHIC_ZOOM_THRESHOLD});
+      if (gold) SengokuBounty.glints(ctx, cx, cy, 24, this.t||0);
       if (s!==1) ctx.restore();
     }
     for (const force of RELIGIOUS_FORCES){
@@ -15821,8 +15833,9 @@ class MapScene extends GameKit.Scene {
     if (!targetProv||!targetProv.owner||targetProv.owner===me){ this._flash('有効な敵国を選択してください','Select a valid enemy province'); return; }
     af.actedTurn=st.turn;
     const successRate=(ng.skill/100)*(0.6+0.4*(af.relation/100));
-    const success=srand(st)<successRate;
+    const success=srand(st)<successRate*SengokuTowns.sneak(st,targetPid);
     const pname=DATA.provById[targetPid]?.nameJP||targetPid;
+    if (!success && SengokuTowns.gateAt(st,targetPid)){ this._flash(pname+'の関所で忍びが取り押さえられた…','Your shinobi were seized at the barrier'); this._save(); return; }
     if (actionKind==='spy'){
       if (success){
         if (!st.daimyo[me]._spyResult) st.daimyo[me]._spyResult={};
@@ -16610,6 +16623,7 @@ class MapScene extends GameKit.Scene {
     else if (ov.type==='battleType') this._drawBattleType(ctx, ov.ctx);
     else if (ov.type==='uprising') this._drawUprisingAsk(ctx, ov.u);
     else if (ov.type==='bounty') SengokuBounty.draw(ctx, this, ov.g);
+    else if (ov.type==='town') SengokuTowns.draw(ctx, this, ov.o);
     else if (ov.type==='hearth') SengokuHearth.draw(ctx, this);
     else if (ov.type==='marchClash') this._drawMarchClash(ctx, ov.s);
     else if (ov.type==='provinceInfo') this._drawProvinceInfo(ctx, ov.pid);

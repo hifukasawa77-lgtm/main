@@ -18,14 +18,14 @@ const GOODS=[
   ["akita","檜山城","秋田杉","Akita Cedar","wood",11,1410.6,129.7,"kita_ugo"],
   ["karamushi","坂戸城","越後の青苧","Echigo Ramie","ramie",7,1195.8,416.7,"sakado_echigo"],
   ["karamushi2","栃尾城","栃尾の青苧","Tochio Ramie","ramie",7,1258.5,356.5,"siro_ichi_6803_5c3e_57ce"],
-  ["murakami","村上城","三面川の鮭","Miomote Salmon","fish",10,1316.6,315.9,"siro_ichi_6751_4e0a_57ce"],
+  ["murakami","村上城","三面川の鮭","Miomote Salmon","fish",10,1310.6,318.9,"siro_ichi_6751_4e0a_57ce"],
   ["hakko","魚津城","越中の八講布","Etchu Hemp Cloth","ramie",7,1034.4,407.5,"uozu_etchu"],
   ["noto","七尾城","能登の揚浜塩","Noto Salt","salt",8,978.8,350.8,"noto"],
   ["kaga","大聖寺城","加賀絹","Kaga Silk","silk",6,918.6,437,"siro_ichi_5927_8056_5bfa_57ce"],
   ["washi","一乗谷城","越前和紙","Echizen Paper","paper",12,875.2,467.2,"echizen"],
   ["saba","後瀬山城","若狭の鯖","Wakasa Mackerel","fish",10,806.5,509.3,"nochiseyama_wakasa"],
   ["kiso","木曽福島城","木曽馬","Kiso Horses","horse",5,1070.6,510.8,"siro_ichi_6728_66fd_798f_5cf6_57ce"],
-  ["budo","岩殿城","甲州葡萄","Koshu Grapes","grape",9,1234.6,556.2,"siro_ichi_5ca9_6bbf_57ce"],
+  ["budo","躑躅ヶ崎館","甲州葡萄","Koshu Grapes","grape",9,1171,563,"kai"],
   ["hida","帰雲城","飛騨の木工","Hida Woodcraft","wood",11,975.3,444.1,"kaerikumo_hida"],
   ["mino","郡上八幡城","美濃和紙","Mino Paper","paper",12,958.2,501.7,"siro_ichi_90e1_4e0a_516b_5e61_57ce"],
   ["seki","岩村城","美濃の刃物","Mino Blades","forge",2,1025.5,554,"higashi_mino"],
@@ -105,7 +105,8 @@ function tree(x,X,Y,r,H,S,L,fruit,n=9){ shade(x,X+r*.5,Y+r*.25,r*1.25,r*.5); lin
 function cedar(x,X,Y,h){ shade(x,X+h*.2,Y+2,h*.36,h*.11); line(x,hsl(22,34,24),h*.06,[X,Y],[X,Y-h*.4]); for (let i=0;i<7;i++){ const v=i/7, w=h*.25*(1-v*.86), yy=Y-h*.14-v*h*.8; poly(x,hsl(112+rnd(-8,8),24,16+v*7),[X-w,yy],[X-w*.4,yy+h*.035],[X+w*.3,yy+h*.03],[X+w,yy-h*.01],[X,yy-h*.24]); poly(x,hsl(96,26,28+v*8,.55),[X-w*.92,yy-1],[X-w*.3,yy],[X-w*.06,yy-h*.21]); } }
 function hut(x,X,Y,w,o={}){ const h=w*.34, r=w*.42, t=o.roof||[36,26,40]; shade(x,X+w*.62,Y,w*.72,w*.2); poly(x,hsl(30,20,o.wall||38),[X,Y-h],[X+w,Y-h],[X+w,Y],[X,Y]); poly(x,hsl(28,22,26),[X+w*.56,Y-h],[X+w,Y-h],[X+w,Y],[X+w*.56,Y]); poly(x,o.door||'#1d1510',[X+w*.2,Y-h*.82],[X+w*.42,Y-h*.82],[X+w*.42,Y],[X+w*.2,Y]); for (let i=0;i<5;i++) line(x,'rgba(30,20,12,.45)',1.2,[X+w*i/4,Y-h],[X+w*i/4,Y]);
   poly(x,hsl(t[0],t[1],t[2]),[X-w*.12,Y-h*.92],[X+w*.16,Y-h-r],[X+w*.84,Y-h-r],[X+w*1.12,Y-h*.92]); poly(x,hsl(t[0],t[1],t[2]-14,.75),[X+w*.7,Y-h*.92],[X+w*.7,Y-h-r],[X+w*.84,Y-h-r],[X+w*1.12,Y-h*.92]); for (let i=0;i<22;i++){ const u=rnd(), a=X-w*.1+u*w*1.2, b=X+w*.16+u*w*.68; line(x,hsl(t[0],t[1],t[2]+rnd(-12,10),.5),1.3,[a,Y-h*.94],[b,Y-h-r]); } line(x,hsl(t[0],t[1]-6,t[2]-16),w*.045,[X+w*.13,Y-h-r],[X+w*.87,Y-h-r]); }
-function man(x,X,Y,s,c){ shade(x,X+s*.3,Y,s*.6,s*.2); line(x,'#3a2c20',s*.16,[X-s*.1,Y],[X-s*.08,Y-s*.4]); line(x,'#3a2c20',s*.16,[X+s*.14,Y],[X+s*.08,Y-s*.4]); poly(x,c,[X-s*.2,Y-s*.34],[X+s*.22,Y-s*.34],[X+s*.15,Y-s*.84],[X-s*.13,Y-s*.84]); dot(x,X,Y-s*.95,s*.12,s*.13,'#b98d68'); poly(x,'#c4a76c',[X-s*.3,Y-s*.95],[X+s*.3,Y-s*.95],[X,Y-s*1.2]); }
+let crew=null; // 産地の絵を描くあいだは、働く人を焼き込まずに集めておき、地図の上で動かす
+function man(x,X,Y,s,c){ if (crew){ crew.push([X,Y,s,c]); return; } shade(x,X+s*.3,Y,s*.6,s*.2); line(x,'#3a2c20',s*.16,[X-s*.1,Y],[X-s*.08,Y-s*.4]); line(x,'#3a2c20',s*.16,[X+s*.14,Y],[X+s*.08,Y-s*.4]); poly(x,c,[X-s*.2,Y-s*.34],[X+s*.22,Y-s*.34],[X+s*.15,Y-s*.84],[X-s*.13,Y-s*.84]); dot(x,X,Y-s*.95,s*.12,s*.13,'#b98d68'); poly(x,'#c4a76c',[X-s*.3,Y-s*.95],[X+s*.3,Y-s*.95],[X,Y-s*1.2]); }
 function bush(x,X,Y,w,h,H,S,L){ shade(x,X+w*.3,Y+h*.2,w*1.1,h*.5); for (let i=0;i<5;i++) dot(x,X+rnd(-w,w)*.6,Y-h*rnd(.2,.65),w*rnd(.42,.62),h*rnd(.3,.45),hsl(H+rnd(-7,7),S,L+rnd(-6,2))); for (let i=0;i<4;i++) dot(x,X-w*.12+rnd(-w,w)*.5,Y-h*rnd(.55,.9),w*rnd(.18,.3),h*rnd(.12,.2),hsl(H,S+4,L+rnd(6,13),.8)); }
 function beast(x,X,Y,s,c,m,ox,dir=1){ x.save(); x.translate(X,Y); x.scale(dir,1); shade(x,s*.1,0,s*.8,s*.16); for (const l of [-.38,-.28,.26,.36]) line(x,c,s*.09,[l*s,-s*.42],[l*s+s*.02,0]); dot(x,0,-s*.55,s*.48,s*.22,c); dot(x,-s*.08,-s*.64,s*.36,s*.09,'rgba(255,235,205,.16)'); if (ox){ poly(x,c,[s*.32,-s*.72],[s*.62,-s*.72],[s*.78,-s*.44],[s*.62,-s*.36],[s*.36,-s*.42]); line(x,'#d8cba8',s*.045,[s*.56,-s*.7],[s*.7,-s*.86]); } else { poly(x,c,[s*.24,-s*.6],[s*.54,-s*1.06],[s*.86,-s*.86],[s*.82,-s*.76],[s*.6,-s*.8],[s*.44,-s*.42]); line(x,m,s*.1,[s*.24,-s*.7],[s*.5,-s*1.06]); } line(x,m,s*.07,[-s*.46,-s*.6],[-s*.56,-s*.2]); x.restore(); }
 function fence(x,pts){ for (let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i], n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/26); for (const k of [-15,-8]) line(x,'#6f5638',3,[a[0],a[1]+k],[b[0],b[1]+k]); for (let j=0;j<=n;j++){ const X=a[0]+(b[0]-a[0])*j/n, Y=a[1]+(b[1]-a[1])*j/n; line(x,'#4e3b26',4,[X,Y],[X,Y-20]); } } }
@@ -130,22 +131,66 @@ const PAINT={
   fish(x){ ground(x,40,24,58); for (let r=0;r<3;r++){ const Y=132+r*46; for (const X of [64,150,236]) line(x,'#5b4329',4,[X,Y],[X,Y-34]); line(x,'#7b6040',3.4,[58,Y-33],[242,Y-33]); shade(x,150,Y+3,96,7); for (let X=68;X<236;X+=11){ poly(x,hsl(206,14,rnd(52,68)),[X-3.4,Y-31],[X+3.4,Y-31],[X+2.2,Y-14],[X,Y-9],[X-2.2,Y-14]); line(x,'rgba(255,255,255,.5)',1.2,[X-1.4,Y-29],[X-1,Y-16]); } } for (const [X,Y,s] of [[284,150,1],[318,206,1.1],[276,264,1]]){ shade(x,X+52*s,Y+6,66*s,11); poly(x,'#5d3f26',[X,Y-14*s],[X+108*s,Y-20*s],[X+92*s,Y+5*s],[X+16*s,Y+7*s]); poly(x,'#2d1d12',[X+9*s,Y-13*s],[X+97*s,Y-17*s],[X+88*s,Y-8*s],[X+17*s,Y-6*s]); line(x,'#9b7a50',3,[X,Y-14*s],[X+108*s,Y-20*s]); } man(x,262,204,32,'#40566b'); man(x,120,282,32,'#7a4b3a'); },
   sake(x){ ground(x,38,20,36); tree(x,76,132,24,96,26,25); hut(x,96,206,232,{roof:[214,8,30],wall:78}); dot(x,192,146,11,11,'#7a5a2c'); dot(x,189,143,5,5,'#a5833f'); for (let i=0;i<8;i++){ const X=316+(i%4)*30-(i>3?16:0), Y=i>3?278:246; shade(x,X+4,Y+3,18,6); poly(x,hsl(34,42,46),[X-13,Y-30],[X+13,Y-30],[X+11,Y],[X-11,Y]); poly(x,'rgba(50,28,12,.3)',[X+3,Y-30],[X+13,Y-30],[X+11,Y],[X+3,Y]); for (const k of [-24,-7]) line(x,'#5e4524',2.4,[X-12.4,Y+k],[X+12.4,Y+k]); dot(x,X,Y-30,13,5,hsl(36,40,60)); } man(x,250,264,33,'#40566b'); man(x,130,268,33,'#7a4b3a'); }
 };
-const SMOKE={kiln:[338,112],forge:[236,130],salt:[388,136]}, sprites={};
+const SMOKE={kiln:[338,112],forge:[236,130],salt:[388,136]}, sprites={}, CREW={}, FIELD=/ramie|cotton|flower|indigo|rush|tea|mikan|ume|kuri|grape|silk/;
 function sprite(art){
   if (sprites[art]) return sprites[art]; const c=cv(SW,SH), x=c.getContext('2d'); x.lineCap='round'; x.lineJoin='round'; seed=art.split('').reduce((a,q)=>a*31+q.charCodeAt(0)|0,7)&0x7fffffff||1;
-  if (art==='horse'||art==='cattle') PAINT.pasture(x,art==='cattle'); else if (/mikan|ume|kuri/.test(art)) PAINT.orchard(x,art); else PAINT[art](x); return sprites[art]=c;
+  crew=[];
+  if (art==='horse'||art==='cattle') PAINT.pasture(x,art==='cattle'); else if (/mikan|ume|kuri/.test(art)) PAINT.orchard(x,art); else PAINT[art](x);
+  if (FIELD.test(art)) for (const [X,Y,q] of [[142,190,'#40566b'],[286,206,'#8a3f3a'],[206,268,'#5d6b3a'],[250,150,'#7a4b3a']]) if (crew.length<4&&crew.every(m=>Math.hypot(m[0]-X,m[1]-Y)>40)) crew.push([X,Y,31,q]);
+  CREW[art]=crew.sort((a,b)=>a[1]-b[1]); crew=null; return sprites[art]=c;
 }
-function drawArt(ctx,art,x,y,w,t,still){ const c=sprite(art), k=w/SW; ctx.drawImage(c,x-w/2,y-SH*k/2,w,SH*k); const s=SMOKE[art]; if (s&&!still) for (let i=0;i<6;i++){ const u=(t*.13+i/6)%1; ctx.fillStyle='rgba(214,210,204,'+(.30*Math.sin(u*Math.PI)).toFixed(3)+')'; ctx.beginPath(); ctx.arc(x-w/2+(s[0]+u*58+Math.sin(t+i)*5)*k,y-SH*k/2+(s[1]-u*110)*k,(9+u*26)*k,0,Math.PI*2); ctx.fill(); } }
-/* 地図の上へ。引いた眺めでは城の名と混み合うので、寄ったときだけ見せる */
-const FROM=2.6, FULL=4, SIZE=24;
+/* 働く人。畑では鍬を振るい、畝をゆっくり進む。ほかの産地では荷を持ち上げる */
+function worker(x,X,Y,s,c,t,hoe){
+  const w=t*.22+X, dir=Math.cos(w)>=0?1:-1, a=(t*.62+X*.37)%1, lift=a<.55?a/.55:1-(a-.55)/.45, up=lift*lift*(3-2*lift), lean=.55-up*.4;
+  x.save(); x.translate(X+Math.sin(w)*s*.55,Y); x.scale(dir,1); x.fillStyle='rgba(12,14,6,.32)'; x.beginPath(); x.ellipse(s*.1,0,s*.5,s*.14,0,0,6.2832); x.fill();
+  const hx=Math.sin(lean)*s*.52, hy=-s*.4-Math.cos(lean)*s*.52; x.lineCap='round'; line(x,'#33271c',s*.15,[-s*.16,0],[-s*.02,-s*.42]); line(x,'#33271c',s*.15,[s*.17,0],[s*.02,-s*.42]); line(x,c,s*.34,[0,-s*.44],[hx*.82,hy+s*.12]);
+  const an=hoe?1.05-up*2.3:.7-up*1.5, gx=hx*.8+Math.cos(an)*s*.34, gy=hy+s*.2+Math.sin(an)*s*.34; line(x,'#b98d68',s*.1,[hx*.8,hy+s*.18],[gx,gy]);
+  if (hoe){ const ex=gx+Math.cos(an)*s*.5, ey=gy+Math.sin(an)*s*.5; line(x,'#8b6a44',s*.075,[gx-Math.cos(an)*s*.2,gy-Math.sin(an)*s*.2],[ex,ey]); line(x,'#c3c7c9',s*.12,[ex,ey],[ex-Math.sin(an)*-s*.02-s*.13,ey+s*.12]); } else { x.fillStyle='#8a6a3e'; x.fillRect(gx-s*.1,gy-s*.16,s*.3,s*.24); }
+  dot(x,hx,hy,s*.12,s*.13,'#b98d68'); poly(x,'#d3b87c',[hx-s*.3,hy+s*.01],[hx+s*.3,hy+s*.01],[hx+s*.02,hy-s*.25]); x.restore();
+}
+function drawArt(ctx,art,x,y,w,t,still){ const c=sprite(art), k=w/SW; ctx.drawImage(c,x-w/2,y-SH*k/2,w,SH*k); ctx.save(); ctx.translate(x-w/2,y-SH*k/2); ctx.scale(k,k); for (const m of CREW[art]) worker(ctx,m[0],m[1],m[2]*1.4,m[3],still?0:t,FIELD.test(art)); ctx.restore(); const s=SMOKE[art]; if (s&&!still) for (let i=0;i<6;i++){ const u=(t*.13+i/6)%1; ctx.fillStyle='rgba(214,210,204,'+(.30*Math.sin(u*Math.PI)).toFixed(3)+')'; ctx.beginPath(); ctx.arc(x-w/2+(s[0]+u*58+Math.sin(t+i)*5)*k,y-SH*k/2+(s[1]-u*110)*k,(9+u*26)*k,0,Math.PI*2); ctx.fill(); } }
+/* 地図の上へ。引いた眺めでは城の名と混み合うので、拡大率250%以上のときだけ見せる（深澤要望 2026-12-27。大きさも 24→15 に） */
+const FROM_PCT=250, SIZE=15, shown=z=>z>=zoomFromPct(FROM_PCT)-1e-6; // 画面に出る拡大率（%）で決める
+/* 温泉の湯気。x,y は湯の場所、w は湯屋の絵の幅。名札の左右から立ちのぼる。動きを減らす設定では止める */
+let puff=null;
+function steam(ctx,x,y,w,t){
+  if (!puff){ puff=cv(64,64); const p=puff.getContext('2d'), v=p.createRadialGradient(32,32,2,32,32,32); v.addColorStop(0,'rgba(250,252,255,.95)'); v.addColorStop(.5,'rgba(244,248,252,.5)'); v.addColorStop(1,'rgba(240,246,252,0)'); p.fillStyle=v; p.fillRect(0,0,64,64); }
+  if (window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) t=0; ctx.save(); const a0=ctx.globalAlpha;
+  for (let c=0;c<4;c++) for (let i=0;i<6;i++){ const u=(t*(.08+c*.011)+i/6+c*.29)%1, side=(c-1.5)/1.5, r=w*(.15+u*.4); ctx.globalAlpha=a0*.5*Math.sin(Math.PI*Math.pow(u,.6)); ctx.drawImage(puff,x+side*w*(.36+u*.5)+Math.sin(u*9+t*.6+c*2.1)*w*.2*u-r,y-w*.05-u*w*2-r,r*2,r*2); }
+  ctx.restore();
+}
+const calm=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+/* 金山の輝き。x,y は山の場所、w は絵の幅。金の光がゆっくり息づき、星のようにきらめく */
+function gleam(ctx,x,y,w,t){
+  if (calm()) t=1.2; const a=.72+.28*Math.sin(t*1.7+x), g=ctx.createRadialGradient(x,y,w*.08,x,y,w*1.15); g.addColorStop(0,`rgba(255,226,120,${.95*a})`); g.addColorStop(.4,`rgba(255,190,50,${.55*a})`); g.addColorStop(1,'rgba(255,170,20,0)');
+  ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g; ctx.fillRect(x-w*1.2,y-w*1.2,w*2.4,w*2.4); ctx.restore();
+}
+function glints(ctx,x,y,w,t){
+  if (calm()) t=1.2; ctx.save(); ctx.globalCompositeOperation='lighter';
+  for (let i=0;i<6;i++){ const u=(t*.42+i*.37)%1, n=Math.floor(t*.42+i*.37), an=i*2.4+n*1.7, d=w*(.22+((i*7+n*3)%5)*.1), X=x+Math.cos(an)*d*1.15, Y=y+Math.sin(an)*d*.85, r=w*.24*Math.sin(u*Math.PI); ctx.fillStyle='rgba(255,240,170,.95)'; ctx.beginPath(); for (let k=0;k<8;k++){ const q=k%2?r*.16:r; ctx[k?'lineTo':'moveTo'](X+Math.cos(k*Math.PI/4)*q,Y+Math.sin(k*Math.PI/4)*q); } ctx.closePath(); ctx.fill(); }
+  ctx.restore();
+}
+/* 空の鳶。地図を升目に分け、升ごとに決まった鳶が輪を描く。寄るほど升が広がるので、そのぶん数を足す */
+const KCELL=70, KPCT=60;
+function kiteShape(x,s,flap){ const f=1-flap*.35; x.beginPath(); x.moveTo(s*.34,0); x.quadraticCurveTo(s*.2,-s*.07,s*.14,-s*.12*f); x.lineTo(s*.12,-s*.42*f); x.lineTo(s*.0,-s*.78*f); x.lineTo(-s*.1,-s*.74*f); x.lineTo(-s*.1,-s*.4*f); x.lineTo(-s*.12,-s*.08); x.lineTo(-s*.42,-s*.14); x.lineTo(-s*.36,0); x.lineTo(-s*.42,s*.14); x.lineTo(-s*.12,s*.08); x.lineTo(-s*.1,s*.4*f); x.lineTo(-s*.1,s*.74*f); x.lineTo(0,s*.78*f); x.lineTo(s*.12,s*.42*f); x.lineTo(s*.14,s*.12*f); x.quadraticCurveTo(s*.2,s*.07,s*.34,0); x.closePath(); }
+function kites(ctx,scene){
+  const z=scene.cam.zoom; if (z<zoomFromPct(KPCT)-1e-6) return 0; const q=scene._mapPx(), C=MAP.clip, a=scene._screenToWorld(C.x,C.y), b=scene._screenToWorld(C.x+C.w,C.y+C.h), t=calm()?0:(scene.t||0), keep=Math.min(1,.3*zoomToPct(z)/100), s=clamp(16+z*2.6,24,46); let n=0;
+  const i0=Math.floor((a.x-q.x)/q.k/KCELL)-1, i1=Math.floor((b.x-q.x)/q.k/KCELL)+1, j0=Math.floor((a.y-q.y)/q.k/KCELL)-1, j1=Math.floor((b.y-q.y)/q.k/KCELL)+1; ctx.save();
+  for (let i=i0;i<=i1;i++) for (let j=j0;j<=j1;j++){ let h=(i*374761393+j*668265263)|0; h=Math.imul(h^h>>>13,1274126177); h=(h^h>>>16)>>>0; if ((h%1000)/1000>=keep) continue; const u=(h>>>10&255)/255, v=(h>>>18&255)/255, dir=h&1?1:-1, R=9+u*9, w=.16+v*.08, an=dir*(t*w)+u*6.28, dx=Math.sin(t*.031+v*6)*9;
+    const wx=(i+.3+u*.4)*KCELL+dx+Math.cos(an)*R, wy=(j+.3+v*.4)*KCELL+Math.sin(an)*R*.7, p=scene._worldToScreen(q.x+wx*q.k,q.y+wy*q.k); if (p.x<C.x-60||p.x>C.x+C.w+60||p.y<C.y-60||p.y>C.y+C.h+60) continue; n++;
+    const head=Math.atan2(Math.cos(an)*.7*dir,-Math.sin(an)*dir), beat=(t*.21+u)%1, flap=beat<.16?Math.abs(Math.sin(beat/.16*Math.PI*3)):0;
+    ctx.save(); ctx.translate(p.x+s*.7,p.y+s*1.1); ctx.rotate(head); ctx.fillStyle='rgba(8,12,6,.26)'; kiteShape(ctx,s*.8,flap); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(head); kiteShape(ctx,s,flap); ctx.fillStyle='#5a3d25'; ctx.fill(); ctx.strokeStyle='rgba(24,14,8,.75)'; ctx.lineWidth=Math.max(1,s*.03); ctx.stroke(); const f=1-flap*.35; for (const d of [-1,1]){ poly(ctx,'#2b1b10',[s*.0,d*s*.77*f],[-s*.1,d*s*.73*f],[-s*.09,d*s*.56*f],[s*.05,d*s*.58*f]); poly(ctx,'#d8c39a',[s*.05,d*s*.56*f],[-s*.05,d*s*.55*f],[-s*.05,d*s*.44*f],[s*.08,d*s*.44*f]); } line(ctx,'#8a6338',s*.09,[-s*.16,0],[s*.2,0]); dot(ctx,s*.25,0,s*.07,s*.06,'#a98456'); ctx.restore(); }
+  ctx.restore(); return n;
+}
 function where(scene,g){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+g.x*q.k,q.y+g.y*q.k); s.w=SIZE*q.k*scene.cam.zoom; return s; }
 function drawMap(ctx,scene){
-  const z=scene.cam.zoom, a=clamp((z-FROM)/(FULL-FROM),0,1); if (!a) return 0; const st=scene.state, C=MAP.clip, still=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); let n=0; ctx.save(); ctx.globalAlpha=a;
+  const z=scene.cam.zoom; if (!shown(z)) return 0; const st=scene.state, C=MAP.clip, still=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); let n=0; ctx.save();
   for (const g of GOODS){ const s=where(scene,g); if (s.x<C.x-s.w||s.x>C.x+C.w+s.w||s.y<C.y-s.w||s.y>C.y+C.h+s.w) continue; n++; drawArt(ctx,g.art,s.x,s.y,s.w*(1+levelOf(st.provinces[g.pid])*.07),scene.t,still);
     if (z>=3.4){ const f=clamp(12+z*1.5,17,30), y=s.y+s.w*.36, mine=owner(st,g)===st.playerDaimyo, lv=mine?levelOf(st.provinces[g.pid]):0, txt=g.jp+(lv?' '+'●'.repeat(lv):''); ctx.font='700 '+f+'px "Hiragino Mincho ProN","Yu Mincho",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=f*.24; ctx.lineJoin='round'; ctx.strokeStyle='rgba(16,14,8,.82)'; ctx.strokeText(txt,s.x,y); ctx.fillStyle=mine?'#ffe9b4':'#e9e4d4'; ctx.fillText(txt,s.x,y); } }
   ctx.restore(); return n;
 }
-function pick(scene,x,y){ if (scene.cam.zoom<3.2) return null; return GOODS.find(g=>{ if (!scene.state.provinces[g.pid]||!DATA.provById[g.pid]) return false; const s=where(scene,g); return Math.abs(x-s.x)<s.w*.42&&Math.abs(y-s.y)<s.w*.3; })||null; }
+function pick(scene,x,y){ if (!shown(scene.cam.zoom)) return null; return GOODS.find(g=>{ if (!scene.state.provinces[g.pid]||!DATA.provById[g.pid]) return false; const s=where(scene,g); return Math.abs(x-s.x)<Math.max(20,s.w*.45)&&Math.abs(y-s.y)<Math.max(16,s.w*.34); })||null; }
 /* 産地の窓 */
 const box=()=>({x:W/2-640,y:H/2-440,w:1280,h:880});
 function buttons(scene,g,close){
@@ -163,5 +208,5 @@ function draw(ctx,scene,g){
   let y=B.y+566, s=''; ctx.save(); ctx.font='27px "Hiragino Sans","Yu Gothic","Segoe UI",sans-serif'; const out=[]; for (const ch of A.tip){ if (ctx.measureText(s+ch).width>530&&!'、。'.includes(ch)){ out.push(s); s=ch; } else s+=ch; } out.push(s); ctx.restore(); out.forEach((l,i)=>T(ctx,l,B.x+64,y+i*40,{size:27,color:'#ddd7bf'}));
   if (o!==st.playerDaimyo) T(ctx,'城を手に入れれば、この産地も手に入る',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});
 }
-window.SengokuBounty={GOODS,ART,LEVEL,init,byPid,levelOf,cost,grow,monthly,yieldOf,yieldText,drawMap,drawArt,sprite,beast,pick,where,buttons,draw,owner};
+window.SengokuBounty={FROM_PCT,SIZE,kit:{SW,SH,cv,hsl,rnd,reseed:n=>{ seed=n; },dot,line,poly,ground,shade,tree,cedar,hut,man},GOODS,ART,LEVEL,CREW,steam,gleam,glints,kites,init,byPid,levelOf,cost,grow,monthly,yieldOf,yieldText,drawMap,drawArt,sprite,beast,pick,where,buttons,draw,owner};
 })();
