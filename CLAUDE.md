@@ -142,7 +142,7 @@ node scripts/verify-castle-layouts.mjs                      # 全24城を機械�
 
 ```bash
 node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（19項目）
-node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入15種、--part=1/3 で分割）
+node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入16種、--part=1/3 で分割）
 node scripts/verify-sanguo-history.mjs # 49都市×8時代の勢力図（持ち主・史実の要所・街道の往復・陸の上か・没年・呼び名・旧セーブ・初巡で終わらないか。--inject で故障注入11種）
 node scripts/verify-known-bug-patterns.mjs # GENERAL_IDSの末尾追加チェック含む（横断・全ゲーム共通）
 ```
@@ -284,7 +284,7 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-bakumatsu-map.mjs    # 拠点37件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入15種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入16種）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```

@@ -27,7 +27,8 @@
       view.sel = sel; view.moves = !busy && sel ? K.moves(G, sel) : null; const T = !busy && sel ? K.targets(G, sel) : []; view.hits = T.filter((x, i) => T.findIndex((y) => y.v === x.v) === i); view.walls = !busy && sel ? K.breakables(G, sel) : [];
       top(); side(); layout();
     };
-    const pick = (u) => { sel = u; aim = null; tac = null; if (u) U.sfx('ui_click', 0.4); refresh(); };
+    const pick = (u) => { sel = u; aim = null; tac = null; if (u) U.sfx('ui_click', 0.4); refresh(); look(); };
+    const look = () => { if (sel) view.show(sel.r, sel.c); };
     const next = () => { const l = K.live(G, me).filter((u) => !u.acted), i = l.indexOf(sel); return l[(i + 1) % l.length] || null; };
     /* 届かない敵には、動けば届く場所を探して「近づいて撃つ」を出す */
     const plans = (u, v) => { const o = K.targets(G, u).filter((x) => x.v === v).map((x) => ({ how: x.how, at: null })); K.moves(G, u).forEach((p) => K.targets(G, u, p).forEach((x) => { if (x.v !== v || o.some((y) => y.how === x.how && !y.at)) return; const t = B.TERRAIN[K.at(G, p.r, p.c)], s = p.cost * 0.4 + t.cover * 6 - x.d * 0.8, y = o.find((z) => z.how === x.how); if (!y) o.push({ how: x.how, at: p, s }); else if (s < y.s) { y.at = p; y.s = s; } })); return o; };
@@ -38,8 +39,8 @@
       if (sel) { const w = K.breakables(G, sel).find((x) => x.r === r && x.c === c); if (w) { aim = { wall: w }; return refresh(); } const p = K.moves(G, sel).get(r * B.COLS + c); if (p) return void move(p); }
       aim = null; hover({ r, c }); refresh();
     }
-    function key(e) { const k = e.key.toLowerCase(); if (busy || done) return; if (k === 'n') { const u = next(); if (u) { pick(u); const [x, y] = B.hexPos(u.r, u.c); view.flyTo(x, y); } } else if (k === 'e') turnEnd(); else if (k === 'escape') pick(null); }
-    const act = async (ev) => { busy = true; refresh(); await view.play(ev); busy = false; aim = null; tac = null; if (G.over) return finish(); if (sel && (sel.out || sel.men <= 0)) sel = null; refresh(); };
+    function key(e) { const k = e.key.toLowerCase(); if (busy || done) return; if (k === 'n') { const u = next(); if (u) pick(u); } else if (k === 'e') turnEnd(); else if (k === 'escape') pick(null); }
+    const act = async (ev) => { busy = true; refresh(); await view.play(ev); busy = false; aim = null; tac = null; if (G.over) return finish(); if (sel && (sel.out || sel.men <= 0)) sel = null; refresh(); look(); };
     const move = async (p) => { undo = { u: sel, r: sel.r, c: sel.c }; await act(K.move(G, sel, p.r, p.c)); };
     const strike = async (x) => { const u = sel, v = aim.v, t = tac && USE[tac] === x.how ? tac : null; undo = null; const ev = x.at ? K.move(G, u, x.at.r, x.at.c) : []; ev.push(...K.attack(G, u, v, x.how, t)); await act(ev); };
     const smash = async (t) => { undo = null; const w = aim.wall; await act(K.breakWall(G, sel, w.r, w.c, t)); };
@@ -47,7 +48,7 @@
     /* ---- 番の進行 ---- */
     const ai = async () => { busy = true; refresh(); await view.play(K.aiPrep(G)); for (const u of K.aiOrder(G)) { if (G.over || done) return; if (u.out || u.men <= 0 || u.acted) continue; const ev = K.aiUnit(G, u); if (ev.length) await view.play(ev); if (G.turn !== shown) { shown = G.turn; } top(); } };
     let shown = 0;
-    const cycle = async () => { busy = true; sel = null; aim = null; undo = null; refresh(); while (!G.over) { await view.play(K.endTurn(G)); top(); if (G.over) break; if (G.side === me && !all) break; await ai(); } busy = false; if (G.over) return finish(); sel = next(); refresh(); say('我が軍の番です'); };
+    const cycle = async () => { busy = true; sel = null; aim = null; undo = null; refresh(); while (!G.over) { await view.play(K.endTurn(G)); top(); if (G.over) break; if (G.side === me && !all) break; await ai(); } busy = false; if (G.over) return finish(); sel = next(); refresh(); look(); say('我が軍の番です'); };
     const turnEnd = () => { if (busy || done) return; const left = K.live(G, me).filter((u) => !u.acted && (K.targets(G, u).length || K.breakables(G, u).length)).length; if (!left) return cycle(); U.modal({ title: 'まだ動ける隊があります', en: 'Some units can still act', cls: 'small', body: [h('p', null, `${left}隊が、いまの場所から攻撃できます。このまま番を終えますか。`)], foot: [U.btn('番を終える', 'End turn', () => { U.close(); cycle(); }, { main: 1 }), U.btn('続ける', 'Keep going', () => U.close())] }); };
     const leave = async (f) => { U.close(); if (done) return; await f(); };
     const auto = () => U.modal({ title: 'おまかせ', en: 'Hand over command', cls: 'small', body: [h('div.stack', null, U.btn('この番だけ任せる', 'This turn only', () => leave(async () => { await ai(); if (G.over) { busy = false; return finish(); } await cycle(); })), U.btn('最後まで任せて見る', 'Watch to the end', () => leave(async () => { all = true; view.speed = 3; await ai(); if (G.over) { busy = false; return finish(); } await cycle(); })), U.btn('結果だけ見る', 'Skip to the result', () => leave(() => { busy = true; K.finish(G); view.skip(); busy = false; finish(); })))], foot: [U.btn('自分で指揮を続ける', 'Keep command', () => U.close(), { main: 1 })] });
@@ -69,13 +70,13 @@
           const forms = !['ship', 'gun'].includes(sel.kind) && !sel.moved && !sel.acted; if (forms) kids.push(h('div.seg', { role: 'group', 'aria-label': '陣形 / Formation' }, Object.entries(B.FORMATIONS).map(([k, f]) => h('button', { 'aria-pressed': String(sel.form === k), title: f.desc, onclick: () => { K.form(G, sel, k); view.play([{ t: 'form', u: sel.id, f: k }]); aim = null; refresh(); } }, f.name)))); if (forms) kids.push(h('p.hint', null, `${B.FORMATIONS[sel.form].name}：${B.FORMATIONS[sel.form].desc}`));
           const L = Object.entries(K.TACTICS).filter(([k, t]) => !t.now && k !== 'breach' && t.kinds.includes(sel.kind)); if (L.length && !sel.acted) kids.push(h('div.tacs', null, L.map(([k, t]) => h('button.tac', { 'aria-pressed': String(tac === k), disabled: !K.tacOk(G, sel, k), title: t.desc, onclick: () => { tac = tac === k ? null : k; refresh(); } }, h('b', null, t.name), h('small', null, t.desc), h('i', null, '●'.repeat(t.cost))))));
           if (undo && undo.u === sel && !sel.acted && sel.moved) kids.push(U.btn('動きを戻す', 'Undo move', () => { sel.r = undo.r; sel.c = undo.c; sel.moved = false; undo = null; view.sync(sel); aim = null; refresh(); }));
-        } else { if (aim) kids.push(aimBox()); kids.push(h('p.hint', null, '盤の上で、白い輪の自分の隊を選びます。青いマスへ動き、赤いマスの敵を攻めます。')); }
+        } else { if (aim) kids.push(aimBox()); kids.push(h('p.hint', null, '盤の上で、白い輪の自分の隊を選びます。緑のマスへ動き、赤いマスの敵を攻めます。')); }
         kids.push(h('div.tacs.all', null, ['rally', 'ally'].filter((k) => k !== 'ally' || G.q.ally).map((k) => { const t = K.TACTICS[k]; return h('button.tac', { disabled: !K.tacOk(G, null, k), title: t.desc, onclick: () => act(K.order(G, k)) }, h('b', null, t.name), h('small', null, t.desc), h('i', null, '●'.repeat(t.cost))); })));
       }
       const left = K.live(G, me).filter((u) => !u.acted).length; kids.push(h('div.b-end', null, U.btn('番を終える', 'End turn', turnEnd, { main: 1, disabled: busy, note: busy ? '' : `残り${left}隊` }), h('div.row2', null, U.btn('次の隊', 'Next', () => { const u = next(); if (u) pick(u); }, { disabled: busy }), U.btn('おまかせ', 'Auto', auto, { disabled: busy }), U.btn('退く', 'Retreat', retreat, { disabled: busy }))));
       el2.replaceChildren(...kids.flat().filter(Boolean));
     };
-    const tips = () => { U.pref('btip', true); U.modal({ title: '合戦の指揮', en: 'How to command', body: [h('ol.tips', null, (G.naval ? [['自分の軍艦を選ぶ', '白い輪の軍艦が味方です。青いマスへ動けます。岩礁と島には入れません。'], ['敵艦を選んで撃つ', '赤いマスの敵艦を押すと、砲撃の見込みが出ます。近いほどよく当たります。'], ['風を読む', '風上の艦隊は足が1つ速く、砲撃も一割ほど強くなります。上の帯に風上・風下が出ます。'], ['勝ち負け', `敵の軍艦をすべて沈めるか退ければ勝ち。${G.max}刻たつと、船体の残りで決まります。`], ['戦機を使う', '番ごとに1つ貯まります。集中砲火や鼓舞に使います。']] : [['自分の隊を選ぶ', '白い輪の隊が味方です。青いマスへ動けます。'], ['敵を選んで攻める', '赤いマスの敵を押すと、銃撃・突撃・砲撃の見込みが出ます。届かない敵にも「近づいて撃つ」が選べます。'], ['枠の色を見る', '橙の破線（城門・石垣）は壊せば入れます。水色（海・川・水堀）と赤茶（崖・大屋根）には入れません。空や遠くの山には枠がありません。'], [me === 'atk' ? (G.sea ? '台場の大砲を黙らせる' : '敵の本陣を占領する') : '日暮れまで本陣を守る', G.sea ? '台場の大砲をすべて倒せば攻め手の勝ちです。' : `金色の枠が本陣です。攻め手がそこで番を終えると攻め手の勝ち。${G.max}刻まで守れば守り手の勝ちです。`], ['戦機を使う', '番ごとに1つ貯まります。一斉射撃・抜刀突撃・集中砲火・打ち壊し・夜襲・鼓舞に使います。']]).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, '矢印キーでマスを選び Enter で決定、N で次の隊、E で番を終えます。画面は指でつまむかホイールで拡大できます。')], foot: [U.btn('分かった', 'Got it', () => U.close(), { main: 1 })] }); };
+    const tips = () => { U.pref('btip', true); U.modal({ title: '合戦の指揮', en: 'How to command', body: [h('ol.tips', null, (G.naval ? [['自分の軍艦を選ぶ', '白い輪の軍艦が味方です。緑のマスへ動けます。岩礁と島には入れません。'], ['敵艦を選んで撃つ', '赤いマスの敵艦を押すと、砲撃の見込みが出ます。近いほどよく当たります。'], ['風を読む', '風上の艦隊は足が1つ速く、砲撃も一割ほど強くなります。上の帯に風上・風下が出ます。'], ['勝ち負け', `敵の軍艦をすべて沈めるか退ければ勝ち。${G.max}刻たつと、船体の残りで決まります。`], ['戦機を使う', '番ごとに1つ貯まります。集中砲火や鼓舞に使います。']] : [['自分の隊を選ぶ', '白い輪の隊が味方です。緑のマスへ動けます。'], ['敵を選んで攻める', '赤いマスの敵を押すと、銃撃・突撃・砲撃の見込みが出ます。届かない敵にも「近づいて撃つ」が選べます。'], ['枠の色を見る', '橙の破線（城門・石垣）は壊せば入れます。水色（海・川・水堀）と赤茶（崖・大屋根）には入れません。空や遠くの山には枠がありません。'], [me === 'atk' ? (G.sea ? '台場の大砲を黙らせる' : '敵の本陣を占領する') : '日暮れまで本陣を守る', G.sea ? '台場の大砲をすべて倒せば攻め手の勝ちです。' : `金色の枠が本陣です。攻め手がそこで番を終えると攻め手の勝ち。${G.max}刻まで守れば守り手の勝ちです。`], ['戦機を使う', '番ごとに1つ貯まります。一斉射撃・抜刀突撃・集中砲火・打ち壊し・夜襲・鼓舞に使います。']]).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, '矢印キーでマスを選び Enter で決定、N で次の隊、E で番を終えます。画面は指でつまむかホイールで拡大できます。')], foot: [U.btn('分かった', 'Got it', () => U.close(), { main: 1 })] }); };
 
     const finish = () => {
       if (done) return; done = true; busy = true; view.moves = view.hits = view.walls = null; const r = K.result(G), win = r.winner === me; B.audio.ambient(null); B.audio.play(win ? 'win' : 'lose', 1); const n = (s) => num(G.first[s] * r.loss[s]), lost = G.naval ? '船体を失った' : '人を失った';
@@ -84,7 +85,7 @@
     /* ---- はじまり ---- */
     B.audio.bgm('battle'); if (G.weather === 'rain') B.audio.ambient('rain', 0.5); else if (G.weather === 'snow') B.audio.ambient('wind', 0.4); else if (G.night) B.audio.ambient('crickets', 0.3);
     legend(); top(); side(); view.resize(); layout(); view.fit(true); cv.focus({ preventScroll: true }); say(`${spec.title}。${me === 'atk' ? '攻め手' : '守り手'}として戦います。`);
-    const go = async () => { view.banner = { text: spec.title, en: `${G.q.atk.name} vs ${G.q.def.name}`, t: performance.now(), side: me }; B.audio.play('horagai', 0.7); if (me === 'atk') { busy = false; sel = next(); refresh(); } else { await ai(); if (G.over) { busy = false; return finish(); } await cycle(); } };
+    const go = async () => { view.banner = { text: spec.title, en: `${G.q.atk.name} vs ${G.q.def.name}`, t: performance.now(), side: me }; B.audio.play('horagai', 0.7); if (me === 'atk') { busy = false; sel = next(); refresh(); look(); } else { await ai(); if (G.over) { busy = false; return finish(); } await cycle(); } };
     if (!U.prefs.btip) { tips(); const w = setInterval(() => { if (!U.isOpen()) { clearInterval(w); go(); } }, 120); } else go();
   });
 })(window);
