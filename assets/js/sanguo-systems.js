@@ -36,7 +36,7 @@ window.SanguoSystems=function(G){
   function aiTech(f){const ks=Object.keys(TECH).sort((a,b)=>S.tech(f,a)-S.tech(f,b)||Math.random()-.5),k=ks[0],n=S.tech(f,k);if(n<MAX&&S.prestige(f)>=COST[n]*1.4){S.addPrestige(f,-COST[n]*1.4);setTech(f,k,n+1);}}
 
   // ===== 位 =====
-  const RANKS=S.RANKS=[[0,'県令','MAGISTRATE',0],[2,'太守','GOVERNOR',0],[4,'州牧','INSPECTOR',0],[7,'公','DUKE',1],[10,'王','KING',2],[14,'皇帝','EMPEROR',3]];
+  const RANKS=S.RANKS=[[0,'県令','MAGISTRATE',0],[3,'太守','GOVERNOR',0],[7,'州牧','INSPECTOR',0],[13,'公','DUKE',1],[19,'王','KING',2],[27,'皇帝','EMPEROR',3]];
   S.rankOf=f=>{const n=G.factionCounts()[f]||0;let r=0;RANKS.forEach((x,i)=>{if(n>=x[0])r=i;});return r;};
   S.apBonus=()=>RANKS[S.rankOf(state.faction)][3];
   S.checkRank=()=>{const r=S.rankOf(state.faction),old=typeof state.rank==='number'?state.rank:r;if(r>old){const x=RANKS[r];S.addPrestige(state.faction,6+r*3);G.addLog(`★ ${factionById[state.faction].name}は「${x[1]}」の位に昇った（威信+${6+r*3}${x[3]?`・政務+${x[3]}`:''}）。 / Raised to ${x[2]}.`);S.toast(`${x[1]}に昇る`,`RAISED TO ${x[2]}`,x[3]?`政務の手数 +${x[3]} / +${x[3]} actions`:'威信が高まった / Prestige rises');G.sfx('gain');}state.rank=r;};
@@ -193,7 +193,7 @@ window.SanguoSystems=function(G){
   // ===== 国策の頁・絵巻の頁 =====
   function page(title,sub){const b=modal();b.dataset.close='1';const x=el('div','scenarioBox'),h=el('div','rosterHeader'),t=el('div'),c=el('button','','閉じる / CLOSE');t.append(el('h2','',title),el('div','subtle',sub));c.onclick=S.closeModal;h.append(t,c);x.appendChild(h);b.appendChild(x);c.focus({preventScroll:true});return x;}
   S.openTech=()=>{const f=state.faction,x=page('国策','STATE POLICIES ／ 威信を投じて国の力を伸ばす'),r=RANKS[S.rankOf(f)],nx=RANKS[S.rankOf(f)+1];
-    const p=el('p','sgPrestige');p.innerHTML=`威信 / PRESTIGE <b>${S.prestige(f)}</b>　位 / RANK <b>${r[1]}</b> <small>${r[2]}</small>${nx?`　<span class="subtle">次は「${nx[1]}」：${nx[0]}州</span>`:''}`;x.appendChild(p);
+    const p=el('p','sgPrestige');p.innerHTML=`威信 / PRESTIGE <b>${S.prestige(f)}</b>　位 / RANK <b>${r[1]}</b> <small>${r[2]}</small>${nx?`　<span class="subtle">次は「${nx[1]}」：${nx[0]}都市</span>`:''}`;x.appendChild(p);
     const g=el('div','sgTechs');Object.keys(TECH).forEach(k=>{const T=TECH[k],n=S.tech(f,k),w=S.techWhy(k),b=el('button','sgTech');b.disabled=!!w;b.dataset.tech=k;
       const pip=Array.from({length:MAX},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');b.innerHTML=`<span class="sgIc">${T.ic}</span><span><b>${T.jp}</b><small>${T.en}</small><span class="sgPips">${pip}</span><span class="sgNow">${n?T.d(n):'未着手 / Not started'}</span><span class="sgNext">${n>=MAX?'極めた / Mastered':`次：${T.d(n+1)}　<b>威信 ${COST[n]}</b>`}</span></span>`;b.title=w||T.e(n+1);b.onclick=()=>{if(S.learn(k))S.openTech();};g.appendChild(b);});x.appendChild(g);
     x.appendChild(el('p','subtle','威信は、毎巡・合戦の勝利・城の攻略・位の昇進・歴史の決断で得られます。 / Earn prestige each turn, by victories, conquests, promotions and decisions.'));};
@@ -203,7 +203,7 @@ window.SanguoSystems=function(G){
   S.toast=(a,b,c)=>{const d=el('div','sgToast');d.setAttribute('role','status');d.append(el('small','',b),el('b','',a),el('span','',c||''));document.body.appendChild(d);setTimeout(()=>d.classList.add('out'),2600);setTimeout(()=>d.remove(),3300);};
 
   // ===== 毎巡・保存 =====
-  S.turn=()=>{const n=G.factionCounts();Object.keys(n).forEach(f=>{S.addPrestige(f,1+Math.floor(n[f]/4));if(f!==state.faction&&f!=='han')aiTech(f);});S.checkRank();};
+  S.turn=()=>{const n=G.factionCounts();Object.keys(n).forEach(f=>{S.addPrestige(f,1+Math.floor(n[f]/7));if(f!==state.faction&&f!=='han')aiTech(f);});S.checkRank();};
   S.reset=()=>{state.pending=0;S.closeModal();if(window.SanguoMovies)SanguoMovies.skip();   // 前の盤面の決断を持ち越さない（残すと巡が進まなくなる）
     state.tech={};state.prestige={};state.seen=[];state.pending=0;state.mod={};state.rank=null;state.prestige[state.faction]=10;
     state.seen=Object.keys(EVENTS).map(Number).filter(y=>y<=state.year);state.rank=S.rankOf(state.faction);};

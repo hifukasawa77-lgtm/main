@@ -22,6 +22,7 @@ const SRC = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, fs.read
 
 // [名前, ❌ になるべき検査, ファイル, 元, 置き換え]
 const FAULTS = [
+  ['字牌と数牌の計算の控えが混ざる', '計算の順番', 'core', 'len === 7 ? 25 : 0', 'len === 7 ? 1 : 0'],
   ['カンの後に牌を引かない', '暗槓', 'core', 'S.hands[S.turn].push(id); S.drawn = id; S.rinshan = true;', 'S.drawn = id; S.rinshan = true;'],
   ['フリテンでもロンできる', '自分の河にある牌', 'core', 'if (w.includes(t) && !furiten(S, q, w))', 'if (w.includes(t))'],
   ['見逃してもフリテンにならない', '見逃した', 'core', 'else S.tempF[q] = true; }', '}'],
@@ -77,6 +78,14 @@ function core(src, games = true) {
     for (const [h, w, o, name, han, fu] of YAKU) { const r = MJ.evaluate({ hand: parse(h), win: T(w), seat: 28, round: 27, melds: [], ...o }), ys = r ? r.yaku.map(y => y.name) : []; const need = name.split(' ').filter(x => !x.endsWith('?')); ok(`役と符: ${h} → ${need.join('・')}`, r && need.every(x => ys.includes(x)) && (han === 13 ? r.base >= 8000 : r.han === han) && (fu === undefined || r.fu === fu), r ? `${ys.join('・')} ${r.han}翻${r.fu}符` : 'あがりにならない'); }
     ok('役が無い手はあがれない', !MJ.evaluate({ hand: parse('456m99s'), win: T('4m'), seat: 28, round: 27, melds: [{ type: 'chi', t: 0 }, { type: 'pon', t: 13 }, { type: 'chi', t: 20 }] }));
     ok('自風・場風が役になる', ['東', '南'].every((_, i) => MJ.evaluate({ hand: parse(`${i + 1}${i + 1}${i + 1}z456m99s`), win: T('4m'), seat: 28, round: 27, melds: [{ type: 'chi', t: 0 }, { type: 'chi', t: 20 }] })?.han === 1));
+  });
+  test('計算の順番', () => {
+    // 色ごとの控えは全部の手で共用なので、鍵が重なると「先にどの手を計算したか」で向聴数が変わる
+    const c = s => MJ.counts(parse(s)), a = load(src).MJ, b = load(src).MJ, h = c('2345m678p123s777z'); b.shantenStd(c('123m456p7899s123z')); let bad = a.shantenStd(h) === 0 && b.shantenStd(h) === 0 ? 0 : 1;
+    const three = MJ.counts([]), keys = []; for (let v = 0; v < 5 ** 7; v += 7) { const z = three.slice(); let x = v, n = 0; for (let i = 0; i < 7; i++) { z[27 + i] = x % 5; n += x % 5; x = x / 5 | 0; } if (n <= 14) keys.push(z); }
+    const warm = load(src).MJ, S = MJ.newMatch({ seed: 5 }), hands = Array.from({ length: 300 }, () => { const w = Array.from({ length: 136 }, (_, i) => i); for (let i = 135; i > 0; i--) { const j = Math.floor(MJ.rnd(S) * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; } return MJ.counts(w.slice(0, 13).map(i => (i >> 2) % 9 + (i % 3) * 9).filter((t, i, l) => l.slice(0, i).filter(x => x === t).length < 4)); });
+    const cold = load(src).MJ, want = hands.map(x => cold.shantenStd(x)); for (const z of keys) warm.shantenStd(z); hands.forEach((x, i) => { if (warm.shantenStd(x) !== want[i]) bad++; });
+    ok('計算の順番で向聴数が変わらない', !bad, `食い違い${bad}`);
   });
   test('暗槓', () => {
     const S = deal(MJ, { hands: ['1111m234p567s999s'], draws: '5z' }), L = MJ.legal(S); ok('暗槓を選べる', L.ankan.includes(0), L.ankan); MJ.act(S, { type: 'ankan', t: 0 });

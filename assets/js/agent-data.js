@@ -124,7 +124,7 @@
           aliases:{ja:['シティ','街','都市'],en:['city','builder']} },
         { slug:'sanguo', href:'sanguo.html', cat:'sim', thumb:'assets/sanguo/gpt/scenarios/sanguo-scenario-190-anti-dong-zhuo-gpt-image-2.webp',
           title:{ja:'三国志・天下三分',en:'Sanguo: Three Kingdoms'}, emoji:'🀄',
-          desc:{ja:'8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦',en:'Three Kingdoms strategy sim: 8 scenarios, 10 factions, hex battles'},
+          desc:{ja:'8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦',en:'Three Kingdoms strategy sim: 8 eras, 49 cities, 23 factions, hex battles'},
           aliases:{ja:['三国志','さんごくし','サンゴクシ','天下三分','曹操','劉備','孫権','諸葛亮','呂布','関羽','赤壁','戦略シミュレーション','歴史シミュレーション','slg'],
                    en:['sanguo','three kingdoms','sangokushi','cao cao','liu bei','sun quan','zhuge liang','lu bu','red cliffs','strategy sim']} },
         { slug:'sengoku', href:'sengoku.html', cat:'sim',

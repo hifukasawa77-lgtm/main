@@ -143,9 +143,15 @@ node scripts/verify-castle-layouts.mjs                      # 全24城を機械�
 ```bash
 node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（19項目）
 node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入15種、--part=1/3 で分割）
+node scripts/verify-sanguo-history.mjs # 49都市×8時代の勢力図（持ち主・史実の要所・街道の往復・陸の上か・没年・呼び名・旧セーブ・初巡で終わらないか。--inject で故障注入11種）
 node scripts/verify-known-bug-patterns.mjs # GENERAL_IDSの末尾追加チェック含む（横断・全ゲーム共通）
 ```
 
+- **城は49・勢力は23。時代ごとの持ち主と呼び名の正本は `assets/js/sanguo-scenarios.js`**（`own` に49都市を必ず1回ずつ、`names` で「魏→曹操軍」等に差し替え、没年・生年は `DIED`/`BORN`）。
+  都市を足す・動かしたら `sanguo.html` の `CITIES` を直し（街道は往復で書く）、`python scripts/build-sanguo-art.py prov` で州境を焼き直す（番号は×5で詰めてあり51都市まで）。
+  呼び名は `nameFactions()` が差し替えるので、新しい盤面を始める経路・読み込む経路では必ず通す（忘れると190年に「魏」が出る）。旧20都市のセーブは `fillNewCities()` が埋める
+- **`han`（諸郡太守）は184年以外 `passive`＝攻めない**。最初の4巡はAIがプレイヤーを攻めず、最後の1都市は背水で固い（`GRACE_TURNS`/`LAST_STAND`）。外すと1都市の君主が初巡で滅ぶ。勝利の都市数は開始領地＋8を下回らない（`goalCities`）
+- **絵巻の語りは VOICEVOX:青山龍星**。表記（`SanguoMovies.NARRATOR`）は利用条件なので消さない。作り方は `scripts/sanguo-media/narration/`
 - **2026-12 の大改修で5つの部品に分けた**: `assets/js/sanguo-audio.js`（音）/ `-gfx.js`（描画。規則に触らない）/ `-movies.js`（絵巻の再生）/ `-systems.js`（国策・決断・成長・戦法・陣形）/ `-duel.js`（一騎打ち）。
   規則の補正は `sanguo.html` から `SYS.◯◯` で呼ぶ。変えたら `sanguo.html` の `?v=` を上げる（sw.js は cache-first）。素材の出どころは `assets/sanguo/README.md`
 - **地図の座標は `GFX.MW`/`MH`（1774×887）基準**。絵（`art/map-hd.webp`）の実寸で計算しない。`art/provinces.webp` は州番号を色に詰めた**データ画像**なので、可逆のまま扱う（再圧縮すると州境が崩れる）
@@ -175,7 +181,7 @@ node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保�
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
 node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入17件）
 node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
-node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）
+node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
 node scripts/bake-sengoku-relief.mjs # 山の谷と尾根（assets/sengoku/map/terrain-relief.webp）を焼き直す。terrain-field.webp か川を変えたときだけ（約2分）
 node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
@@ -707,7 +713,7 @@ node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から
 
 ```bash
 node scripts/verify-mahjong.mjs              # 役・符・フリテン・カン・流局→AIが見えない牌を使わない→自動対局→描画・マウス/キー/タッチ・待った・続きから・壊れた保存・画面幅（約15秒）
-node scripts/verify-mahjong.mjs --inject     # 故障を21種仕込んで ❌ が出ることを確認（約30秒）
+node scripts/verify-mahjong.mjs --inject     # 故障を22種仕込んで ❌ が出ることを確認（約30秒）
 node scripts/verify-mahjong.mjs --core-only  # ルールとAIだけ（ブラウザ不要）
 node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す（HG行書体が要る）
 ```

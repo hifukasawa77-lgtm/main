@@ -51,7 +51,7 @@ window.SanguoGfx=(()=>{
   ['map-hd','provinces','city-l','city-m','city-g'].forEach(pic);
   function provinces(){
     if(prov!==null)return prov;if(!ok(pic('provinces')))return null;
-    try{const c=cv(MW,MH),g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img.provinces,0,0,MW,MH);const d=g.getImageData(0,0,MW,MH).data,o=new Uint8Array(MW*MH);for(let i=0;i<o.length;i++)o[i]=Math.round(d[i*4]/10);prov=o;}
+    try{const c=cv(MW,MH),g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;g.drawImage(img.provinces,0,0,MW,MH);const d=g.getImageData(0,0,MW,MH).data,o=new Uint8Array(MW*MH);for(let i=0;i<o.length;i++)o[i]=Math.round(d[i*4]/5);prov=o;}
     catch(e){errors.push('州境 '+e.message);prov=false;}   // file:// で開くと画素を読めない
     return prov;}
   // 州ごとの色。縁ほど濃く、勢力が変わる境目だけを太い線で残す
@@ -77,7 +77,7 @@ window.SanguoGfx=(()=>{
   // 街道は少したわませる（両端の都市の組で決まるので毎回同じ形）
   function road(a,b){const h=hash(a.id<b.id?a.id+b.id:b.id+a.id),k=((h%200)/100-1)*.16*(a.id<b.id?1:-1);const mx=(a.x+b.x)/2*MW,my=(a.y+b.y)/2*MH,dx=(b.x-a.x)*MW,dy=(b.y-a.y)*MH;return [mx-dy*k,my+dx*k];}
   function roadPt(a,b,u){const m=road(a,b),v=1-u;return [v*v*a.x*MW+2*v*u*m[0]+u*u*b.x*MW,v*v*a.y*MH+2*v*u*m[1]+u*u*b.y*MH];}
-  const citySize=v=>clamp(66*Math.pow(v.s,.72),40,150);
+  const citySize=v=>clamp(56*Math.pow(v.s,.78),32,140);
   function mapReady(){return ok(pic('map-hd'));}
   function map(g,o){
     const {v,w,h,t,cities,facs,sel,me,season,weather,marches,hover,targets}=o,X=x=>v.x+x*v.s,Y=y=>v.y+y*v.s,W=MW*v.s,H=MH*v.s;
@@ -114,7 +114,7 @@ window.SanguoGfx=(()=>{
     const vg=g.createRadialGradient(w*.45,h*.5,Math.min(w,h)*.45,w*.45,h*.5,Math.max(w,h)*.72);vg.addColorStop(0,'rgba(6,9,12,0)');vg.addColorStop(1,'rgba(6,9,12,.62)');g.fillStyle=vg;g.fillRect(0,0,w,h);
   }
   let shadowCl=null;
-  const shortName=f=>f?(f.id==='nanman'?'蛮':f.name[0]):'?';
+  const shortName=f=>f?(f.flag||(f.id==='nanman'?'蛮':f.name[0])):'?';
   function city(g,c,x,y,z,{t,f,mine,sel,hover,motion}){
     const big=c.prosperity>=66,art=CITY_ART[c.id]||(big?'city-l':'city-m'),im=pic(art),b=rgb(f&&f.color),k=art==='city-g'?.98:(.78+clamp(c.prosperity,20,90)/330),s=z*k;
     g.save();

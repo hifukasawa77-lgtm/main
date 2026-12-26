@@ -20,7 +20,8 @@
   /* ── シャンテン数 ── 1色ごとに「面子m個のとき塔子は最大いくつ」を覚えておいて足し合わせる */
   const memo = new Map();
   function suitTable(c, from, len) {
-    let key = len === 7 ? 1 : 0; for (let i = 0; i < len; i++) key = key * 5 + c[from + i];
+    // 字牌の鍵は 25×5^7＝5^9 から始め、数牌（5^9 未満）と決して重ねない。重なると計算した順で答えが変わる
+    let key = len === 7 ? 25 : 0; for (let i = 0; i < len; i++) key = key * 5 + c[from + i];
     const hit = memo.get(key); if (hit) return hit;
     const a = c.slice(from, from + len), out = [new Int8Array(5).fill(-9), new Int8Array(5).fill(-9)], seq = len === 9;
     (function go(i, m, t, p) {
