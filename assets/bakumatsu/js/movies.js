@@ -3,8 +3,10 @@
 (function (root) {
   'use strict';
   const B = root.BAKU, DIR = 'assets/bakumatsu/video/', V = '?v=1', NARRATOR = '語り / NARRATION　VOICEVOX:青山龍星', errors = [];
+  /* できている動画だけを並べる。ここに無い事件は取りに行かず（404を出さない）、合戦場の絵で代える */
+  const READY = new Set([]), ready = (id) => READY.has(id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  const poster = (id) => DIR + id + '.webp' + V; let box = null, vid = null, done = null;
+  const poster = (id) => (ready(id) ? DIR + id + '.webp' + V : B.desk ? B.desk.eventArt(B.eventById[id]) : ''); let box = null, vid = null, done = null;
   const vol = () => { const s = B.audio.set; return s.muted ? 0 : Math.min(1, 0.25 + s.bgm * 1.1); };
   const finish = (how) => { if (!box) return; const f = done, b = box; box = null; done = null; if (vid) { vid.onended = vid.onerror = vid.ontimeupdate = null; vid.pause(); vid.removeAttribute('src'); vid.load(); vid = null; } if (b.open) b.close(); b.remove(); B.audio.duck(1); if (f) f(how); };
   const start = (v, blocked) => { const p = v.play(); if (p) p.catch((e) => { if (e.name === 'AbortError') return; if (!v.muted && e.name === 'NotAllowedError') { v.muted = true; v.play().catch(blocked); } else blocked(); }); };
@@ -16,8 +18,8 @@
     const ask = () => { if (st.querySelector('.mv-play')) return; const p = el('button', 'mv-play', '▶'); p.type = 'button'; p.setAttribute('aria-label', '再生 / Play'); p.onclick = () => { p.remove(); if (vid) start(vid, still); else go(); }; st.append(p); p.focus({ preventScroll: true }); };
     const go = () => { B.audio.duck(0); const v = vid = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.poster = poster(id); v.src = DIR + id + '.mp4' + V; v.volume = vol(); v.muted = B.audio.set.muted; v.setAttribute('aria-label', `${e.title} / ${e.en}`); v.onended = () => finish('end'); v.onerror = () => { errors.push(id); still(); }; v.ontimeupdate = () => { if (v.duration) bar.style.width = v.currentTime / v.duration * 100 + '%'; }; v.onclick = () => (v.paused ? start(v, ask) : v.pause()); st.insertBefore(v, bar); start(v, ask); };
     sk.onclick = () => finish('skip'); box.addEventListener('cancel', (x) => { x.preventDefault(); finish('skip'); }); box.addEventListener('keydown', (x) => x.stopPropagation()); box.showModal(); sk.focus({ preventScroll: true });
-    if (B.REDUCED && B.REDUCED.matches) ask(); else go(); /* 動きを減らす設定の人には、自分で押したときだけ流す */
+    if (!ready(id)) still(); else if (B.REDUCED && B.REDUCED.matches) ask(); else go(); /* 動きを減らす設定の人には、自分で押したときだけ流す */
   });
   const gallery = (seen) => { const g = el('div', 'mv-grid'); B.EVENTS.forEach((e) => { const b = el('button', 'mv-card'), i = el('img'), s = el('span'); b.type = 'button'; b.dataset.movie = e.id; i.src = poster(e.id); i.alt = ''; i.loading = 'lazy'; i.width = 480; i.height = 270; s.append(el('small', '', `${e.y}年${e.m}月`), el('b', '', e.title), el('small', '', e.en)); if (seen && seen[e.id] && seen[e.id] !== 'past') s.append(el('em', '', seen[e.id] === 'alt' ? '起こらなかった' : '決断ずみ')); b.append(i, s); b.onclick = () => play(e.id); g.append(b); }); g.append(el('small', 'mv-note', NARRATOR)); return g; };
-  B.movies = { play, gallery, poster, errors, NARRATOR, DIR, V, isOpen: () => !!box, skip: () => finish('skip'), video: () => vid };
+  B.movies = { READY, ready, play, gallery, poster, errors, NARRATOR, DIR, V, isOpen: () => !!box, skip: () => finish('skip'), video: () => vid };
 })(window);

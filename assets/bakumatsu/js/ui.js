@@ -24,6 +24,8 @@
     if (!dlg.open) { dlg.showModal(); U.sfx('ui_open', 0.4); } box.querySelector('.m-body').scrollTop = 0; const f = box.querySelector('.m-foot .main:not(:disabled), .m-body [data-first]'); if (f) f.focus({ preventScroll: true }); return box;
   };
   U.close = () => { const f = onclose; onclose = null; locked = false; if (dlg.open) dlg.close(); if (f) f(); };
+  /* Esc の連打などでブラウザが強制的に閉じても、答えのいる問いは出し直す（待ちが残って固まるのを防ぐ） */
+  dlg.addEventListener('close', () => { if (dlg.open) return; if (locked && !root.bakumatsuCharacterActive) dlg.showModal(); else if (onclose) { const f = onclose; onclose = null; f(); } });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (!locked) U.close(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg && !locked) U.close(); });
   U.isOpen = () => dlg.open;

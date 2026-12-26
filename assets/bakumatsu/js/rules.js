@@ -9,7 +9,7 @@
   const LINK = {}; B.SITES.forEach((s) => { LINK[s.id] = []; }); B.EDGES.forEach(([a, b, sea]) => { LINK[a].push({ id: b, sea: !!sea }); LINK[b].push({ id: a, sea: !!sea }); });
   Object.assign(R, { clamp, F, SITE, LINK });
   let PEOPLE = {}; R.usePeople = (list) => { PEOPLE = Object.fromEntries(list.map((p) => [p.id, p])); };
-  R.person = (id) => PEOPLE[id];
+  R.person = (id) => PEOPLE[id]; R.people = () => PEOPLE;
   const rnd = R.rnd = (S) => { let t = S.seed = (S.seed + 0x6D2B79F5) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
 
