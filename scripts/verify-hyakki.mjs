@@ -22,6 +22,9 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const SRC = fs.readFileSync(path.join(ROOT, 'hyakki.html'), 'utf8').replace(/\r\n/g, '\n');
 
 const FAULTS = [
+  ['奥義の締めが出ない', '締めまで', 'if (at.last && f.t + (at.gap || 0) > at.s + at.a) f.hitsLeft = 0;', ''],
+  ['休止しても先行入力が残る', '先行入力も消える', ' KEEP[i] = {}; } }', ' } }'],
+  ['稽古相手の設定が反映されない', '稽古相手', "if (G.mode === 'train' && G.tr.dummy === 3) G.p[1].ai = aiFor(save.diff);", ''],
   ['相打ちで落ちる', '相打ち', "for (const [f, o, kind, hb, at, counter, dir] of list) {", "for (const [f, o, kind, hb, , counter, dir] of list) { const at = f.atk;"],
   ['下段が立ち守りで防げる', '足払い（下段）を防げない', "return lvl === 'low' ? cr :", "return lvl === 'low' ? true :"],
   ['投げ抜けが効かない', '抜けられる', "|| (o.st === 'attack' && o.atk.throw && o.t <= o.atk.s + o.atk.a)", ''],
@@ -92,6 +95,12 @@ function rules() {
   [a, b] = start(0, 4, 460); press(0, 'd'); run(3); press(0, 'r'); run(1); press(0, 'd', false); run(2); tap(0, 'L'); ok('↓→＋攻撃で必殺が出る', a.atk === H.SP.proj, a.key); free();
   [a, b] = start(0, 4, 90); tap(0, 'L'); run(9); tap(0, 'M'); run(16); tap(0, 'H'); run(26); ok('拳→蹴→武器がつながる', a.stats.maxCombo >= 3, a.stats.maxCombo);
   [a, b] = start(0, 4, 90); b.hp = 1; a.meter = 100; tap(0, 'X'); let g = 0; while (!G.result && g++ < 4000 && G.wins[0] < 1) H.tick(); ok('奥義で倒すと1本取る', G.wins[0] === 1, G.phase);
+
+  // 奥義の締め・先行入力の消去・稽古相手の設定
+  const weak = []; for (let i = 0; i < 8; i++) for (const gap of [90, 200]) { const [p, q] = start(i, (i + 3) % 8, gap); p.meter = 100; tap(0, 'X'); let blown = false, n = 0; while ((p.st === 'attack' || G.cut || G.stop) && n++ < 400) { H.tick(); if (q.st === 'blow') blown = true; } if (!blown) weak.push(`${p.def.id}@${gap}`); }
+  ok('全員の奥義が締めまで決まり、相手が吹き飛ぶ', !weak.length, weak);
+  [a, b] = start(0, 4, 100); tap(0, 'H'); while (!G.stop) H.tick(); tap(0, 'S'); H.nav('pause'); H.nav('pause'); g = 0; let leak = false; while (g++ < 60) { H.tick(); if (a.key === 'S') leak = true; } ok('休止すると先行入力も消える', !leak);
+  start(0, 4, 100, 'train'); G.tr.dummy = 3; start(0, 4, 100, 'train'); ok('稽古相手「戦う」が次の稽古でも効く', !!G.p[1].ai); G.tr.dummy = 0;
 
   // 時間切れ・引き分け
   [a, b] = start(0, 4, 300); b.hp -= 50; G.timer = 3; run(5); ok('時間切れは体力の多い側が取る', G.wins[0] === 1 && G.how === 'time', G.how);

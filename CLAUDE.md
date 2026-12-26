@@ -615,7 +615,7 @@ node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が�
 
 ```bash
 node scripts/verify-hyakki.mjs            # 絵の切り抜き→勝負の規則→8人の全技→CPU同士56試合→7連戦の完走→実キー・タッチ→保存・速さ
-node scripts/verify-hyakki.mjs --inject   # 故障を8種仕込んで、狙った検査が ❌ になることを確認
+node scripts/verify-hyakki.mjs --inject   # 故障を11種仕込んで、狙った検査が ❌ になることを確認
 node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から8人の絵と、hyakki.html 内の座標表を作り直す
 ```
 
