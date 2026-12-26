@@ -1,5 +1,5 @@
 /* 戦国風雲記の日本地図レンダラー（WebGL）。
-   assets/sengoku/map/ の3枚（陸の色・海の色・形）から、画面の解像度で海岸線・尾根・樹冠・田・波を
+   assets/sengoku/map/ の4枚（陸の色・海の色・形・起伏）から、画面の解像度で海岸線・尾根・樹冠・田・波を
    描き足す。海岸線は距離で持っているので何倍に拡大してもにじまない。
    模様はすべて地図の座標で決まるため、動かしても絵が泳がない。細かい模様は画面の1画素より
    細かくなる倍率では自動で消す（チラつき＝「ノイズ」にしない）。
@@ -10,7 +10,7 @@ const BASE_W=1672, BASE_H=941;
 const VS='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FS=`
 precision highp float;
-uniform sampler2D uLand,uSea,uField,uNoise;
+uniform sampler2D uLand,uSea,uField,uNoise,uRelief; // uRelief: R=北西の光の当たり方 G=谷筋 B=高さ（scripts/bake-sengoku-relief.mjs）
 uniform vec2 uOrg,uStep;      // 画面1画素 → 元絵の画素
 uniform float uH,uPx;         // uPx: 元絵1画素が画面で何画素になるか
 uniform float uSeaOnly;       // 1=海だけを描き、陸は透明にする（川の上へ重ねて、河口を海岸線で止める）
@@ -26,13 +26,11 @@ vec4 cubic(sampler2D t,vec2 uv,vec2 sz){ // 双三次（線形4回）
 vec4 N(vec2 p){return texture2D(uNoise,p/256.);}
 float vis(float wl){return smoothstep(2.2,6.,wl*uPx);} // 波長 wl(元絵px) の模様を見せてよいか
 vec2 h2(vec2 p){p=mod(p,512.);vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
-// 尾根のある山の高さ（谷筋がつながって見える）
 float rg(float v){v=v*2.-1.;return 1.-sqrt(v*v+.012);}
-float ridge(vec2 p){
-  vec2 w=(N(p*1.1).xy-.5)*6.;
-  float a=rg(N((p+w)*1.9).x),b=rg(N((p+w*.8)*4.3+37.).y),c=rg(N((p+w*.6)*9.5+11.).z);
-  // 細かい尾根は引いた画で効かせ、寄ったら大きな山ひだと木立に任せる（縞模様に見せない）
-  return a*2.6*vis(6.)+b*1.05*vis(2.6)+c*.34*vis(1.5)*(1.-smoothstep(5.,11.,uPx)*.6);
+// 焼いた起伏より細かい山ひだ。寄るほど細かい段が現れる
+float fold(vec2 p){
+  vec2 w=(N(p*3.1).xy-.5)*2.2;
+  return rg(N((p+w)*13.).x)*.34*vis(1.3)+rg(N((p+w*.6)*31.+17.).y)*.15*vis(.55)+rg(N((p+w*.3)*73.+5.).z)*.065*vis(.24);
 }
 // 樹冠: 丸い木が並ぶ（x=明暗, y=1本ごとの色むら）
 vec2 trees(vec2 p,float s){
@@ -126,20 +124,27 @@ void main(){
     float mt=clamp(F.g*1.15,0.,1.);
     float north=smoothstep(.0,1.,uv.x*.75+(1.-uv.y)*.55-.28);
     if(mt>.02){
-      vec2 e=vec2(max(.34,.8/uPx),0.);
-      float h=ridge(p),hx=ridge(p+e.xy),hy=ridge(p+e.yx);
-      float sh=clamp(((hx-h)*.95+(hy-h)*1.15)/e.x*1.25,-2.4,2.4); // 北西から光
-      float amt=mt*.40;
-      b*=1.+clamp(sh*.36,-.50,.55)*amt*1.5;
-      b=mix(b,b*vec3(1.16,1.10,.82),clamp(h*.42-.75,0.,1.)*amt*.55);       // 尾根は明るい緑
-      b=mix(b,b*vec3(.80,.90,1.02),clamp(.75-h*.42,0.,1.)*amt*.8);          // 谷は沈む
-      float tv=vis(.62)*mt;
-      if(tv>.0){vec2 t=trees(p,.62);b*=1.+t.x*.62*tv;b*=1.+t.y*vec3(.20,.10,.12)*tv;
+      // 雨が削った形に、画面の細かさに合わせた小さなひだを重ねる
+      vec4 R=cubic(uRelief,cu,SZ*2.);
+      vec2 e=vec2(max(.10,.8/uPx),0.);
+      float h=R.b*2.4,near=smoothstep(4.,11.,uPx);
+      float g0=fold(p),gx=fold(p+e.xy),gy=fold(p+e.yx);
+      float fine=clamp(((gx-g0)*.95+(gy-g0)*1.15)/e.x,-1.6,1.6);
+      float sh=(R.r*255.-128.)/70.;sh=sh<0.?sh*.62:sh;sh+=fine*(.16+.16*near)*(1.-R.g*.8);
+      float m=smoothstep(.02,.42,mt),vl=smoothstep(.10,.85,R.g);
+      vec3 sage=mix(vec3(.60,.69,.50),vec3(.76,.80,.64),smoothstep(0.,.9,R.b));           // 低い山は緑、高い山は白っぽい緑
+      sage*=.84+.40*dot(b,vec3(.3,.59,.11));
+      b=mix(b,sage,m*.88);
+      b*=1.+clamp(sh,-1.,1.)*m*vec3(.46,.43,.40);
+      b=mix(b,b*vec3(.86,.98,1.10),clamp(-sh,0.,1.)*m*.45);               // 陰は青みへ
+      b=mix(b,vec3(.86,.89,.72),vl*m*(.74-.2*near));                       // 谷底は明るい
+      float tv=vis(.34)*mt*.34;
+      if(tv>.0){vec2 t=trees(p,.34);b*=1.+t.x*.62*tv;b*=1.+t.y*vec3(.20,.10,.12)*tv;
         b=mix(b,mix(vec3(.62,.27,.10),vec3(.74,.50,.14),t.y+.5)*(.55+dot(b,vec3(.9))),uSeason.y*tv*smoothstep(-.1,.5,t.y*.8+(N(p*2.2).z-.5)*1.5)*.5);
         b=mix(b,vec3(.86,.66,.70)*(.62+dot(b,vec3(.8))),uSeason.z*tv*step(.34,t.y+(N(p*5.).w-.5)*.6)*.75);}
       b=mix(b,b*vec3(1.42,.98,.66),uSeason.y*mt*(.35+.5*N(p*4.).x)*.8);
-      float snow=uSeason.x*smoothstep(.42,.86,north+h*.10+(N(p*2.).y-.5)*.35)*mt;
-      b=mix(b,vec3(.86,.91,.96)*(.82+clamp(sh*.16,-.28,.18)),clamp(snow,0.,1.)*clamp(.86-(tv>0.?max(-trees(p,.62).x,0.)*.7*tv:0.),.25,.9));
+      float snow=uSeason.x*smoothstep(.42,.86,north+h*.12+(N(p*2.).y-.5)*.35)*mt;
+      b=mix(b,vec3(.86,.91,.96)*(.82+clamp(sh*.16,-.28,.18)),clamp(snow,0.,1.)*clamp(.86-(tv>0.?max(-trees(p,.34).x,0.)*.7*tv:0.),.25,.9));
     }
     float pl=1.-smoothstep(.12,.5,mt);
     if(pl>.0){
@@ -203,11 +208,11 @@ function upload(img){
   gl.useProgram(prog);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
-  U={}; ['uLand','uSea','uField','uNoise','uOrg','uStep','uH','uPx','uSeason','uSeaOnly','uTime','uAnim'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+  U={}; ['uLand','uSea','uField','uNoise','uRelief','uOrg','uStep','uH','uPx','uSeason','uSeaOnly','uTime','uAnim'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
   const tex=(unit,name)=>{ const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); gl.uniform1i(U[name],unit); };
   const clampLinear=()=>{ for (const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v); };
-  [['uLand',img.land],['uSea',img.sea],['uField',img.field]].forEach(([n,im],i)=>{ tex(i,n); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im); clampLinear(); });
+  [['uLand',img.land],['uSea',img.sea],['uField',img.field],['uRelief',img.relief]].forEach(([n,im],i)=>{ tex(i<3?i:4,n); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im); clampLinear(); });
   const nz=noiseTexture(); tex(3,'uNoise'); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,nz.S,nz.S,0,gl.RGBA,gl.UNSIGNED_BYTE,nz.d);
   gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   if (gl.getError()) throw new Error('gl error');
@@ -219,7 +224,7 @@ const api={
   motion:true, get waving(){ return animated(); }, get waveCanvas(){ return wave; },
   get ready(){ return state==='ready'; }, get state(){ return state; }, get error(){ return failed; }, renderer:'',
   init(img){
-    if (state!=='idle' || !img.land || !img.sea || !img.field) return;
+    if (state!=='idle' || !img.land || !img.sea || !img.field || !img.relief) return;
     try{ setup(img); state='ready'; }catch(e){ state='failed'; failed=String(e&&e.message||e); }
   },
   /* ctx: 地図のカメラ変換が掛かった2D文脈。 world: {x,y,w,h}=地図画像の置き場所（ワールド座標）
