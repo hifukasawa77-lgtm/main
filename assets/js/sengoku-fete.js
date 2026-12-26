@@ -43,7 +43,7 @@ function fight(st,v,cheer){ // いまの一番を裁く
 function endBugei(st,v){
   const out=[], c=v.champ, fin=v.log[v.log.length-1], f2=[v.L[fin[0]],v.L[fin[1]]], big=inSeason(st,'bugei'), p=st.provinces[seat(st)]; v.L.forEach(e=>{ if (e.gid&&!e.guest) loyal(st,e.gid,2); }); out.push('出た家臣の忠誠+2');
   if (c.gid&&!c.guest){ loyal(st,c.gid,10); const h=retHonors(st.generals[c.gid]); h.merit+=8; h.pendingMerit+=8; out.push(eName(c)+'が優勝（忠誠+10・戦功+8）'); } else out.push(eName(c)+'が優勝した');
-  if (c.gid===v.fav){ D(st).prestige=clamp((D(st).prestige??5)+3,0,300); out.push('贔屓の者が勝ち、殿の目利きが評判に（威信+3）'); } else if (f2.some(e=>e.gid===v.fav)){ loyal(st,v.fav,5); out.push(nameOf(v.fav)+'は決勝まで進んだ（忠誠+5）'); }
+  if (v.fav&&c.gid===v.fav){ D(st).prestige=clamp((D(st).prestige??5)+3,0,300); out.push('贔屓の者が勝ち、殿の目利きが評判に（威信+3）'); } else if (v.fav&&f2.some(e=>e.gid===v.fav)){ loyal(st,v.fav,5); out.push(nameOf(v.fav)+'は決勝まで進んだ（忠誠+5）'); }
   const n=big?300:150; p.soldiers+=n; out.push('腕自慢が'+castle(seat(st))+'に集まった（兵+'+n+'）'); v.out=out; v.step='end'; v.hire=!!(c.guest&&st.generals[c.gid].alive&&!st.generals[c.gid].daimyo);
 }
 function hire(st,v){ const g=v.champ.gid; if (!v.hire||D(st).gold<100||st.generals[g].daimyo) return false; D(st).gold-=100; seatGeneral(st,g,seat(st),me(st)); st.generals[g].loyalty=70; v.hire=false; v.out.push(nameOf(g)+'を召し抱えた（'+castle(seat(st))+'・忠誠70）'); return true; }

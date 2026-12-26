@@ -12,7 +12,7 @@ const INJECT = [
   ['城の収入に往来を掛けない', HT, "*SengokuTowns.flow(st,pid))", ")", 3],
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
-  ['写実画の代わりに古い絵', TO, "c=photo(key,w*Math.hypot(m.a,m.b))||sprite(key)", "c=sprite(key)", 1],
+  ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
   ['関所の代金を取らない', TO, "d.gold-=GATE_COST; p.gate=1", "p.gate=1", 3],
   ['葡萄を山へ戻す', BO, '9,1171,563,"kai"', '9,1234.6,556.2,"kai"', 6],
@@ -20,7 +20,7 @@ const INJECT = [
   ['湯気を描かない', HT, "SengokuBounty.steam(ctx, cx, cy, 17, this.t||0)", "0", 6],
   ['金山を光らせない', HT, "kind==='gold' && window.SengokuBounty", "kind==='x' && window.SengokuBounty", 6],
   ['鳶を地図につながない', HT, "SengokuBounty.kites(ctx, this)", "0", 6],
-  ['農民を描かない', BO, "for (const m of CREW[art]) worker", "for (const m of []) worker", 6],
+  ['農民を描かない', BO, "for (const m of CREW) worker", "for (const m of []) worker", 6],
   ['湯気を止める設定を無視', BO, "(prefers-reduced-motion: reduce)').matches) t=0", "(prefers-reduced-motion: reduce)').matches) t=t", 6],
 ];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.csv': 'text/csv', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.css': 'text/css' };
@@ -43,7 +43,7 @@ async function run(inj, reduce) {
     o.sea = Y.TOWNS.filter(t => sdf(t.x, t.y) < 1).concat(Object.values(Y.SITES).filter(t => sdf(t.x, t.y) < 1)).map(t => t.jp); o.dry = Y.TOWNS.filter(t => t.kind === 'port' && sdf(t.x, t.y) > 5.5).map(t => t.jp + sdf(t.x, t.y).toFixed(1));
     const all = Y.TOWNS.concat(SengokuBounty.GOODS); o.near = []; Y.TOWNS.forEach(a => all.forEach(b => { if (a !== b && Math.abs(a.x - b.x) < 9 && Math.abs(a.y - b.y) < 6) o.near.push(a.jp + '×' + b.jp); }));
     const q = s._mapPx(), look = (t, pct) => { s.cam.zoom = zoomFromPct(pct); s.cam.cx = q.x + t.x * q.k; s.cam.cy = q.y + t.y * q.k; s._clampCam(); return Y.where(s, t, Y.SIZE); }, B = document.createElement('canvas'); B.width = W; B.height = H; const z = B.getContext('2d', { willReadFrequently: true });
-    o.blank = []; o.tap = []; const paint = w => { const a = Math.round(w.w * .6), b = Math.round(w.w * .34), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
+    for (const k of Object.keys(Y.FILE)) for (let i = 0; i < 100 && !Y.photo(k, 100); i++) await new Promise(q => setTimeout(q, 50)); o.blank = []; o.tap = []; const paint = w => { const a = Math.round(w.w * .6), b = Math.round(w.w * .34), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
     const screen = document.querySelector('canvas').getContext('2d'); for (const t of Y.TOWNS) { const w = look(t, 250); z.clearRect(0, 0, W, H); Y.drawMap(z, s); if (paint(w) < .4) o.blank.push(t.jp); s.overlay = null; s._activateMapPoint(game, w.x, w.y, []); if (!s.overlay || s.overlay.type !== 'town' || s.overlay.o.town !== t) o.tap.push(t.jp); else s.draw(screen, game); s.overlay = null; }
     look(Y.TOWNS[0], 149); o.far = Y.drawMap(z, s) === 0; look(Y.byId.sakai, 250); let calls = 0; const od = Y.drawMap; Y.drawMap = (...a) => { calls++; return od(...a); }; s._drawMap(z); Y.drawMap = od; o.wired = calls === 1;
     const seen = []; const org = drawResourceMarker; drawResourceMarker = (c2, m) => { seen.push(m.id); }; for (const t of Y.TOWNS.filter(t => t.covers)) { look(t, 250); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceMarker = org; o.twice = Y.TOWNS.filter(t => t.covers && seen.includes(t.covers)).map(t => t.jp); o.others = seen.length > 0; o.n = Y.TOWNS.length; return o;
@@ -89,7 +89,7 @@ async function run(inj, reduce) {
   });
   if (r) say(5, r.free > 0 && r.shut < r.free * .7 && r.b < r.a, '関所のある城へは、こちらの忍びや調略も通りにくい', JSON.stringify(r));
 
-  r = await part(6, () => {
+  r = await part(6, async () => {
     const Y = SengokuBounty, s = fresh(), o = {}, g = Y.GOODS.find(v => v.id === 'budo'), k = s._castlePx('kai'), q = s._mapPx(); o.basin = g.pid === 'kai' && Math.hypot(g.x - k[0], g.y - k[1]) < 26; const m = document.createElement('canvas'); m.width = 1672; m.height = 941; const x = m.getContext('2d', { willReadFrequently: true }); x.drawImage(ASSETS.img.map, 0, 0, 1672, 941); const L = (a, b) => { const D = x.getImageData(Math.round(a) - 4, Math.round(b) - 2, 9, 5).data; let n = 0; for (let i = 0; i < D.length; i += 4) n += D[i] * .4 + D[i + 1] * .6; return n / D.length * 4; }; o.lum = Math.round(L(g.x, g.y)); o.flat = o.lum > 110;
     s.cam.cx = q.x + g.x * q.k; s.cam.cy = q.y + g.y * q.k; const n = pct => { s.cam.zoom = zoomFromPct(pct); return Y.drawMap(x, s); }; o.zoom = [n(200), n(249), n(250)]; o.size = Y.SIZE;
     const org = Y.steam, hits = []; Y.steam = (c, a, b, w, t) => { hits.push(t); return org(c, a, b, w, t); }; const on = RESOURCE_MARKERS.find(v => v.id === 'kusatsu_onsen'), pt = resourceMarkerPoint(on); s.cam.zoom = zoomFromPct(250); s.cam.cx = pt[0]; s.cam.cy = pt[1]; s._clampCam(); s.t = 3; x.save(); s._camApply(x); s._drawCastleLayer(x); x.restore(); Y.steam = org; o.hits = hits.length;
@@ -99,7 +99,7 @@ async function run(inj, reduce) {
     const yellow = t => { z.clearRect(0, 0, 200, 200); og(z, 100, 100, 40, t); const D = z.getImageData(100, 100, 1, 1).data; return D[0] > D[2] + 60 && D[3] > 100; }; o.yellow = yellow(1);
     o.kites = []; o.fly = []; const B = document.createElement('canvas'); B.width = W; B.height = H; const b = B.getContext('2d', { willReadFrequently: true }); for (const pct of [100, 150, 250, 325]) { let n = 0; for (const [a, c2] of [[900, 560], [1160, 500], [300, 640], [1400, 300]]) { s.cam.zoom = zoomFromPct(pct); s.cam.cx = q.x + a * q.k; s.cam.cy = q.y + c2 * q.k; s._clampCam(); b.clearRect(0, 0, W, H); s.t = 5; const k2 = Y.kites(b, s); n += k2; if (k2 && !o.fly.length) { const p1 = B.toDataURL(); s.t = 6; b.clearRect(0, 0, W, H); Y.kites(b, s); o.fly.push(p1 !== B.toDataURL()); } } o.kites.push(n); }
     let kc = 0; const ok2 = Y.kites; Y.kites = (...a) => { kc++; return ok2(...a); }; s._drawMap(b); Y.kites = ok2; o.kiteWired = kc === 1;
-    o.crew = Y.GOODS.filter(v => /ramie|cotton|flower|indigo|rush|tea|mikan|ume|kuri|grape|silk/.test(v.art)).filter(v => { Y.sprite(v.art); return !(Y.CREW[v.art].length >= 3); }).map(v => v.jp); const fa = t => { b.clearRect(0, 0, W, H); Y.drawArt(b, 'grape', 300, 300, 400, t, false); return B.toDataURL(); }; o.work = fa(1) !== fa(1.5); return o;
+    for (let i = 0; i < 100 && !Y.sprite('grape'); i++) await new Promise(q => setTimeout(q, 50)); o.crew = Y.CREW.length >= 3 ? [] : ['人が少ない']; const fa = t => { b.clearRect(0, 0, W, H); Y.drawArt(b, 'grape', 300, 300, 400, t, false); return B.toDataURL(); }; o.work = fa(1) !== fa(1.5); return o;
   });
   if (r) { const j = JSON.stringify(r); say(6, r.basin && r.flat, '甲州葡萄は甲府盆地の平地にある', j); say(6, r.zoom[0] === 0 && r.zoom[1] === 0 && r.zoom[2] > 0 && r.size <= 16, '特産品の畑は小さく、拡大率250%から見える', j); say(6, r.gold > 0 && !r.silver && r.yellow, '金山だけが金色に光る', j); say(6, r.kites.every(n => n > 0) && r.fly[0] && r.kiteWired, '空を鳶が飛ぶ', j); say(6, !r.crew.length && r.work, '特産物の畑で農民が働いている', j); say(6, r.hits > 0 && r.moves, '温泉地から湯気が立ち、ゆらぐ', j); }
   say(9, !errs.length, 'ページのエラーが無い', errs.join(' / ')); await p.close(); return res;

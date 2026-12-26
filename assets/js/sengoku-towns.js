@@ -114,31 +114,9 @@ function spies(st,isFoe){
   p.minchu=clamp((p.minchu??60)-5,0,100); return [head+'悪い噂を流した（民忠-5）'];
 }
 
-/* ---- 絵 ---- 産地の絵と同じ道具で描く（光は左上から） */
-const sprites={}, TILE={roof:[214,9,33],wall:70}, THATCH={roof:[36,26,40]};
-const PAINT={
-  castle(x,K){ K.ground(x,40,20,38,y=>{ K.poly(y,K.hsl(40,24,52),[206,60],[262,60],[300,300],[176,300]); K.poly(y,K.hsl(40,22,50),[30,176],[450,164],[450,190],[30,204]); });
-    K.shade(x,250,96,90,20); K.poly(x,K.hsl(36,10,52),[166,100],[306,100],[292,66],[180,66]); for (let i=0;i<3;i++){ const w=92-i*24, Y=68-i*21; K.poly(x,'#e9e4d6',[236-w/2,Y],[236+w/2,Y],[236+w/2,Y-13],[236-w/2,Y-13]); K.poly(x,K.hsl(214,10,28),[224-w/2,Y-11],[248+w/2,Y-11],[238+w/2-10,Y-23],[234-w/2+10,Y-23]); }
-    for (const [Y,L] of [[158,[44,108,276,342,398]],[238,[36,100,300,366]],[288,[60,122,316,378]]]) L.forEach((X,i)=>K.hut(x,X,Y,54,i%3===1?THATCH:TILE)); for (let i=0;i<9;i++) K.man(x,206+K.rnd(66),190+i*11,22,['#40566b','#7a4b3a','#8a3f3a','#5d4a3a'][i%4]); },
-  jinai(x,K){ K.ground(x,60,20,34,y=>{ y.strokeStyle=K.hsl(204,30,40); y.lineWidth=20; y.strokeRect(62,92,356,178); y.strokeStyle='rgba(220,236,242,.35)'; y.lineWidth=3; y.strokeRect(58,88,364,186); y.fillStyle=K.hsl(42,22,50); y.fillRect(74,104,332,154); y.fillStyle=K.hsl(40,24,56); y.fillRect(226,104,26,190); });
-    x.strokeStyle=K.hsl(84,22,28); x.lineWidth=9; x.strokeRect(78,108,324,148); K.hut(x,166,176,146,{roof:[208,10,30],wall:62}); K.line(x,'#c8a456',4,[186,103],[292,103]);
-    for (const [Y,L] of [[158,[94,340]],[204,[88,336]],[248,[92,150,268,328]]]) L.forEach(X=>K.hut(x,X,Y,46,TILE)); K.poly(x,'#5b4329',[218,268],[260,268],[260,240],[218,240]); K.poly(x,K.hsl(214,10,28),[210,244],[268,244],[258,226],[220,226]); for (let i=0;i<6;i++) K.man(x,206+K.rnd(70),196+i*8,21,i%2?'#3a3430':'#7a4b3a'); },
-  monzen(x,K,torii){ K.ground(x,74,22,31,y=>{ K.poly(y,K.hsl(42,24,58),[222,80],[258,80],[292,300],[188,300]); }); for (let i=0;i<9;i++) K.cedar(x,56+i*46+K.rnd(-6,6),122+K.rnd(-8,8),K.rnd(62,80)); K.hut(x,172,120,136,torii?{roof:[34,30,36],wall:52}:{roof:[208,10,30],wall:46});
-    for (const [Y,a] of [[184,58],[232,54],[282,48]]) for (const X of [a,a+66,302,368]) K.hut(x,X,Y,54,X%4?THATCH:TILE); const c=torii?'#9b6a40':'#7a2f22', Y=176; K.line(x,c,8,[206,Y],[212,Y-50]); K.line(x,c,8,[274,Y],[268,Y-50]); if (torii){ K.line(x,c,9,[194,Y-54],[286,Y-54]); K.line(x,c,5,[206,Y-38],[274,Y-38]); } else { K.poly(x,K.hsl(214,10,28),[190,Y-48],[290,Y-48],[274,Y-72],[206,Y-72]); K.poly(x,'#7a2f22',[204,Y-32],[276,Y-32],[276,Y-46],[204,Y-46]); }
-    for (let i=0;i<9;i++) K.man(x,206+K.rnd(66),194+i*11,22,['#e4ddcb','#8a3f3a','#40566b'][i%3]); },
-  port(x,K){ K.ground(x,40,22,42,y=>{ K.poly(y,K.hsl(204,34,34),[0,190],[200,176],[480,204],[480,330],[0,330]); for (let i=0;i<46;i++) K.line(y,'rgba(214,234,242,.26)',2,[K.rnd(20,440),K.rnd(206,300)],[K.rnd(20,440),0].map((v,j)=>j?K.rnd(206,300):v)); }); K.poly(x,K.hsl(34,14,48),[48,196],[432,196],[432,184],[48,184]);
-    for (const X of [54,112,304,362]) K.hut(x,X,130,54,TILE); for (const X of [62,124,186,248,310,372]) K.hut(x,X,180,52,X%4?{roof:[214,9,30],wall:86}:THATCH); K.poly(x,'#7b6040',[226,186],[250,186],[256,262],[230,262]);
-    for (const [X,Y,s] of [[92,250,1],[290,262,1.15],[178,288,.8]]){ K.poly(x,'#4d3422',[X,Y-12*s],[X+92*s,Y-18*s],[X+78*s,Y+8*s],[X+14*s,Y+9*s]); K.line(x,'#8f6c44',3,[X,Y-12*s],[X+92*s,Y-18*s]); K.line(x,'#5b4329',4,[X+46*s,Y-10*s],[X+46*s,Y-78*s]); K.poly(x,'#ece4d0',[X+18*s,Y-72*s],[X+74*s,Y-74*s],[X+70*s,Y-26*s],[X+22*s,Y-24*s]); K.line(x,'rgba(120,100,70,.4)',1.5,[X+46*s,Y-72*s],[X+46*s,Y-25*s]); } for (let i=0;i<6;i++) K.man(x,70+i*62,196,20,i%2?'#40566b':'#7a4b3a'); },
-  gate(x,K,shut){ K.ground(x,66,22,32,y=>{ K.poly(y,K.hsl(38,26,50),[204,50],[262,50],[312,310],[160,310]); }); for (const X of [70,112,376,420]) K.cedar(x,X,132,82); for (const [a,b] of [[48,184],[290,432]]){ for (let X=a;X<b;X+=11){ K.line(x,'#4e3b26',6,[X,196],[X,148]); K.poly(x,'#6f5638',[X-3,150],[X+3,150],[X,140]); } K.line(x,'#6f5638',5,[a,172],[b,172]); }
-    K.shade(x,240,200,80,14); K.line(x,'#3c2a1a',13,[186,204],[186,112]); K.line(x,'#3c2a1a',13,[290,204],[290,112]); K.poly(x,K.hsl(214,10,28),[160,120],[316,120],[294,88],[182,88]); K.line(x,'#c8a456',3,[182,88],[294,88]); if (shut){ K.line(x,'#6f5638',10,[150,214],[330,230]); K.line(x,'#6f5638',10,[150,230],[330,214]); } else for (const X of [193,262]) K.poly(x,'#5b4329',[X,202],[X+21,202],[X+21,128],[X,128]);
-    K.hut(x,322,262,84,THATCH); if (!shut) for (const X of [172,306,214]){ K.man(x,X,X===214?262:226,34,'#33404d'); K.line(x,'#8b6a44',3,[X+12,X===214?264:228],[X+14,X===214?206:170]); } K.poly(x,'#8a2f28',[118,206],[142,206],[142,146],[118,146]); K.line(x,'#3c2a1a',4,[117,240],[117,142]); if (!shut){ K.line(x,'#3c2a1a',4,[92,264],[92,238]); K.dot(x,92,232,9,11,'#ff9a3c'); K.dot(x,92,234,4,6,'#ffe2a0'); } }
-};
-function sprite(key){
-  if (sprites[key]) return sprites[key]; const K=SengokuBounty.kit, c=K.cv(K.SW,K.SH), x=c.getContext('2d'); x.lineCap='round'; x.lineJoin='round'; K.reseed([...key].reduce((a,q)=>a*31+q.charCodeAt(0)|0,11)&0x7fffffff||1);
-  const [k,o]=key.split(':'); PAINT[k](x,K,!!o); return sprites[key]=c;
-}
+/* ---- 絵 ---- */
 const artOf=t=>t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
-/* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは上の絵を使う。
+/* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは名札だけを出す。
    地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
 const ART_DIR='assets/sengoku/gpt/towns/', FILE={castle:'castle',jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',gate:'gate','gate:shut':'gate-shut'}, photos={};
 function photo(key,w){
@@ -146,7 +124,7 @@ function photo(key,w){
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
   let i=0; while (i+1<p.mip.length&&p.mip[i+1].width>=w) i++; return p.mip[i];
 }
-function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=photo(key,w*Math.hypot(m.a,m.b))||sprite(key), h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
+function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=photo(key,w*Math.hypot(m.a,m.b)); if (!c) return; const h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
 
 /* ---- 地図 ---- 町と関所は、ほかの拠点と同じ150%から見せる。名は200%から */
 const SIZE=15, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
@@ -201,5 +179,5 @@ function draw(ctx,scene,o){
     if (!mine) T(ctx,any?'関所が開いている城には、忍びも入りにくい':'関所は閉じている',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});
   }
 }
-window.SengokuTowns={TOWNS,SITES,KIND,PAINT,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,sprite,photo,drawArt,FILE,where,drawMap,pick,buttons,draw,SIZE,GSIZE};
+window.SengokuTowns={TOWNS,SITES,KIND,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,photo,drawArt,FILE,where,drawMap,pick,buttons,draw,SIZE,GSIZE};
 })();

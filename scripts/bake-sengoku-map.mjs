@@ -47,6 +47,9 @@ const res = await page.evaluate(async (src) => {
     while (sp) { const p = st[--sp]; q++; if (q <= 60) mem.push(p); const x = p % W; for (const j of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (j >= 0 && j < N && !lab[j] && (f[j] > 0) === land) { lab[j] = n; st[sp++] = j; } }
     if (q <= 60 && (land ? q < 14 : true)) for (const p of mem) f[p] = land ? -0.2 : 0.2;
   }
+  // 元の絵では関門海峡が数画素ぶん陸でつながっている。本州と九州の間を細く開ける（元絵の画素で x,y の折れ線。幅は約4画素）
+  const KANMON = [[246, 587], [251, 588.4], [256, 588.6], [261, 588]], HW = 2;
+  for (let y = 1160; y < 1192; y++) for (let x = 480; x < 536; x++) { let d = 99; for (let k = 1; k < KANMON.length; k++) { const [ax, ay] = KANMON[k - 1], [bx, by] = KANMON[k], u = bx - ax, v = by - ay, t = Math.max(0, Math.min(1, ((x / 2 - ax) * u + (y / 2 - ay) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x / 2 - ax - u * t, y / 2 - ay - v * t)); } const i = y * W + x; f[i] = Math.min(f[i], Math.max(-1, (d - HW) / 1.5)); }
   // 海岸線までの距離（副画素の精度を f の傾きから持たせる）
   const INF = 1e9;
   const edt = (inside) => {

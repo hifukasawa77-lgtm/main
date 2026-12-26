@@ -463,6 +463,10 @@ const FX={
   bell(t,v,d){ bell(50,t,.24*v,d,true); },
   paper(t,v,d){ burst(t,.18*v,'bandpass',2500,4200,.16,d,.1); drum(t+.05,.2*v,1,d,true); },
   advice(t,v,d){ [74,79].forEach((m,i)=>{ const s=ac.createBufferSource(); s.buffer=pluckBuffer(m,'koto'); const g=ac.createGain(); g.gain.value=.3*v; s.connect(g); g.connect(d); send(g,.4,true); s.start(t+i*.12); }); },
+  quake(t,v,d){ wash(t,2.8,.95*v,60,170,d,true); for (let i=0;i<9;i++) burst(t+.1+i*.24+rnd(0,.1),(.5-.03*i)*v,'lowpass',260,46,.34,d,.4); for (let i=0;i<8;i++) burst(t+.5+rnd(0,1.7),.12*v,'bandpass',1500,500,.07,d,.3); },
+  erupt(t,v,d){ burst(t,1.0*v,'lowpass',900,40,2.4,d,1); drum(t,.8*v,2,d,true); wash(t+.15,2.9,.6*v,70,360,d,true); for (let i=0;i<10;i++) burst(t+.5+rnd(0,2),.13*v,'highpass',1900,1200,.05,d,.4); },
+  flood(t,v,d){ wash(t,3,.75*v,90,620,d,true); wash(t+.3,2.4,.4*v,500,2300,d,true); for (let i=0;i<4;i++) burst(t+.5+i*.5,.2*v,'lowpass',420,90,.3,d,.5); },
+  festival(t,v,d){ [0,.24,.36,.6,.84,.96,1.2,1.32,1.44,1.68].forEach((o,i)=>drum(t+o,(i%5?.34:.6)*v,i%5?0:1,d,true)); [81,79,76,79,81,84,81].forEach((m,i)=>{ const s=ac.createBufferSource(); s.buffer=pluckBuffer(m,'koto'); const g=ac.createGain(); g.gain.value=.22*v; s.connect(g); g.connect(d); send(g,.35,true); s.start(t+i*.24); }); },
   thunder(t,v,d){ burst(t,.6*v,'lowpass',700,50,1.8,d,1); burst(t+.35,.4*v,'lowpass',400,40,1.6,d,1); },
   wind(t,v,d){ wash(t,2.6,.34*v,260,820,d,true); },
 };
