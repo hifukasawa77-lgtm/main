@@ -11,12 +11,15 @@
  *   #1 siro_ichi.csv と sengoku.html 埋め込みシードCSV(CASTLE_POS_SEED_CSV)の国名が一致するか
  *   #2 国名が令制国（本ファイルの PROVINCE_GEO）に存在するか
  *   #3 城の地図座標(x,y)から求めた緯度経度が、その国の代表地点の近くにあるか
+ *   #4 #3 の物差し自体が狂っていないか（基準点の城がすべてあり、実在地とのずれが小さいか）
  *
  * #3 の座標→緯度経度変換は、実在地が明らかな城18件を基準点としたアフィン変換（最小二乗）で
- * 求める。地図画像上の城位置は手置きのため誤差があり、閾値は「隣接国との取り違え」ではなく
+ * 求める。基準点の地図座標は siro_ichi.csv から毎回読む。ここへ書き写すと、地図や座標を
+ * 変えた時に物差しだけが古いまま残り、正しい城がすべて不合格になる（2026-07〜12 に実際に起きた）。
+ * 地図画像上の城位置は手置きのため誤差があり、閾値は「隣接国との取り違え」ではなく
  * 「まったく別の地方を指している」レベルを拾う値に設定している。
  *
- * 使い方: node scripts/check-castle-provinces.mjs
+ * 使い方: node scripts/check-castle-provinces.mjs [--inject]
  * 終了コード: 0=OK / 1=要修正
  */
 import { readFileSync } from 'node:fs';
@@ -34,7 +37,7 @@ const PROVINCE_GEO = {
   // 奥羽
   '陸奥': [141.15, 40.45], '陸中': [141.15, 39.50], '陸前': [140.95, 38.50],
   '岩代': [140.00, 37.50], '磐城': [140.90, 37.30],
-  '出羽': [140.33, 38.26], '北羽前': [139.83, 38.73], '南羽前': [140.10, 38.00],
+  '出羽': [140.33, 38.26], '羽前': [140.10, 38.30], '北羽前': [139.83, 38.73], '南羽前': [140.10, 38.00],
   '北羽後': [140.20, 40.00], '南羽後': [140.50, 39.25],
   // 北陸
   '越後': [138.60, 37.60], '北越後': [139.35, 37.93], '南越後': [138.35, 37.15],
@@ -75,38 +78,28 @@ const PROVINCE_GEO = {
 
 /** 実在地が明らかな城を基準点にした 地図ピクセル → 緯度経度 のアフィン変換 */
 const CALIBRATION = [
-  // [城名, 地図x, 地図y, 経度, 緯度]
-  ['弘前城', 1043, 86, 140.4636, 40.6076],
-  ['三戸城', 1084, 104, 141.2565, 40.3757],
-  ['山形城', 1007, 223, 140.3305, 38.2554],
-  ['江戸城', 978, 363, 139.7528, 35.6852],
-  ['小田原城', 930, 383, 139.1536, 35.2506],
-  ['駿府館', 863, 392, 138.3839, 34.9769],
-  ['清洲城', 758, 360, 136.8420, 35.1980],
-  ['二条城', 682, 371, 135.7481, 35.0142],
-  ['姫路城', 597, 356, 134.6939, 34.8394],
-  ['岡山城', 566, 359, 133.9360, 34.6656],
-  ['山口館', 421, 359, 131.4738, 34.1785],
-  ['内城', 296, 515, 130.5571, 31.5966],
-  ['湯築城', 474, 403, 132.7810, 33.8455],
-  ['春日山城', 877, 255, 138.2367, 37.1478],
-  ['七尾城', 797, 242, 136.9683, 37.0424],
-  ['佐賀城', 313, 413, 130.3010, 33.2450],
-  ['府内館', 389, 434, 131.6090, 33.2380],
-  ['佐土原城', 369, 496, 131.4650, 32.0640],
+  // [城名, 経度, 緯度]
+  ['弘前城', 140.4636, 40.6076],
+  ['三戸城', 141.2565, 40.3757],
+  ['山形城', 140.3305, 38.2554],
+  ['江戸城', 139.7528, 35.6852],
+  ['小田原城', 139.1536, 35.2506],
+  ['駿府館', 138.3839, 34.9769],
+  ['清洲城', 136.8420, 35.1980],
+  ['二条御所', 135.7481, 35.0142],
+  ['姫路城', 134.6939, 34.8394],
+  ['岡山城', 133.9360, 34.6656],
+  ['山口館', 131.4738, 34.1785],
+  ['内城', 130.5571, 31.5966],
+  ['湯築城', 132.7810, 33.8455],
+  ['春日山城', 138.2367, 37.1478],
+  ['七尾城', 136.9683, 37.0424],
+  ['佐賀城', 130.3010, 33.2450],
+  ['府内館', 131.6090, 33.2380],
+  ['佐土原城', 131.4650, 32.0640],
 ];
 const THRESHOLD_KM = 110;
-
-/**
- * 検査#3 の例外。「地図上の位置とは合わないが、ゲーム設計として意図的」な城のみを列挙する。
- * 安易に追加せず、必ず理由を書くこと。
- */
-const POSITION_EXCEPTIONS = {
-  // 伊達の居城。米沢は史実では出羽国置賜郡だが、ゲームでは基本64国の「陸奥」
-  // （石高1670＝陸奥一国分）の代表城として米沢城を置いている。国名を出羽に直すと
-  // 国そのものの identity が壊れるため、城の配置側の設計として許容する。
-  '米沢城': '陸奥',
-};
+const CALIB_LIMIT_KM = 80; // 基準点の城と実在地のずれの上限（2026-12 時点の最大は 46km）
 
 /** ガウス・ジョルダン法で正規方程式を解く（外部依存なしの最小二乗） */
 function leastSquares(rows, targets) {
@@ -138,18 +131,6 @@ function distKm(lon1, lat1, lon2, lat2) {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
-const design = CALIBRATION.map(c => [c[1], c[2], 1]);
-const lonCoef = leastSquares(design, CALIBRATION.map(c => c[3]));
-const latCoef = leastSquares(design, CALIBRATION.map(c => c[4]));
-const pixelToGeo = (x, y) => [
-  lonCoef[0] * x + lonCoef[1] * y + lonCoef[2],
-  latCoef[0] * x + latCoef[1] * y + latCoef[2],
-];
-const calibResidualKm = Math.max(...CALIBRATION.map(c => {
-  const [lon, lat] = pixelToGeo(c[1], c[2]);
-  return distKm(lon, lat, c[3], c[4]);
-}));
-
 /** CSV（城名,国名,所属大名,城LV,X座標,Y座標,…）を読む */
 function parseCsv(text) {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
@@ -171,62 +152,102 @@ if (!seedMatch) {
   console.error('✗ sengoku.html に CASTLE_POS_SEED_CSV が見つかりません');
   process.exit(1);
 }
-const seedRows = parseCsv(seedMatch[1]);
-const csvRows = parseCsv(readFileSync(join(ROOT, 'siro_ichi.csv'), 'utf8'));
 
-const problems = [];
+/** すべての検査を行い、{ failed: 落ちた検査番号, lines: 結果の行, problems: 内訳 } を返す */
+function check(csvRows, seedRows) {
+  const failed = new Set(), lines = [], problems = [];
+  const report = (n, count, ok, ng) => { if (count) failed.add(n); lines.push(count ? `✗ 検査#${n} ${ng}` : `✓ 検査#${n} ${ok}`); };
 
-/* ---- 検査#1: 2つのCSVの国名が一致するか ---- */
-const seedByCastle = new Map();
-seedRows.forEach(r => { if (!seedByCastle.has(r.castle)) seedByCastle.set(r.castle, r); });
-let mismatch = 0;
-for (const r of csvRows) {
-  const s = seedByCastle.get(r.castle);
-  if (s && s.province !== r.province) {
-    problems.push(`国名の食い違い: ${r.castle} … siro_ichi.csv=「${r.province}」 / sengoku.html シード=「${s.province}」`);
-    mismatch++;
+  /* ---- 検査#1: 2つのCSVの国名が一致するか ---- */
+  const seedByCastle = new Map();
+  seedRows.forEach(r => { if (!seedByCastle.has(r.castle)) seedByCastle.set(r.castle, r); });
+  let mismatch = 0;
+  for (const r of csvRows) {
+    const s = seedByCastle.get(r.castle);
+    if (s && s.province !== r.province) {
+      problems.push(`国名の食い違い: ${r.castle} … siro_ichi.csv=「${r.province}」 / sengoku.html シード=「${s.province}」`);
+      mismatch++;
+    }
   }
-}
-console.log(mismatch === 0
-  ? '✓ 検査#1 siro_ichi.csv と sengoku.html シードCSVの国名が一致'
-  : `✗ 検査#1 国名の食い違い ${mismatch}件`);
+  report(1, mismatch, 'siro_ichi.csv と sengoku.html シードCSVの国名が一致', `国名の食い違い ${mismatch}件`);
 
-/* ---- 検査#2: 国名が令制国として存在するか ---- */
-let unknown = 0;
-for (const r of [...csvRows, ...seedRows]) {
-  if (!PROVINCE_GEO[r.province]) {
-    problems.push(`令制国にない国名: ${r.castle}（${r.line}行目）の国名「${r.province}」`);
-    unknown++;
+  /* ---- 検査#2: 国名が令制国として存在するか ---- */
+  let unknown = 0;
+  for (const [from, rows] of [['siro_ichi.csv', csvRows], ['シードCSV', seedRows]]) for (const r of rows) {
+    if (!PROVINCE_GEO[r.province]) {
+      problems.push(`令制国にない国名: ${r.castle}（${from} ${r.line}行目）の国名「${r.province}」`);
+      unknown++;
+    }
   }
-}
-console.log(unknown === 0
-  ? '✓ 検査#2 すべての国名が令制国'
-  : `✗ 検査#2 令制国にない国名 ${unknown}件`);
+  report(2, unknown, 'すべての国名が令制国', `令制国にない国名 ${unknown}件`);
 
-/* ---- 検査#3: 地図上の位置と国名が整合しているか ---- */
-let far = 0;
-let maxKm = 0;
-for (const r of csvRows) {
-  const ref = PROVINCE_GEO[r.province];
-  if (!ref) continue;
-  if (POSITION_EXCEPTIONS[r.castle] === r.province) continue;
-  const [lon, lat] = pixelToGeo(r.x, r.y);
-  const d = distKm(lon, lat, ref[0], ref[1]);
-  maxKm = Math.max(maxKm, d);
-  if (d > THRESHOLD_KM) {
-    problems.push(`位置と国名の不一致: ${r.castle}（${r.line}行目, x=${r.x} y=${r.y}）は国「${r.province}」の代表地点から約${Math.round(d)}km 離れています`);
-    far++;
+  /* ---- 検査#4: 物差し（基準点）が使えるか。狂っていれば #3 の結果は当てにならないので先に見る ---- */
+  const byName = new Map(csvRows.map(r => [r.castle, r]));
+  const anchors = CALIBRATION.map(([castle, lon, lat]) => ({ castle, lon, lat, at: byName.get(castle) }));
+  const lost = anchors.filter(a => !a.at || !Number.isFinite(a.at.x) || !Number.isFinite(a.at.y));
+  lost.forEach(a => problems.push(`基準点の城が siro_ichi.csv に無いか、座標が読めない: ${a.castle}`));
+  if (lost.length) {
+    report(4, lost.length, '', `基準点の城が ${lost.length}件 足りない（検査#3 は行えない）`);
+    return { failed, lines, problems };
   }
-}
-console.log(far === 0
-  ? `✓ 検査#3 全城の国名が地図上の位置と整合（最大ずれ ${Math.round(maxKm)}km / 閾値 ${THRESHOLD_KM}km）`
-  : `✗ 検査#3 位置と国名が離れすぎている城 ${far}件`);
+  const design = anchors.map(a => [a.at.x, a.at.y, 1]);
+  const lonCoef = leastSquares(design, anchors.map(a => a.lon));
+  const latCoef = leastSquares(design, anchors.map(a => a.lat));
+  const pixelToGeo = (x, y) => [
+    lonCoef[0] * x + lonCoef[1] * y + lonCoef[2],
+    latCoef[0] * x + latCoef[1] * y + latCoef[2],
+  ];
+  const residuals = anchors.map(a => ({ castle: a.castle, km: distKm(...pixelToGeo(a.at.x, a.at.y), a.lon, a.lat) }));
+  const off = residuals.filter(r => !(r.km <= CALIB_LIMIT_KM));
+  off.forEach(r => problems.push(`基準点のずれ: ${r.castle} が実在地から約${Math.round(r.km)}km 離れています`));
+  report(4, off.length, `基準点${anchors.length}件が実在地と合う（最大ずれ ${Math.round(Math.max(...residuals.map(r => r.km)))}km / 上限 ${CALIB_LIMIT_KM}km）`, `基準点が実在地から離れすぎている城 ${off.length}件`);
 
-if (problems.length) {
+  /* ---- 検査#3: 地図上の位置と国名が整合しているか ---- */
+  let far = 0, maxKm = 0;
+  for (const r of csvRows) {
+    const ref = PROVINCE_GEO[r.province];
+    if (!ref) continue;
+    const d = distKm(...pixelToGeo(r.x, r.y), ref[0], ref[1]);
+    if (d > maxKm) maxKm = d;
+    if (!(d <= THRESHOLD_KM)) { // 座標が数でない時も不合格にする
+      problems.push(`位置と国名の不一致: ${r.castle}（${r.line}行目, x=${r.x} y=${r.y}）は国「${r.province}」の代表地点から約${Math.round(d)}km 離れています`);
+      far++;
+    }
+  }
+  report(3, far, `全${csvRows.length}城の国名が地図上の位置と整合（最大ずれ ${Math.round(maxKm)}km / 閾値 ${THRESHOLD_KM}km）`, `位置と国名が離れすぎている城 ${far}件`);
+  return { failed, lines, problems };
+}
+
+const load = () => [parseCsv(readFileSync(join(ROOT, 'siro_ichi.csv'), 'utf8')), parseCsv(seedMatch[1])];
+
+if (process.argv.includes('--inject')) {
+  const edit = (rows, name, change) => { const r = rows.find(x => x.castle === name); if (!r) throw new Error('注入先の城が無い: ' + name); Object.assign(r, change(r)); };
+  // [故障の名前, 仕込み, 落ちるべき検査番号]
+  const FAULTS = [
+    ['片方のCSVだけ国名を変える', (c, s) => edit(s, '姫路城', () => ({ province: '備前' })), 1],
+    ['国名の代わりに城名が入る', (c, s) => [c, s].forEach(r => edit(r, '長篠城', () => ({ province: '長篠' }))), 2],
+    ['遠い国の名前を付ける', (c, s) => [c, s].forEach(r => edit(r, '宇都宮城', () => ({ province: '越前' }))), 3],
+    ['城を150ピクセル横へずらす', c => edit(c, '鳥取城', r => ({ x: r.x + 150 })), 3],
+    ['座標が空になる', c => edit(c, '富山城', () => ({ x: NaN })), 3],
+    ['基準点の城が大きくずれる', c => edit(c, '江戸城', r => ({ x: r.x - 250 })), 4],
+    ['基準点の城が消える', c => c.splice(c.findIndex(r => r.castle === '姫路城'), 1), 4],
+  ];
+  console.log('=== 故障注入 ===');
+  let missed = 0;
+  for (const [name, breakIt, want] of FAULTS) {
+    const [csvRows, seedRows] = load(); breakIt(csvRows, seedRows);
+    const hit = check(csvRows, seedRows).failed.has(want); if (!hit) missed++;
+    console.log(`  ${hit ? '✓' : '✗'} ${name} → 検査#${want}${hit ? 'で検出' : 'をすり抜けた'}`);
+  }
+  console.log(missed ? `\n✗ ${missed}件の故障を見逃した` : '\n✓ すべての故障を検出した');
+  process.exit(missed ? 1 : 0);
+}
+
+const { failed, lines, problems } = check(...load());
+lines.forEach(l => console.log(l));
+if (failed.size) {
   console.error('');
   problems.forEach(p => console.error('  - ' + p));
   process.exit(1);
 }
-console.log('');
-console.log(`基準点${CALIBRATION.length}件の較正残差: 最大 ${calibResidualKm.toFixed(1)}km（閾値 ${THRESHOLD_KM}km）`);
-console.log('すべての検査に合格しました。');
+console.log('\nすべての検査に合格しました。');
