@@ -1,5 +1,7 @@
 # Fahren Quest: painted HD assets and animation
 
+> **2026-12 以降、このフォルダは原画置き場。** ゲームは `scripts/bake-fahren-art.mjs` がここの SVG から焼いた `assets/fahren/img/*.webp` を読む（`assets/fahren/README.md`）。以下の「Rendering」以降は旧実装の記録で、現在の動作ではない。
+
 This set replaces every active character, terrain, building, object, equipment icon and projectile in `fahren_quest.html`.
 
 Artwork was generated with the available image-generation tool. The tool does not expose a model-version selector; no GPT-Image2.5 model provenance is claimed. Original PNG outputs remain in the session's generated-image library. The deployed assets are WebP images embedded in self-contained SVG containers, retaining transparency and original dimensions.
@@ -40,7 +42,7 @@ Room scrolling keeps overworld coordinates fixed while inside a dungeon. The HUD
 
 ## Verification
 
-Run `node scripts/verify-fahren-hd.cjs` (Node and Python with Pillow required).
+旧検査 `verify-fahren-hd.cjs` は旧実装の内部関数向けだったので撤去した。現在は `node scripts/verify-fahren-quest.mjs`。
 
 The actual generated RGBA pixels were decoded and loaded through `graphics.js` with an instrumented Canvas API. Verification covered all 264 slices, all character animation keys, rendering all 625 field rooms and 56 dungeon rooms, connected doors, side branches, entrance interaction, deepest-room-only bosses, exit, dungeon save/load and cleared-boss persistence, solid/passable movement, bush cutting, distance-based animation, continued wing cycles, four weapon types triggering the final ending, and existing save/load behavior. This verifies game logic and asset data; it does not substitute for visual testing in an unrestricted browser.
 

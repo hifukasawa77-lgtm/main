@@ -84,6 +84,7 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 | `cloudflare-worker/request-security.js` / `cloudflare-worker/security-monitor.js` / `cloudflare-worker/gemini-proxy.js` / `cloudflare-worker/notebook-worker.js` | `node --test tests/security.test.mjs`（遮断・シスログ・通知・IP遮断・ページ通報） |
 | `zero-1-mobile.html` / `assets/js/zero1-worker.js` / `assets/js/zero1-tools.js` | `node scripts/verify-zero1-mobile.mjs` / `node scripts/verify-service-worker.mjs` |
 | `assets/js/gesture-pointer.js` | `node scripts/verify-gesture-pointer.mjs` |
+| `fahren_quest.html` / `assets/fahren/**` / `scripts/bake-fahren-art.mjs` | `node scripts/verify-fahren-quest.mjs`（`--inject` で故障注入） |
 | `synth-eq.html` | `node scripts/verify-synth-eq.mjs` |
 | `qr-scanner.html` / `assets/qr-scanner/ui.css`（QR・バーコードの読み取り／作成） | `node scripts/verify-qr-scanner.mjs`（`--inject` で故障注入7種） |
 | `notebook.html`（AI Notebook・貼り付けた本文を外部のAIへ送る） | `node scripts/verify-notebook.mjs`（`--inject` で故障注入12種） |
