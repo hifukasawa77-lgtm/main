@@ -97,7 +97,7 @@ function monthly(st,isFoe){
   return log.concat(spies(st,isFoe));
 }
 /* ---- 他家の間者 ---- 開いて半年は来ない。月に最大ひと組 */
-const SPY_RATE=.16, SPY_FROM=6, catchRate=(st,pid)=>gateAt(st,pid)?.75:besideGate(st,pid)?.4:.15;
+const SPY_RATE=.16, SPY_FROM=6, catchRate=(st,pid)=>Math.min(.9,(gateAt(st,pid)?.75:besideGate(st,pid)?.4:.15)+((+st.provinces[pid].watchUntil||0)>st.turn?.35:0)); // watchUntil=鷹狩りで置いた見張り
 function spies(st,isFoe){
   const me=st.playerDaimyo, D=st.daimyo[me]; if (st.turn<SPY_FROM||!isFoe||srand(st)>=SPY_RATE) return [];
   const aims=[]; ownedProvinces(st,me).forEach(pid=>{ const foes=[...new Set(neighborsOf(pid).map(n=>st.provinces[n]&&st.provinces[n].owner))].filter(o=>o&&o!==me&&st.daimyo[o]&&st.daimyo[o].alive&&isFoe(o)); foes.forEach(o=>aims.push([pid,o])); });
@@ -138,10 +138,18 @@ function sprite(key){
   const [k,o]=key.split(':'); PAINT[k](x,K,!!o); return sprites[key]=c;
 }
 const artOf=t=>t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
-function drawArt(ctx,key,x,y,w){ const c=sprite(key), h=w*c.height/c.width; ctx.drawImage(c,x-w/2,y-h/2,w,h); }
+/* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは上の絵を使う。
+   地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
+const ART_DIR='assets/sengoku/gpt/towns/', FILE={castle:'castle',jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',gate:'gate','gate:shut':'gate-shut'}, photos={};
+function photo(key,w){
+  let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'; } if (!p.im.complete||!p.im.naturalWidth) return null;
+  if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
+  let i=0; while (i+1<p.mip.length&&p.mip[i+1].width>=w) i++; return p.mip[i];
+}
+function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=photo(key,w*Math.hypot(m.a,m.b))||sprite(key), h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
 
 /* ---- 地図 ---- 町と関所は、ほかの拠点と同じ150%から見せる。名は200%から */
-const SIZE=14, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
+const SIZE=15, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
 const spots={};
 /* 関所の置き場所。史実の関所は表のとおり。ほかは城の近くの街道の上（無ければ城の脇） */
 function gateSpot(scene,pid){
@@ -178,7 +186,7 @@ function draw(ctx,scene,o){
   const st=scene.state, B=box(), t=o.town, pid=o.pid, p=st.provinces[pid], d=p.owner&&daimyoDef(st,p.owner), mine=p.owner===st.playerDaimyo, x=B.x+640, on=ownGate(st,pid), any=gateAt(st,pid);
   ctx.save(); ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(0,0,W,H); ctx.restore(); GameKit.UI.glassPanel(ctx,B.x,B.y,B.w,B.h,{radius:20,fill:'rgba(20,18,14,0.97)',stroke:'rgba(232,192,122,0.5)'});
   T(ctx,t?t.jp+' / '+t.en:gateName(pid)+' / '+(SITES[pid]?SITES[pid].en:'Barrier'),W/2,B.y+34,{size:46,weight:'bold',color:'#f3e6b0',align:'center'});
-  ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+60,B.y+130,540,400,14); ctx.clip(); const v=ctx.createLinearGradient(0,B.y+130,0,B.y+530); v.addColorStop(0,'#5f6440'); v.addColorStop(1,'#3b452c'); ctx.fillStyle=v; ctx.fillRect(B.x+60,B.y+130,540,400); drawArt(ctx,t?artOf(t):built(st,pid)&&!on?'gate:shut':'gate',B.x+330,B.y+336,590); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+60,B.y+130,540,400,14); ctx.clip(); const v=ctx.createLinearGradient(0,B.y+130,0,B.y+530); v.addColorStop(0,'#7f8c52'); v.addColorStop(1,'#66743f'); ctx.fillStyle=v; ctx.fillRect(B.x+60,B.y+130,540,400); drawArt(ctx,t?artOf(t):built(st,pid)&&!on?'gate:shut':'gate',B.x+330,B.y+336,590); ctx.restore();
   const own=d?d.nameJP+'家の領':'主のいない地';
   if (t){
     const y=yieldOf(st,t), f=townFlow(st,t); T(ctx,KIND[t.kind].jp+' / '+KIND[t.kind].en,x,B.y+136,{size:32,weight:'bold',color:KIND[t.kind].col}); T(ctx,castle(pid)+'が治める・'+own,x,B.y+190,{size:27,color:'#c9c4a8'});
@@ -193,5 +201,5 @@ function draw(ctx,scene,o){
     if (!mine) T(ctx,any?'関所が開いている城には、忍びも入りにくい':'関所は閉じている',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});
   }
 }
-window.SengokuTowns={TOWNS,SITES,KIND,PAINT,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,sprite,where,drawMap,pick,buttons,draw,SIZE,GSIZE};
+window.SengokuTowns={TOWNS,SITES,KIND,PAINT,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,sprite,photo,drawArt,FILE,where,drawMap,pick,buttons,draw,SIZE,GSIZE};
 })();

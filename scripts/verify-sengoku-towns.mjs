@@ -12,6 +12,7 @@ const INJECT = [
   ['城の収入に往来を掛けない', HT, "*SengokuTowns.flow(st,pid))", ")", 3],
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
+  ['写実画の代わりに古い絵', TO, "c=photo(key,w*Math.hypot(m.a,m.b))||sprite(key)", "c=sprite(key)", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
   ['関所の代金を取らない', TO, "d.gold-=GATE_COST; p.gate=1", "p.gate=1", 3],
   ['葡萄を山へ戻す', BO, '9,1171,563,"kai"', '9,1234.6,556.2,"kai"', 6],
@@ -48,6 +49,14 @@ async function run(inj, reduce) {
     const seen = []; const org = drawResourceMarker; drawResourceMarker = (c2, m) => { seen.push(m.id); }; for (const t of Y.TOWNS.filter(t => t.covers)) { look(t, 250); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceMarker = org; o.twice = Y.TOWNS.filter(t => t.covers && seen.includes(t.covers)).map(t => t.jp); o.others = seen.length > 0; o.n = Y.TOWNS.length; return o;
   });
   if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.pid.length && r.uniq, '頼まれた町がすべてあり、治める城が実在する', r.n + '町 ' + [...r.miss, ...r.pid].join()); say(1, !r.sea.length && !r.dry.length && !r.near.length, '町と関所は陸の上、港町は海沿いで、重ならない', [...r.sea, ...r.dry, ...r.near].join()); say(1, !r.blank.length && !r.tap.length && r.far && r.wired, '寄ると絵が出て、押すと窓が開く', j); say(1, !r.twice.length && r.others, '同じ湊を二重に描かない', r.twice.join()); }
+
+  r = await part(1, async () => {
+    const Y = SengokuTowns, o = { miss: [], flat: [] }, c = document.createElement('canvas'); c.width = 600; c.height = 440; const x = c.getContext('2d', { willReadFrequently: true });
+    for (const k of Object.keys(Y.FILE)) { for (let i = 0; i < 100 && !Y.photo(k, 300); i++) await new Promise(q => setTimeout(q, 50)); if (!Y.photo(k, 300)) { o.miss.push(k); continue; } const used = []; const f = x.drawImage; x.drawImage = function (im, ...a) { used.push(im); return f.call(this, im, ...a); }; x.clearRect(0, 0, 600, 440); Y.drawArt(x, k, 300, 220, 560); delete x.drawImage; if (!used.includes(Y.photo(k, 560))) o.miss.push(k + '(別の絵)');
+      const D = x.getImageData(0, 0, 600, 440).data; let soft = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 12 && D[i] < 200) soft++; if (soft < 9000) o.flat.push(k + soft); }
+    o.kinds = Y.TOWNS.every(t => Y.FILE[t.kind]); const im = new Image(); im.src = 'assets/sengoku/map/terrain-relief.webp'; await im.decode(); o.relief = im.naturalWidth === 3344; return o;
+  });
+  if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.flat.length && r.kinds, '町と関所は切り抜きの写実画で描かれ、縁が地表へ溶けている', j); say(1, r.relief, '山の起伏の素材が届く', j); }
 
   r = await part(2, () => {
     const Y = SengokuTowns, s = fresh(), st = s.state, o = {}, me = st.playerDaimyo, foe = Object.keys(st.daimyo).find(k => k !== me && st.daimyo[k].alive), quiet = () => false; Object.values(st.provinces).forEach(p => { p.owner = null; });

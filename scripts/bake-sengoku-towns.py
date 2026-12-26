@@ -1,0 +1,82 @@
+"""戦国風雲記の町と関所の一枚絵を、ゲーム内の写実画の切り抜きから組む。 python3 scripts/bake-sengoku-towns.py <素材フォルダ>
+素材（1254px）: assets/sengoku/gpt/map-sites/ の castle・port-town.webp と、履歴にある同じフォルダの
+town・temple・shrine・samurai-residence・fishing-village・sengoku-map-checkpoint-gpt-image-2 の .png
+（git log --all --diff-filter=D --format=%H -1 -- <道> で消した版を探し、git show <版>^:<道> で取り出す）。要 Pillow・numpy。
+"""
+from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageOps, ImageChops
+import numpy as np, os, sys
+H=sys.argv[1].rstrip('/')+'/'; ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')+'/'; W,Hh=1440,1000; rng=np.random.default_rng(7)
+def load(n): return Image.open(H+n).convert('RGBA')
+def fit(im,w): im=im.crop(im.getchannel('A').getbbox()); return im.resize((int(w),int(im.height*w/im.width)),Image.LANCZOS)
+def cut(im,pts,feet=30):
+    k=3; m=Image.new('L',(im.width*k//1,im.height*k//1),0); ImageDraw.Draw(m).polygon([(x*k,y*k) for x,y in pts],fill=255); m=m.resize(im.size,Image.LANCZOS).filter(ImageFilter.GaussianBlur(.8)); a=np.asarray(ImageChops.multiply(im.getchannel('A'),m)).astype(float)
+    ys=np.arange(a.shape[0])[:,None]; low=np.where(a>60,ys,0).max(0); a*=np.clip((low-ys)/feet+.15,0,1); o=im.copy(); o.putalpha(Image.fromarray(a.astype('u1'))); return o   # 足元は土へ溶かす
+def noise(s):
+    a=np.zeros((Hh,W)); amp=1
+    for o in s: a+=amp*np.asarray(Image.fromarray(rng.random((Hh//o+2,W//o+2)).astype('f4')).resize((W,Hh),Image.BICUBIC)); amp*=.62
+    return (a-a.min())/(a.max()-a.min())
+NB=None
+def ground(cx,cy,rx,ry,road=(),op=.5):
+    """踏み固めた土だけを、うすく置く。草の色は塗らず、地図の地表をそのまま透かす"""
+    global NB; y,x=np.mgrid[0:Hh,0:W]; n=noise([90,40,18,8,3]); f=noise([5,2]); NB=noise([26,11,5,2]); r=np.hypot((x-cx)/rx,(y-cy)/ry)+(n-.5)*.5
+    a=np.clip((1-r)/.45,0,1)*op*np.clip(.35+(n-.3)*1.9,0,1); c=np.array([150,130,88])*(.66+.55*f[...,None])
+    for p,w in road:
+        q=Image.new('L',(W,Hh),0); ImageDraw.Draw(q).line(p,fill=255,width=w,joint='curve'); q=np.asarray(q.filter(ImageFilter.GaussianBlur(12)))/255.; e=np.clip((1.12-np.hypot((x-cx)/rx,(y-cy)/ry))/.3,0,1); a=np.maximum(a,q*e*.86)
+    return Image.fromarray(np.dstack([np.clip(c,0,255),a*255]).astype('u1'),'RGBA')
+def put(S,im,cx,by,sh=.55,soil=.8):
+    x,y=int(cx-im.width/2),int(by-im.height); a=im.getchannel('A'); m=Image.new('L',S.size,0); m.paste(a,(x,y)); A=np.asarray(m); ys=np.arange(Hh)[:,None]; low=np.where(A>60,ys,0).max(0)
+    foot=((ys<=low+12)&(ys>=low-55)&(low>0)); fm=np.asarray(Image.fromarray((foot*255).astype('u1')).filter(ImageFilter.GaussianBlur(15)))/255.
+    if soil: g=np.clip(fm*1.5*(.25+1.2*NB),0,1)*soil; S.alpha_composite(Image.fromarray(np.dstack([np.array([128,110,74])*(.6+.6*NB[...,None]),g*255]).astype('u1'),'RGBA'))   # 軒下の踏み土
+    s=Image.new('RGBA',S.size,(16,16,8,0)); m2=Image.new('L',S.size,0); m2.paste(Image.fromarray(((A>60)&(ys>low-90)).astype('u1')*255),(20,9)); m2=m2.filter(ImageFilter.GaussianBlur(9)).point(lambda v:int(v*sh)); s.putalpha(m2); S.alpha_composite(s)   # 影は右下へ（地図の光は左上から）
+    L=Image.new('RGBA',S.size,(0,0,0,0)); L.paste(im,(x,y)); S.alpha_composite(L)
+def done(S,name):
+    b=S.getchannel('A').point(lambda v:255 if v>10 else 0).getbbox(); c=S.crop(b); w,h=900,600; k=min(w/c.width,h/c.height); c=c.resize((int(c.width*k),int(c.height*k)),Image.LANCZOS); o=Image.new('RGBA',(w,h),(0,0,0,0)); o.paste(c,((w-c.width)//2,(h-c.height)//2)); rgb=ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(o.convert('RGB')).enhance(1.12)).enhance(.9)).enhance(1.02); rgb.putalpha(o.getchannel('A')); os.makedirs(ROOT+'assets/sengoku/gpt/towns',exist_ok=True); rgb.save(ROOT+'assets/sengoku/gpt/towns/'+name+'.webp',quality=88,method=6)
+town,temple,shrine,port,castle,sam,fish=[load(n) for n in('town.png','temple.png','shrine.png','port-town.webp','castle.webp','samurai-residence.png','fishing-village.png')]
+# 建物ごとの輪郭（元絵の座標）
+A=cut(town,[(174,538),(178,528),(265,478),(272,472),(445,403),(456,399),(468,406),(566,487),(553,500),(553,538),(604,568),(597,585),(596,640),(588,672),(540,716),(470,744),(440,743),(402,722),(314,694),(290,722),(262,754),(178,733),(174,652),(151,640),(202,592),(210,590),(210,545)])
+B=cut(town,[(654,534),(660,526),(752,474),(760,470),(862,418),(870,413),(882,420),(958,494),(942,506),(940,540),(992,572),(922,640),(902,664),(852,708),(800,746),(776,742),(640,714),(634,652),(652,640),(649,616),(672,584),(668,546)])
+KURA=cut(town,[(734,232),(738,222),(778,196),(782,182),(906,190),(912,202),(958,232),(944,250),(946,290),(948,318),(915,327),(846,326),(747,318),(746,246)])
+F=cut(port,[(224,508),(243,480),(236,458),(268,417),(278,420),(396,460),(412,484),(414,522),(402,568),(350,610),(246,584),(236,542)])
+G=cut(port,[(390,538),(413,514),(416,440),(462,386),(472,384),(618,436),(664,462),(650,484),(612,548),(602,580),(568,634),(523,640),(420,607),(400,574)])
+Hh_=cut(port,[(560,636),(590,611),(604,560),(602,540),(655,478),(664,482),(798,526),(794,554),(773,604),(762,632),(744,664),(720,698),(704,720),(620,710),(580,660)])
+I=cut(port,[(761,670),(776,650),(774,626),(766,606),(812,552),(822,554),(950,596),(993,618),(984,645),(984,704),(904,771),(826,755),(773,706)])
+J=cut(port,[(862,490),(878,476),(878,452),(890,430),(888,412),(870,406),(922,380),(948,336),(1074,378),(1145,414),(1123,438),(1153,458),(1152,480),(1170,502),(1149,512),(1149,548),(1046,607),(874,552)])
+T1=cut(fish,[(190,546),(250,422),(262,424),(388,470),(434,518),(420,524),(394,540),(462,577),(456,640),(350,665),(206,622)])
+T2=cut(fish,[(430,452),(478,350),(492,356),(616,408),(662,449),(640,465),(636,532),(574,578),(450,540)])
+P1=cut(fish,[(415,200),(664,200),(664,288),(600,300),(545,338),(488,338),(415,305)],14)
+P2=cut(town,[(86,552),(100,415),(205,415),(234,470),(228,492),(196,520),(200,600),(184,606),(172,560)],14)
+def base(im,f=.1):   # 石垣の裾を土へ溶かす
+    im=im.crop(im.getchannel('A').getbbox()); a=np.asarray(im.getchannel('A')).astype(float); ys=np.arange(a.shape[0])[:,None]; low=np.where(a>60,ys,0).max(0); a*=np.clip((low-ys)/(im.height*f)+.05,0,1); im.putalpha(Image.fromarray(a.astype('u1'))); return im
+def lay(S,L):
+    for im,w,x,y in sorted(L,key=lambda v:v[3]): put(S,fit(im,w),x,y)
+castle,sam,temple,shrine=base(castle),base(sam,.08),base(temple,.05),base(shrine,.08)
+# 城下町: 奥に天守、大手道の両側に町家
+S=ground(720,610,730,400,[([(735,480),(690,700),(560,1000)],92),([(130,640),(690,690),(1310,650)],54)]); lay(S,[(castle,490,740,520),(sam,300,330,440),(sam,300,1150,440),(KURA,120,520,455),(P2,110,185,430),(P1,190,980,400),(P2,90,1320,490),
+ (A,225,190,610),(B,190,400,600),(A,225,560,625),(F,185,900,600),(G,240,1080,625),(J,235,1290,640),
+ (T1,170,140,790),(B,205,330,775),(A,250,520,810),(Hh_,215,830,775),(I,215,1010,800),(F,195,1180,790),(T2,165,1320,790),(P2,80,1310,890),
+ (T2,175,250,930),(B,200,425,945),(G,240,740,930),(Hh_,215,940,940),(T1,165,1120,920)]); done(S,'castle')
+# 寺内町: 堀をめぐらせた町のまん中に御坊
+S=ground(720,560,700,430,[([(720,640),(690,740),(620,1000)],84),([(260,640),(720,690),(1180,640)],44)]); y,x=np.mgrid[0:Hh,0:W]
+r=np.hypot((x-720)/625,(y-565)/372)**1.0; sq=(np.abs((x-720)/625)**2.6+np.abs((y-565)/372)**2.6)**(1/2.6)+(noise([70,30])-.5)*.045; rip=noise([14,5,2]); v=abs(sq-1); wa=np.clip((.045-v)/.01,0,1); bank=np.clip((.085-v)/.035,0,1)*.85; tx=noise([9,4,2])[...,None]
+S.alpha_composite(Image.fromarray(np.dstack([np.array([98,92,58])*(.5+.75*tx),bank*255]).astype('u1'),'RGBA')); lit=np.where(sq<1,.72,1.0)[...,None]; S.alpha_composite(Image.fromarray(np.dstack([np.clip(np.array([44,72,74])*(.65+.6*rip[...,None])*lit+60*np.clip(rip-.62,0,1)[...,None],0,255),wa*240]).astype('u1'),'RGBA'))
+br=Image.new('RGBA',(W,Hh),(0,0,0,0)); d=ImageDraw.Draw(br); d.polygon([(610,888),(700,888),(672,976),(578,976)],fill=(120,94,62,255))
+for i in range(15): d.line([(609-i*2.2,889+i*6.2),(700-i*2,889+i*6.2)],fill=(78,58,38,255),width=2)
+for q in((610,888,578,976),(700,888,672,976)): d.line(q,fill=(70,48,30,255),width=8); d.line((q[0],q[1]-9,q[2],q[3]-9),fill=(142,110,72,255),width=5)
+S.alpha_composite(br); lay(S,[(temple,560,720,610),(P1,170,360,350),(P2,95,1090,350),(J,215,1010,440),(B,175,430,440),(A,205,260,530),(G,220,1180,530),(B,190,215,670),(A,215,400,690),(F,180,1010,690),(Hh_,205,1200,680),(T1,155,260,800),(A,225,450,840),(B,190,620,810),(G,225,840,830),(I,205,1020,840),(T2,150,1180,800)]); done(S,'jinai')
+# 門前町: 参道の両側に店
+for nm,im,w in(('monzen',temple,640),('monzen-torii',shrine,500)):
+    S=ground(720,580,720,430,[([(690,540),(680,720),(600,1000)],120)]); lay(S,[(im,w,720,570),(P1,230,330,300),(P2,130,1090,320),(P1,210,1190,420),(P2,120,190,440),(B,200,250,560),(J,240,1150,570),(A,250,350,720),(G,255,960,710),(F,205,1190,730),(T1,170,150,740),(B,225,470,850),(Hh_,240,880,860),(I,230,1090,860),(T2,180,250,880),(A,240,400,985),(T1,180,940,985)]); done(S,nm)
+# 港町: 元絵の海は半ば透かし、縁をぼかして地図の海へつなぐ
+p=np.asarray(port).astype(float); R,Gc,Bc,Al=[p[...,i] for i in range(4)]; Y,X=np.mgrid[0:1254,0:1254]; tq=((np.minimum(Gc,Bc)-R)>16)&(Y>690)&~((Y<745)&(X>880)&(X<1010)); tq=np.asarray(Image.fromarray((tq*255).astype('u1')).filter(ImageFilter.MedianFilter(7)).filter(ImageFilter.GaussianBlur(1.2)))/255.
+E=np.asarray(Image.fromarray(((Al>120)*255).astype('u1')).filter(ImageFilter.GaussianBlur(34)))/255.; edge=np.clip((E-.5)/.42,0,1); lum=(R+Gc+Bc)/3
+for i,c in enumerate((26,96,120)): p[...,i]=p[...,i]*(1-tq)+tq*np.clip(c*(.55+lum/110),0,255)
+p[...,3]=Al*(1-tq)+Al*tq*edge*.8; q=Image.fromarray(p.astype('u1'),'RGBA')
+S=Image.new('RGBA',(W,Hh),(0,0,0,0)); NB=noise([26,11,5,2]); S.alpha_composite(ground(720,430,700,300)); put(S,fit(q,1240),720,960,0,0); done(S,'port')
+# 関所: 黒地を抜く
+g=Image.open(H+'sengoku-map-checkpoint-gpt-image-2.png').convert('RGB'); a=np.asarray(g).astype(int); d=np.abs(a-a[5,5]).max(2); bg=Image.fromarray(((d<9)*255).astype('u1')); mk=bg.copy()
+for p in((3,3),(1250,3),(3,1250),(1250,1250)): ImageDraw.floodfill(mk,p,128)
+sol=Image.new('L',g.size,0); ImageDraw.Draw(sol).polygon([(x*1254/640,y*1254/640) for x,y in [(298,83),(452,111),(460,127),(480,139),(501,137),(482,164),(480,190),(512,198),(508,236),(518,264),(536,300),(566,312),(586,336),(586,395),(604,420),(596,468),(480,545),(330,565),(200,530),(60,440),(38,390),(60,345),(112,335),(84,300),(80,262),(94,236),(68,214),(130,190),(174,214),(176,228),(200,235),(210,180),(232,160),(244,158),(266,140)]],fill=255)
+al=ImageChops.lighter(Image.fromarray(((np.asarray(mk)!=128)*255).astype('u1')).filter(ImageFilter.MedianFilter(5)),sol).filter(ImageFilter.GaussianBlur(1)); g=g.convert('RGBA'); g.putalpha(al); g=ImageEnhance.Brightness(g).enhance(1.22)
+Y,X=np.mgrid[0:1254,0:1254]; rr=np.hypot((X-640)/540,(Y-640)/410)+(np.asarray(Image.fromarray(noise([40,16,6]).astype('f4')).resize((1254,1254)))-.5)*.16; fall=1-np.clip((Y-640)/170,0,1)*(1-np.clip((1.04-rr)/.2,0,1)); g.putalpha(Image.fromarray((np.asarray(g.getchannel('A'))*fall).astype('u1')))
+S=ground(720,700,640,290); q=fit(g,1000); put(S,q,720,960,0,0); done(S,'gate')
+pal=Image.open(ROOT+'assets/sengoku/gpt/tiles/sengoku-castle-palisade-h.webp').convert('RGBA'); pal=fit(pal,430); pal=pal.rotate(-13,expand=True,resample=Image.BICUBIC); pal=ImageEnhance.Brightness(pal).enhance(.8); put(S,pal,700,800,.5); done(S,'gate-shut')
