@@ -42,6 +42,7 @@ const RULE = {
   ap: { base: 3, perProvinces: 4, max: 9 },
   war: { minSortie: 40, keepGarrison: 40, courtBetrayalRel: 20, courtBetrayalPrestige: 10 },
   difficulty: { easy: { foe: 0.85, income: 1.2 }, normal: { foe: 1, income: 1 }, hard: { foe: 1.14, income: 0.9 } },
+  simple: { foe: 0.82, income: 1.4 },
   loyalty: { defectBelow: 20, driftPerTurn: 0.6, initialDefault: 60 },
   akutou: { hireCostPerUnit: 15, cooldownTurns: 2, poolCap: 12 },
   court: {
@@ -1072,3 +1073,11 @@ const REASON_TEXT = {
   same_court: ['すでに同じ朝廷に仕えています', 'Already serving this court'], leader: ['当主は動かせません', 'The head of a house cannot be turned'], fief_full: ['この国にはもう知行地がありません', 'No fiefs left here'], hostile_courts: ['敵対する朝廷に仕える家とは結べません', 'You serve rival courts'], relation_low: ['まだ相手の信用が足りません（友好40以上）', 'Relations must reach 40'], no_general: ['率いる武将がいません', 'No general to lead'], cannot: ['いまはできません', 'Not possible now'],
 };
 function reasonText(code, lang) { const r = REASON_TEXT[code]; return r ? r[lang === 'en' ? 1 : 0] : (lang === 'en' ? 'Not possible now' : 'いまはできません'); }
+
+/* ---- 名将録（周回をまたいで残る収集） ----
+ * 名将を大将にして勝つ、または名将の率いる軍に勝つと録に載る。
+ * 史実の合戦に勝った数で、次に始めるとき招ける「客将」の人数が増える。 */
+const MEISHO = ['kusunoki_masashige', 'kitabatake_akiie', 'ashikaga_takauji', 'nitta_yoshisada', 'ko_moronao', 'kusunoki_masatsura', 'kusunoki_masanori', 'kikuchi_takemitsu', 'ashikaga_yoshimitsu', 'imagawa_sadayo',
+  'wada_masataka', 'kusunoki_masasue', 'nagasaki_takashige', 'hojo_tokiyuki', 'akamatsu_enshin', 'hosokawa_kiyouji', 'hosokawa_yoriyuki', 'utsunomiya_kimitsuna', 'momonoi_tadatsune', 'ko_moroyasu',
+  'ashikaga_tadafuyu', 'nanbu_masanaga', 'shiba_takatsune', 'shiba_yoshimasa', 'hatakeyama_kunikiyo', 'ogasawara_sadamune', 'kikuchi_taketoshi', 'ouchi_hiroyo', 'ouchi_yoshihiro', 'kyogoku_takauji'];
+const GUEST_AT = [1, 4, 8]; // 史実の合戦の勝ち数 → 客将の人数

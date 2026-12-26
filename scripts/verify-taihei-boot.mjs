@@ -6,6 +6,7 @@
  * Web Audio はつなぎ間違えても例外なしで無音になり、国の札は位置がずれても何も言わない。そこで中身まで見る。
  *
  *   flow   : 実クリックで 表題→時代→家→開始→内政→翌月。地図が本当に描かれているか、采配と銭が減るか
+ *   simple : かんたん（標準）。命令が4つだけか、恩賞を家臣が配るか、任せた合戦が数秒で終わるか、名将録と客将が次の周回に残るか
  *   panels : 全部の札（朝廷・外交・調略ほか）が開き、Esc で閉じるか
  *   map    : 66国の札が地図の「陸」の上にあり、国の形の中に収まっているか
  *   battle : 盤の合戦を操作して結果が国に反映されるか。城門・落石・弓・突撃の規則と音
@@ -43,7 +44,7 @@ async function open(fault, opt = {}) {
   if (opt.seed) await page.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); } }, opt.seed);
   await page.goto(BASE + 'taihei.html'); await page.waitForFunction(() => window.TAIHEI_DEBUG); return { ctx, page, bad };
 }
-const enter = (page, sc, camp) => page.evaluate(([sc, camp]) => { const { App, Rule } = TAIHEI_DEBUG; localStorage.setItem('gamekit:taihei:seenHelp', 'true'); App.enter(Rule.buildState({ scenarioId: sc, playerCamp: camp, seed: 11 })); }, [sc, camp]);
+const enter = (page, sc, camp, simple = false) => page.evaluate(([sc, camp, simple]) => { const { App, Rule } = TAIHEI_DEBUG; App.setSimple(simple); localStorage.setItem('gamekit:taihei:seenHelp2', 'true'); App.enter(Rule.buildState({ scenarioId: sc, playerCamp: camp, seed: 11 })); }, [sc, camp, simple]);
 const clear = async (page, max = 14) => { for (let i = 0; i < max; i++) { await page.waitForTimeout(110); const b = page.locator('dialog[open] footer .btn:not([disabled])'); if (!(await b.count())) { await page.waitForTimeout(160); if (!(await page.locator('dialog[open]').count())) return; const x = page.locator('dialog[open] .x'); if (await x.count()) await x.last().click(); continue; } await b.first().click(); } };
 const errs = (page) => page.evaluate(() => TAIHEI_DEBUG.errors());
 
@@ -54,11 +55,26 @@ const SECTIONS = {
     ok('実クリックで地図まで進む', await page.evaluate(() => TAIHEI_DEBUG.App.screen === 'game' && !document.querySelector('dialog[open]')));
     const px = await page.evaluate(() => { const c = document.getElementById('map'), t = document.createElement('canvas'); t.width = 96; t.height = 60; const g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 96, 60); const d = g.getImageData(0, 0, 96, 60).data; let sea = 0, land = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 2] > d[i] + 24 && d[i + 2] > d[i + 1]) sea++; else if (d[i + 1] > d[i + 2] + 14) land++; } return { sea, land }; });
     ok('地図に海も陸も描かれている', px.sea > 300 && px.land > 300, JSON.stringify(px));
-    const q = () => page.evaluate(() => { const { App: A } = TAIHEI_DEBUG, p = A.st.provinces[A.sel]; return { ap: A.st.ap, gold: A.st.camps[A.st.playerCamp].gold, dev: p.dev, turn: A.st.turn }; }), a = await q(); await page.locator('#info').getByRole('button', { name: /開墾/ }).click(); const b = await q();
-    ok('開墾で采配と銭が減り、開発が上がる', b.ap === a.ap - 1 && b.gold < a.gold && b.dev > a.dev, JSON.stringify([a, b]));
+    const q = () => page.evaluate(() => { const { App: A } = TAIHEI_DEBUG, p = A.st.provinces[A.sel]; return { ap: A.st.ap, gold: A.st.camps[A.st.playerCamp].gold, dev: p.dev, turn: A.st.turn }; }), a = await q(); await page.locator('#info').getByRole('button', { name: /育てる/ }).click(); const b = await q();
+    ok('「育てる」で命令の回数と銭が減り、開発が上がる', b.ap === a.ap - 1 && b.gold < a.gold && b.dev > a.dev, JSON.stringify([a, b]));
     const pick = await page.evaluate(() => { const { App: A, PROV_GEO: G } = TAIHEI_DEBUG; for (const id of Object.keys(G)) { if (id === A.sel) continue; const [x, y] = A.map.toScreen(...G[id].c); if (x > 260 && x < 800 && y > 160 && y < 640) return { id, x, y }; } return null; }); await page.mouse.click(pick.x, pick.y); ok('地図の国をクリックで選べる', await page.evaluate(() => TAIHEI_DEBUG.App.sel) === pick.id);
     for (let i = 0; i < 4; i++) { await page.locator('#endTurn').click(); await clear(page); } const c = await q(); ok('翌月へ進める（4回）', c.turn >= a.turn + 3, `${a.turn}→${c.turn}`); await page.keyboard.press('Tab');
     const e = await errs(page); ok('描画の中で例外が起きていない', e.length === 0, e[0]); ok('読み込み失敗・未捕捉例外なし', bad.length === 0, bad[0]); await ctx.close();
+  },
+  async simple(ok, f) {
+    const { ctx, page, bad } = await open(f); await enter(page, 'genko', 'nancho', true); await clear(page); await page.waitForTimeout(200);
+    const labels = await page.locator('#info .acts .btn .jp').allInnerTexts(); ok('自分の国への命令は4つだけ', labels.join() === '育てる,兵を集める,兵を移す,攻める', labels.join()); ok('下の欄に朝廷・調略・武将が出ない', !/朝廷|調略|武将/.test(await page.locator('#cmd').innerText()));
+    ok('国の札に豊かさと治安が出て、生の値が混じらない', await page.locator('#info .stat').count() === 2 && !/object |undefined|NaN/.test(await page.locator('body').innerText()));
+    await page.locator('#endTurn').hover(); await page.waitForTimeout(400); const con = await page.evaluate(() => { const c = getComputedStyle(document.getElementById('endTurn')), L = (s) => { const m = s.match(/rgba?\((\d+), (\d+), (\d+)/); return m ? 0.3 * m[1] + 0.59 * m[2] + 0.11 * m[3] : 0; }; return Math.abs(L(c.backgroundImage === 'none' ? c.backgroundColor : c.backgroundImage) - L(c.color)); }); ok('金色のボタンはカーソルを乗せても読める', con > 90, con.toFixed(0));
+    const g = await page.evaluate(() => { const { App: A, Rule: R } = TAIHEI_DEBUG, st = A.st, me = st.playerCamp, p = R.campProvinces(st, me)[0], q = R.campProvinces(st, me)[1], g = R.campGenerals(st, me)[2], ap = st.ap; st.camps[me].gold = 3000; p.facilities = []; p.dev = 44; R.applyOneAction(st, me, { type: 'grow', provinceId: p.id }); g.pendingContribution = 30; g.recentRewardValue = 0; q.order = 20; const used = ap - st.ap; R.stewardTurn(st); return { used, fac: p.facilities.length, wait: g.pendingContribution, order: q.order, ap: st.ap === ap - 1 }; });
+    ok('育てると施設がひとりでに建つ', g.used === 1 && g.fac === 1, JSON.stringify(g)); ok('恩賞と治安は家臣が片づけ、命令の回数は減らない', g.wait === 0 && g.order > 20 && g.ap, JSON.stringify(g));
+    const war = await page.evaluate(() => { const { App: A, Rule: R } = TAIHEI_DEBUG, st = A.st, me = st.playerCamp; for (const p of R.campProvinces(st, me)) for (const n of R.neighborsOf(p.id)) if (R.canAttack(st, me, p.id, n).ok) { p.garrison = 2500; st.provinces[n].garrison = 60; st.generals.kusunoki_masashige.province = p.id; for (const x of R.campGenerals(st, me)) if (x.id !== 'kusunoki_masashige' && x.province === p.id) x.stats.tosotsu = 1; A.march(p.id, n); return n; } }), t0 = Date.now();
+    ok('出陣の札に細かい設定が出ない', await page.locator('dialog[open] input[type=range]').count() === 1 && await page.locator('dialog[open] .pickable').count() === 0); await page.locator('dialog[open] footer').getByRole('button', { name: /^攻める/ }).click(); await page.waitForSelector('dialog[open] .result'); const ms = Date.now() - t0;
+    ok('任せた合戦は6秒以内に決着', ms < 6000 && ms > 1500, ms + 'ms'); ok('攻め取った国が自分のものになる', await page.evaluate((n) => TAIHEI_DEBUG.App.st.provinces[n].owner === 'nancho', war)); ok('名将で勝つと名将録に載る', await page.locator('dialog[open] .newhero').count() === 1 && await page.evaluate(() => !!JSON.parse(localStorage.getItem('gamekit:taihei:meisho')).got.kusunoki_masashige)); await clear(page);
+    const ev = await page.evaluate(() => { const A = TAIHEI_DEBUG.App, o = (id) => A.collect({ kind: 'event', eventId: id, genId: 'ko_moronao', defGenId: 'wada_masataka' }, 'atk', { res: { winner: 'atk' } }); const a = o('minatogawa').slot, b = o('minatogawa').slot, lose = A.collect({ kind: 'event', eventId: 'shijonawate' }, 'atk', { res: { winner: 'def' } }); return { a, b, lose: lose.slot, won: A.heroes().won }; }); ok('史実の合戦に勝つと客将の枠が増え、同じ合戦では増えない', ev.a === 1 && ev.b === 0 && ev.won.length === 1, JSON.stringify(ev));
+    await page.reload(); await page.waitForFunction(() => window.TAIHEI_DEBUG); await page.evaluate(() => TAIHEI_DEBUG.App.camps('genko')); await page.locator('.camp', { hasText: '伊達' }).click(); await page.locator('.guests .mini', { hasText: '和田' }).click(); await page.locator('#beginBtn').click(); await page.locator('dialog[open] footer .btn').click(); await clear(page); ok('次の周回で客将が自分の家に加わる', await page.evaluate(() => TAIHEI_DEBUG.App.st.generals.wada_masataka.camp === TAIHEI_DEBUG.App.st.playerCamp && TAIHEI_DEBUG.App.st.playerCamp === 'date'));
+    await page.evaluate(() => localStorage.setItem('gamekit:taihei:meisho', JSON.stringify({ got: { constructor: 1, '<img src=x>': 1 }, won: 'x' }))); ok('壊れた名将録でも開ける', await page.evaluate(() => { const A = TAIHEI_DEBUG.App, H = A.heroes(); A.album(); return Object.keys(H.got).length === 0 && H.won.length === 0 && document.querySelectorAll('dialog .hero').length === 30; })); await page.keyboard.press('Escape');
+    await page.evaluate(() => TAIHEI_DEBUG.App.setSimple(false)); ok('「くわしい」に切り替えると元の命令が戻る', await page.locator('#info').getByRole('button', { name: /開墾/ }).count() === 1); ok('例外・404なし', bad.length === 0 && (await errs(page)).length === 0, bad[0]); await ctx.close();
   },
   async panels(ok, f) {
     const { ctx, page, bad } = await open(f); await enter(page, 'kenmu', 'ashikaga'); await clear(page); const miss = [];
@@ -103,9 +119,9 @@ const SECTIONS = {
     const bad = []; for (const [n, v] of [['壊れたJSON', '{"year":13'], ['配列', '[]'], ['空', '{}'], ['旧版', JSON.stringify({ version: 1, scenarioId: 'genko', playerCamp: 'ashikaga', year: 1335, month: 3, turn: 48, camps: {}, provinces: {}, generals: {} })]]) { const o = await open(f, { seed: { 'gamekit:taihei:autosave': v } }); if (o.bad.length || !(await o.page.getByRole('button', { name: /新たに始める/ }).count())) bad.push(n + ' ' + o.bad[0]); await o.ctx.close(); } ok('壊れた保存・旧版の保存でも表題が出る', bad.length === 0, bad[0]);
   },
   async mobile(ok, f) {
-    const { ctx, page, bad } = await open(f, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const over = async (n) => { const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) wide.push(n + '+' + w); }, wide = []; await over('表題'); await enter(page, 'genko', 'ashikaga'); await clear(page); await page.waitForTimeout(500); await over('地図');
+    const { ctx, page, bad } = await open(f, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); const over = async (n) => { const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) wide.push(n + '+' + w); }, wide = []; await over('表題'); await enter(page, 'genko', 'ashikaga', true); await clear(page); await page.waitForTimeout(500); await over('地図');
     const hid = await page.evaluate(() => [...document.querySelectorAll('#endTurn, #info .btn, #cmd .btn:nth-child(-n+4)')].filter((b) => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !e || !b.contains(e); }).map((b) => b.textContent.slice(0, 12))); ok('翌月へ・国の命令・下の命令欄が隠れず押せる', hid.length === 0, hid.join('/'));
-    for (const n of ['court', 'diplo', 'generals', 'lands']) { await page.evaluate((n) => TAIHEI_DEBUG.App[n](), n); await over(n); const d = await page.locator('dialog[open] .body').evaluate((b) => b.scrollWidth - b.clientWidth); if (d > 1) wide.push(n + '内+' + d); await page.keyboard.press('Escape'); await page.waitForTimeout(50); }
+    for (const n of ['court', 'diplo', 'generals', 'lands', 'album']) { await page.evaluate((n) => TAIHEI_DEBUG.App[n](), n); await over(n); const d = await page.locator('dialog[open] .body').evaluate((b) => b.scrollWidth - b.clientWidth); if (d > 1) wide.push(n + '内+' + d); await page.keyboard.press('Escape'); await page.waitForTimeout(50); }
     await page.evaluate(() => { const { App: A, Rule: R } = TAIHEI_DEBUG, st = A.st, p = R.campProvinces(st, st.playerCamp)[0]; A.openBattle(R.makeOrder(st, st.playerCamp, p.id, R.neighborsOf(p.id)[0], 600, null, []), 'atk', 'balanced'); }); await page.waitForTimeout(400); await over('合戦'); const s = await page.evaluate(() => TAIHEI_DEBUG.App.battle.s * 92); ok('横にはみ出さない', wide.length === 0, wide.join()); ok('合戦のマスが指で押せる大きさ（40px以上）', s >= 40, s.toFixed(0) + 'px'); ok('例外・404なし', bad.length === 0, bad[0]); await ctx.close();
   },
   async long(ok, f) {
@@ -117,7 +133,7 @@ const SECTIONS = {
 const JS = 'assets/taihei/js/';
 const FAULTS = [
   { name: '地図の描画が例外で止まる', sec: 'flow', file: JS + 'map.js', from: '  vignette() {', to: '  vignette() { throw new Error("x");' },
-  { name: '開墾で采配が減らない', sec: 'flow', file: JS + 'app.js', from: "r = applyOneAction(this.st, this.st.playerCamp, a);", to: "ap0 = this.st.ap, r = applyOneAction(this.st, this.st.playerCamp, a); this.st.ap = ap0;" },
+  { name: '育てても命令の回数が減らない', sec: 'flow', file: JS + 'app.js', from: "r = applyOneAction(this.st, this.st.playerCamp, a);", to: "ap0 = this.st.ap, r = applyOneAction(this.st, this.st.playerCamp, a); this.st.ap = ap0;" },
   { name: '国の札の座標がずれる', sec: 'map', file: JS + 'map.js', from: 'const PROV_GEO', to: 'for (const p of Object.values(TAIHEI_GEO.provinces)) p.c = [p.c[0] - 90, p.c[1] + 70]; const PROV_GEO' },
   { name: '効果音が出口につながっていない', sec: 'sound', file: JS + 'sfx.js', from: '.connect(comp).connect(c.destination)', to: '.connect(comp)' },
   { name: '落石の音を鳴らし忘れる', sec: 'battle', file: JS + 'battle.js', from: "rocks: 'rocks', rout", to: 'rout' },
@@ -125,6 +141,9 @@ const FAULTS = [
   { name: '自動保存されない', sec: 'save', file: JS + 'app.js', from: "if (this.st) save.set('autosave', this.st);", to: '' },
   { name: '文字をHTMLとして差し込む', sec: 'save', file: JS + 'app.js', from: 'if (c != null && c !== false) e.append(c);', to: "if (c != null && c !== false) { if (typeof c === 'string') e.insertAdjacentHTML('beforeend', c); else e.append(c); }" },
   { name: 'スマホで合戦の盤が豆粒になる', sec: 'mobile', file: JS + 'battle.js', from: 'Math.min(0.58, this.h / this.bh)', to: '0' },
+  { name: '名将録が保存されない', sec: 'simple', file: JS + 'app.js', from: "save.set('meisho', H);", to: '' },
+  { name: '家臣が恩賞を配らない', sec: 'simple', file: JS + 'rules.js', from: 'autoReward(state, me, campGold(state, me) * 0.6);', to: '' },
+  { name: '国の札に生の値が出る', sec: 'simple', file: JS + 'app.js', from: 'kids.flat().filter(Boolean)', to: 'kids.filter(Boolean)' },
   { name: '札が Esc で閉じない', sec: 'panels', file: JS + 'app.js', from: "e.preventDefault(); if (!opt.must) close();", to: 'e.preventDefault();' },
 ];
 async function run(name, fault) { const out = [], ok = (n, pass, d) => out.push({ n: `[${name}] ${n}`, pass: !!pass, d }); try { await SECTIONS[name](ok, fault); } catch (e) { ok('最後まで進む', false, String(e.message || e).split('\n').slice(0, 3).join(' ')); } return out; }

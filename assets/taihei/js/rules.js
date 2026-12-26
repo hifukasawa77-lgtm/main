@@ -334,6 +334,12 @@ function decayLoyalty(state, campId) {
     checkDefection(state, gen);
   }
 }
+/* 客将: 名将録に載った武将を、始めるときに自分の家へ招く。当主・帝・この時代にいない者は招けない */
+function canInvite(state, campId, id) { const g = state.generals[id]; return !!g && generalAlive(state, id) && !g.isEmperor && g.camp !== campId && !isLeader(state, g); }
+function inviteGuest(state, id) {
+  const me = state.playerCamp; if (!canInvite(state, me, id)) return false; const g = state.generals[id], l = leaderOf(state, me);
+  g.camp = me; if (l) g.province = l.province; placeGeneral(state, g); g.base = Math.max(g.base, 70); g.loyalty = 80; return true;
+}
 /* 調略: 他家の武将を引き抜く */
 function persuadeChance(state, campId, gen) {
   const agent = bestGeneral(state, campId, 'chiryaku');
@@ -491,10 +497,12 @@ function provinceIncome(state, prov) {
   const harvest = state.month === RULE.economy.harvestMonth ? RULE.economy.harvestMul : 1;
   return { land: land * harvest, trade: facEffect(prov, 'goldIncome') * (0.5 + prov.order / 150) };
 }
+/* かんたんでは、細かい工夫（施設選び・討伐令・調略）で取り返せないぶん、手加減を足す */
+function difficultyOf(state) { const d = RULE.difficulty[state.difficulty], e = RULE.simple; return state.simple ? { foe: d.foe * e.foe, income: d.income * e.income } : d; }
 function campBudget(state, campId) {
   let land = 0, trade = 0, upkeep = 0;
   for (const p of campProvinces(state, campId)) { const i = provinceIncome(state, p); land += i.land; trade += i.trade; upkeep += p.garrison * RULE.economy.upkeepPerMan; }
-  const mul = campId === state.playerCamp ? RULE.difficulty[state.difficulty].income : 1;
+  const mul = campId === state.playerCamp ? difficultyOf(state).income : 1;
   const n = campProvinces(state, campId).length, admin = RULE.economy.admin * Math.pow(n, 1.6) + Math.max(0, campGold(state, campId) - RULE.economy.storeFree) * RULE.economy.storeLoss;
   return { land: Math.round(land * mul), trade: Math.round(trade * mul), upkeep: Math.round(upkeep), admin: Math.round(admin), net: Math.round((land + trade) * mul - upkeep - admin) };
 }
@@ -527,6 +535,36 @@ function domestic(state, campId, provinceId, kind) {
   const up = Math.round(({ kaikon: 5, chian: 9, kunren: 8 }[kind]) + skill / 14 + srand(state) * 3);
   prov[key] = clamp(prov[key] + up, 0, 100);
   return { ok: true, success: true, key, up, value: prov[key] };
+}
+/* かんたん: 「育てる」1つで開発・治安・練度がまとめて上がり、豊かになると施設がひとりでに建つ */
+const GROW = { extra: 15, order: 7, train: 6, buildAt: [45, 75] };
+function growCost(prov) { return domesticCost(prov, 'kaikon') + GROW.extra; }
+function growMaxed(prov) { return prov.dev >= 100 && prov.order >= 100 && prov.train >= 100; }
+function growFacility(state, prov) {
+  const n = prov.facilities.length; if (n >= FACILITY_SLOTS || prov.dev < GROW.buildAt[n]) return null;
+  const f = facilityWish(state, prov).find((x) => !prov.facilities.includes(x)); if (f) prov.facilities.push(f); return f || null;
+}
+function grow(state, campId, provinceId) {
+  const prov = state.provinces[provinceId];
+  if (!prov || prov.owner !== campId) return { ok: false, reason: 'not_owner' };
+  if (growMaxed(prov)) return { ok: false, reason: 'maxed' };
+  const cost = growCost(prov); if (campGold(state, campId) < cost) return { ok: false, reason: 'insufficient_gold' };
+  if (!useAp(state, campId)) return { ok: false, reason: 'no_ap' };
+  spendGold(state, campId, cost);
+  const g = strongestGeneralIn(state, campId, provinceId, 'chiryaku'), up = Math.round(5 + (g ? g.stats.chiryaku : 35) / 14 + srand(state) * 3), d0 = prov.dev;
+  prov.dev = clamp(prov.dev + up, 0, 100); prov.order = clamp(prov.order + GROW.order, 0, 100); prov.train = clamp(prov.train + GROW.train, 0, 100);
+  return { ok: true, success: true, up: Math.round(prov.dev - d0), built: growFacility(state, prov) };
+}
+/* かんたん: 恩賞・乱れた国の立て直し・朝廷への礼を、月の終わりに家臣が片づける（命令の回数は使わず、銭だけ使う） */
+function stewardTurn(state) {
+  const me = state.playerCamp, ap = state.ap, camp = state.camps[me];
+  autoReward(state, me, campGold(state, me) * 0.6);
+  for (const p of campProvinces(state, me).filter((x) => x.order < 45).sort((a, b) => a.order - b.order).slice(0, 2)) { state.ap = 1; if (campGold(state, me) >= 80) domestic(state, me, p.id, 'chian'); }
+  if (state.month === 1 && camp.court && !ashikagaAwaitingBreak(state, me, camp) && campGold(state, me) > 500) {
+    const rec = getCourtRelRec(state, me, camp.court), next = COURT_KANI_RANKS[rec.kaniRank + 1]; state.ap = 1;
+    courtPropose(state, me, camp.court, next && rec.courtRel >= next.rel && campGold(state, me) > next.cost * 1.8 ? 'kani' : 'donate');
+  }
+  state.ap = ap;
 }
 function recruitAmount(prov) { return Math.max(0, Math.min(garrisonCap(prov) - Math.round(prov.garrison), Math.round((50 + kokuOf(prov.id) * 0.2) * (1 + facEffect(prov, 'recruit')) * (0.5 + prov.order / 120)))); }
 function recruit(state, campId, provinceId) {
@@ -660,7 +698,7 @@ function trainMul(t) { return 0.8 + t / 220; }
 function campCombatMul(state, campId, foeId) {
   let m = 1; const c = state.camps[campId];
   if (c && c.tobatsureiBuff && c.tobatsureiBuff.targetCampId === foeId && c.tobatsureiBuff.expiresTurn >= state.turn) m *= 1 + c.tobatsureiBuff.atkBonus;
-  if (campId !== state.playerCamp && foeId === state.playerCamp) m *= RULE.difficulty[state.difficulty].foe;
+  if (campId !== state.playerCamp && foeId === state.playerCamp) m *= difficultyOf(state).foe;
   return m;
 }
 function battlePowers(state, order) {
@@ -1125,7 +1163,7 @@ function migrateState(raw) {
     st.pending = (Array.isArray(raw.pending) ? raw.pending : []).filter(okOrder);
     st.offers = (Array.isArray(raw.offers) ? raw.offers : []).filter((o) => o && st.camps[o.from]);
     st.localEvent = raw.localEvent && LOCAL_EVENTS.some((e) => e.id === raw.localEvent.id) && st.provinces[raw.localEvent.prov] ? { id: raw.localEvent.id, prov: raw.localEvent.prov } : null;
-    st.autoDomestic = !!raw.autoDomestic; st.lastBudget = raw.lastBudget && Number.isFinite(raw.lastBudget.net) ? raw.lastBudget : null;
+    st.autoDomestic = !!raw.autoDomestic; st.simple = !!raw.simple; st.lastBudget = raw.lastBudget && Number.isFinite(raw.lastBudget.net) ? raw.lastBudget : null;
   } else {
     st.pending = []; st.flags.bakufuFallen = st.flags.bakufuFallen || st.firedEvents.kamakura_bakufu_fall != null; st.ap = apMax(st, st.playerCamp);
     for (const id of Object.keys(TIMELINE_EVENTS)) { const ev = TIMELINE_EVENTS[id]; if (st.firedEvents[ev.id] != null) st.flags.cutscenesShown[ev.id] = true; }
@@ -1148,6 +1186,7 @@ function applyOneAction(state, campId, a) {
     case 'directReward': return rewardGold(state, campId, a.generalId, a.gold);
     case 'fief': return grantFief(state, campId, a.generalId, a.provinceId);
     case 'domestic': return domestic(state, campId, a.provinceId, a.kind);
+    case 'grow': return grow(state, campId, a.provinceId);
     case 'recruit': return recruit(state, campId, a.provinceId);
     case 'build': return buildFacility(state, campId, a.provinceId, a.facilityId);
     case 'move': return moveForces(state, campId, a.fromId, a.toId, a.troops, a.generalIds);
@@ -1166,6 +1205,10 @@ function threatTo(state, prov) {
   for (const n of neighborsOf(prov.id)) { const o = state.provinces[n]; if (o.owner && o.owner !== prov.owner && !friendly(state, prov.owner, o.owner)) t = Math.max(t, o.garrison); }
   return t;
 }
+function facilityWish(state, prov) {
+  const front = threatTo(state, prov) > 0, coast = DATA.provById[prov.id].terrain === 'coast';
+  return (front && !facEffect(prov, 'defBonus') ? ['yamajiro'] : []).concat(kokuOf(prov.id) > 330 ? ['shoen', 'ichi'] : ['ichi'], coast ? ['minato'] : [], ['jisha', 'sekisho', 'yakata']);
+}
 /* 委任（プレイヤー）と AI の両方が使う内政の判断。1手だけ打って true を返す */
 function autoDomesticStep(state, campId, reserve) {
   const own = campProvinces(state, campId), gold = campGold(state, campId) - (reserve || 0);
@@ -1183,9 +1226,7 @@ function autoDomesticStep(state, campId, reserve) {
   if (gold > 380) {
     const spot = own.filter((p) => p.facilities.length < FACILITY_SLOTS).sort((a, b) => kokuOf(b.id) - kokuOf(a.id))[0];
     if (spot) {
-      const front = threatTo(state, spot) > 0, coast = DATA.provById[spot.id].terrain === 'coast';
-      const wish = (front && !facEffect(spot, 'defBonus') ? ['yamajiro'] : []).concat(kokuOf(spot.id) > 330 ? ['shoen', 'ichi'] : ['ichi'], coast ? ['minato'] : [], ['jisha', 'sekisho', 'yakata']);
-      for (const f of wish) if (!spot.facilities.includes(f) && FACILITIES[f].cost <= gold && act({ type: 'build', provinceId: spot.id, facilityId: f })) return true;
+      for (const f of facilityWish(state, spot)) if (!spot.facilities.includes(f) && FACILITIES[f].cost <= gold && act({ type: 'build', provinceId: spot.id, facilityId: f })) return true;
     }
   }
   const dev = own.filter((p) => p.dev < 82).sort((a, b) => kokuOf(b.id) * (100 - b.dev) - kokuOf(a.id) * (100 - a.dev))[0];
@@ -1284,6 +1325,7 @@ function endTurn(state) {
   // 残っている合戦は委任として片づける（答えずに月を進めても、合戦が消えない）
   while (state.pending.length) resolvePending(state, state.pending[0], null);
   if (state.autoDomestic) runDelegate(state);
+  if (state.simple) stewardTurn(state);
   state.turn += 1; advanceCalendar(state); updateGeneralLifeCycle(state);
   for (const c of ['nancho', 'hokucho']) updateSuccession(state, c, false);
   economyTurn(state);
@@ -1325,6 +1367,7 @@ function resolvePending(state, order, res) {
 }
 
 const Rule = {
+  grow, growCost, stewardTurn, canInvite, inviteGuest,
   buildState, applyActions, applyOneAction, endTurn, settleTurn, aiTurn, courtPropose, issueTobatsurei, grantKani, kaniChance, accrueLandDesire, contribution, recordContribution, evaluateReward, expectedReward,
   adjustLoyalty, checkDefection, pickDefectionTarget, defect, persuade, persuadeChance, hireAkutou, akutouCommand, akutouChance, checkTimelineEvents, checkEndings, dequeueCutscenes, leadingCamp, evaluateRun,
   grantDirectReward, rewardGold, grantFief, updateGeneralLifeCycle, buildFacility, demolish, strongestGeneralIn, transferProvinceOwner, recordBattleOccurred, srand, campAlive, generalAlive, generalLoyalty, campGenerals, campTotalKoku, campTroops, campProvinces,
