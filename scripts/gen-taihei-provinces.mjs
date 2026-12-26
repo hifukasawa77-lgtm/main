@@ -9,14 +9,9 @@
  * owner/facility/garrison はランタイム状態なので静的JSONには含めない
  * （buildState() が実行時に初期化する）。
  *
- * x/y（論理座標0..1000 x 0..650）は令制国の隣接グラフの位相を持つだけで、
- * 実際の地図画像（taihei-japan-map.webp = sengoku/genpei と同一の絵地図）とは
- * 一切キャリブレーションされていない。国マーカーをこの絵地図に重ねて描く際は、
- * 代わりに genpei.html に埋め込まれた拠点CSV（kyotenCsv）の「国府」座標
- * （MX,MY・0..1正規化・実際の絵地図に対して手で位置合わせ済み）を国ごとに1件
- * 引いて mx/my として持たせる（taihei.html の provScreenXY はこちらを使う）。
- * ★ 2026-08-19: 国マーカーが地図から大きくずれるバグの修正で追加
- *   （x/yをそのまま絵地図の画素座標として使っていたのが原因）。
+ * x/y（論理座標0..1000 x 0..650）は隣接グラフの位相を持つだけで、地図画像とは一致しない。
+ * 国の札は mx/my（0..1）で置く。これは scripts/build-taihei-map.py が作る geo.js の値。
+ * ★ 地図を作り直したら本スクリプト→ gen-taihei-embed.mjs の順に実行する。
  *
  * ★ assets/genpei/ は読むだけで、書き戻さない。
  * ★ id は据え置く。変えると adjacency の参照が無言で切れる。
@@ -29,30 +24,16 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'assets/genpei/provinces.json');
-const GENPEI_HTML = path.join(ROOT, 'genpei.html');
+const GEO = path.join(ROOT, 'assets/taihei/map/geo.js');
 const OUT = path.join(ROOT, 'assets/taihei/provinces.json');
 
 const src = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 
-/* ---- genpei.html の kyotenCsv から「国府」(kokufu_<provinceId>) のMX,MYを抽出する ---- */
+/* ---- 国の札を置く場所 mx/my は、地図と同じ元（実測の標高＋国の形）から作った geo.js の c を使う ---- */
 function loadProvinceMxMy() {
-  const html = fs.readFileSync(GENPEI_HTML, 'utf8');
-  const m = html.match(/kyotenCsv:\s*"((?:[^"\\]|\\.)*)"/);
-  if (!m) throw new Error('genpei.html から kyotenCsv が見つからない（フィールド名の変更を確認）');
-  const csv = JSON.parse(`"${m[1]}"`); // JS文字列リテラルのエスケープを復元
-  const lines = csv.split(/\r\n|\n/).filter(Boolean);
-  const header = lines[0].split(',');
-  const col = (name) => header.indexOf(name);
-  const iType = col('種別'), iProv = col('国'), iMx = col('MX'), iMy = col('MY');
-  if ([iType, iProv, iMx, iMy].some((i) => i < 0)) {
-    throw new Error('kyotenCsv のヘッダー列（種別/国/MX/MY）が見つからない');
-  }
-  const out = {};
-  for (const line of lines.slice(1)) {
-    const cells = line.split(',');
-    if (cells[iType] !== 'kokufu') continue;
-    out[cells[iProv]] = { mx: parseFloat(cells[iMx]), my: parseFloat(cells[iMy]) };
-  }
+  const box = {}; new Function('window', fs.readFileSync(GEO, 'utf8'))(box);
+  const g = box.TAIHEI_GEO, out = {};
+  for (const [id, p] of Object.entries(g.provinces)) out[id] = { mx: +(p.c[0] / g.w).toFixed(5), my: +(p.c[1] / g.h).toFixed(5) };
   return out;
 }
 const mxmyByProvince = loadProvinceMxMy();
@@ -80,7 +61,7 @@ const ids = new Set(provinces.map((p) => p.id));
 const errors = [];
 if (provinces.length !== 66) errors.push(`国数が66でない: ${provinces.length}`);
 for (const p of provinces) {
-  if (p.mx == null || p.my == null) errors.push(`${p.id}: 絵地図座標(mx/my)が見つからない（genpei.html の kokufu_${p.id} を確認）`);
+  if (p.mx == null || p.my == null) errors.push(`${p.id}: 絵地図座標(mx/my)が見つからない（assets/taihei/map/geo.js を確認）`);
   for (const n of p.adjacency) {
     if (!ids.has(n)) errors.push(`${p.id}: 存在しない隣国 ${n}`);
   }
@@ -100,15 +81,13 @@ if (errors.length) {
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify({
-  version: 2,
+  version: 3,
   note: '南北朝期(1331-1392)の令制国66。国境は源平争乱記と同一のため assets/genpei/provinces.json を'
       + 'scripts/gen-taihei-provinces.mjs でフィールド名だけ変換して複製した（jp/en/adjacency/koku）。'
       + 'x/y は論理座標(0..1000 x 0..650、隣接グラフの位相用・絵地図とは非キャリブレーション)。'
-      + 'mx/my は絵地図(taihei-japan-map.webp、sengoku/genpei と同一画像)に対して0..1正規化した実座標'
-      + '（genpei.html の kyotenCsv 内 kokufu_<id> 拠点の座標を流用）。国マーカーの描画・当たり判定は'
-      + '必ず mx/my を使うこと（x/yを画素座標として使うと地図から大きくずれる）。'
+      + 'mx/my は assets/taihei/map/ の地図に対する0..1の座標（geo.js から）。国の札は必ず mx/my で置く。'
       + 'owner/facility/garrison はランタイム状態のためJSONに含めない。',
-  generatedFrom: 'assets/genpei/provinces.json + genpei.html kyotenCsv(kokufu)',
+  generatedFrom: 'assets/genpei/provinces.json + assets/taihei/map/geo.js',
   logicalWidth: src.logicalWidth,
   logicalHeight: src.logicalHeight,
   outline: src.outline,
