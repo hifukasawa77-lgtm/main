@@ -167,6 +167,7 @@ node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行�
 node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
 node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
+node scripts/check-castle-provinces.mjs # 城の国名と地図上の位置が合うか（--inject で故障注入7件）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
 node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）
 node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・全曲と全効果音の実音・動く絵巻・献策（--inject あり）
