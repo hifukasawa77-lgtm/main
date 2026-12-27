@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 源平争乱記の追加部分（絵巻・効果音・一騎打ち・高精細の地図と盤面）の検査。約60秒
  *   node scripts/verify-genpei-plus.mjs            全部
- *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle duel movie saga guide）
+ *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle field duel movie saga guide）
  *   node scripts/verify-genpei-plus.mjs --inject   故障を仕込み、狙った検査が ✗ になるか（--part=1/3 で分割、--fault=名前の一部）
  * 例外が出ないまま壊れるものを見る: 音が無音／動画が欠けている／釦が押せない／討った将がまた出る／敵の番で合が2つ進む */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -57,6 +57,20 @@ const GROUPS = {
     const aft = await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; return { round: s.b.round, n: window.__n, over: !!s.result }; }); ok('敵の番は、ひと隊ずつ動いて1合だけ進む', q && aft.round === pre.round + 1 && aft.n === 1, JSON.stringify([pre.round, aft]));
     const tr = await p.evaluate(() => { const G = GENPEI_DEBUG, bad = Object.keys(G.TERRAIN).filter((t) => !GENPEI_GFX.LOOK[t]); const s = G.game.scene, t = s._terrainCache; return { bad, ok: !!t && t.width >= 900 }; }); ok('全部の地形に描き方がある', tr.ok && !tr.bad.length, String(tr.bad));
     const mute = await p.evaluate(() => { GENPEI_SFX.setEnabled(false); const r = GENPEI_SFX.played.length; GENPEI_DEBUG.game.scene._se('clash'); const a = GENPEI_SFX.played.length; GENPEI_SFX.setEnabled(true); GENPEI_DEBUG.game.scene._se('clash'); return [a - r, GENPEI_SFX.played.length - a]; }); ok('音を切ると鳴らず、戻すと鳴る', mute[0] === 0 && mute[1] === 1, mute.join());
+  },
+  /* 盤面の絵: 素材がそろい、規則の地形と合い、読めないときは元の描き方に代わるか */
+  async field(p, ok) {
+    const r = await p.evaluate(async () => {
+      const G = GENPEI_DEBUG, F = GENPEI_FIELD, on = await F.load(), o = { x: 20, y: 64, w: 980, h: 620 }; G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const s = G.game.scene, b = s.b, T = b.terrain, keep = JSON.stringify(T), names = Object.keys(G.TERRAIN), WATER = new Set(['river', 'ford', 'bridge', 'deep_river', 'wet_moat', 'garden_pond', 'irrigation_channel', 'sea', 'deep_sea', 'fast_current', 'shore']), out = { on, fail: F.failed, noKind: names.filter((t) => !F.KIND[t]), wrong: [], n: 0 };
+      const bake = (m) => { s.state.month = m; s._terrainCache = null; s._bakeTerrain(); return s._terrainCache; }, fill = (f) => { for (let y = 0; y < T.length; y++) for (let x = 0; x < T[0].length; x++) T[y][x] = f(x, y); };
+      for (const m of [1, 4, 7, 10]) { fill((x, y) => names[(x * 5 + y * 3 + m) % names.length]); bake(m); } out.miss = [...F.miss];
+      const probe = (tag) => { bake(7); if (!F.wet) { out.wrong.push(tag + ':水なし'); return; } const c = document.createElement('canvas'); c.width = 490; c.height = 310; const g = c.getContext('2d'); g.drawImage(F.wet, 0, 0, 490, 310); for (let y = 0; y < T.length; y++) for (let x = 0; x < T[0].length; x++) { const q = s._pos({ hx: x, hy: y }), a = g.getImageData(Math.round((q.x - o.x) / 2), Math.round((q.y - o.y) / 2), 1, 1).data[3], w = WATER.has(T[y][x]); out.n++; if (w ? a < 90 : a > 20) out.wrong.push(`${tag}:${T[y][x]}@${x},${y}=${a}`); } };
+      for (const [art, mode] of [['uji_byodoin', 'field'], ['fujigawa', 'field'], ['kokufu', 'siege'], ['josaku_siege', 'siege'], ['gosho', 'siege'], ['dannoura', 'naval']]) { fill((x, y) => (mode === 'naval' ? 'sea' : (x * 7 + y * 3) % 11 === 0 ? 'river' : 'plain')); b.mode = mode; b.artId = art; G.applyBattleTerrainProfile(T, art, mode); probe(art); }
+      const fine = (c) => { const k = document.createElement('canvas'); k.width = 980; k.height = 620; const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 980, 620); const d = g.getImageData(0, 0, 980, 620).data; let e = 0; for (let i = 0; i < d.length - 4; i += 4) e += Math.abs(d[i + 1] - d[i + 5]); return e / (980 * 620); };
+      JSON.parse(keep).forEach((row, y) => row.forEach((t, x) => { T[y][x] = t; })); b.mode = 'field'; b.artId = 'kokufu'; const hi = fine(bake(7)); F.ready = false; const c = bake(7); out.back = !!c && c.width >= 900 && !F.wet && !s._fine; const lo = fine(c); F.ready = true; await new Promise((q) => setTimeout(q, 700)); out.again = s._fine && s._terrainCache !== c; out.hi = hi; out.lo = lo; return out;
+    });
+    ok('盤面の素材が読める', r.on && !r.fail, r.fail); ok('全部の地形に、高精細の描き方がある', !r.noKind.length, String(r.noKind)); ok('四季と全地形で、欠けた素材が無い', !r.miss.length, String(r.miss.slice(0, 8)));
+    ok('水のマスは水に、陸のマスは陸に見える', r.n > 600 && !r.wrong.length, `${r.wrong.length}/${r.n} ${r.wrong.slice(0, 5)}`); ok('元の描き方より、ずっと細かい', r.hi > r.lo * 1.6, `${r.hi.toFixed(2)} / ${r.lo.toFixed(2)}`); ok('素材が読めなければ元の描き方になり、読めたら描き直す', r.back && r.again, JSON.stringify([r.back, r.again]));
   },
   /* 一騎打ち: 鍵盤だけで名乗りから決着まで */
   async duel(p, ok) {
@@ -188,13 +202,19 @@ const D = 'assets/genpei/js/', FAULTS = [
   { name: '小さい字に戻る', g: 'guide', want: '字が13px以上', file: 'genpei.html', from: 'const MIN_FONT = 13;', to: 'const MIN_FONT = 8;' },
   { name: 'おすすめが場所を選ばない', g: 'guide', want: '攻めどきの地', file: 'genpei.html', from: 'this.provCam = null; this.sel = a.site;', to: '' },
   { name: '絵巻のあと盤面が止まったまま', g: 'movie', want: '盤面が続く', file: 'genpei.html', from: 'game.isPaused = false; return how;', to: 'return how;' },
+  { name: '盤面の素材が1つ欠ける', g: 'field', want: '欠けた素材が無い', file: 'assets/genpei/field/props.json', from: '"bridge":', to: '"bridgx":' },
+  { name: '堀が陸に見える', g: 'field', want: '水のマスは水に', file: D + 'field.js', from: 'wet_moat: [-0.40, 0.03, 0.92', to: 'wet_moat: [-0.40, 0.03, 0' },
+  { name: '川の幅が広すぎて岸のマスを飲む', g: 'field', want: '水のマスは水に', file: D + 'field.js', from: 'water = wd / hs - 0.76', to: 'water = wd / hs - 1.9' },
+  { name: '地面の質感が乗らない', g: 'field', want: 'ずっと細かい', file: D + 'field.js', from: 'return mix(a,b,m);}', to: 'return vec3(.3,.35,.2);}' },
+  { name: '素材が無いと盤面も出ない', g: 'field', want: '元の描き方になり', file: 'genpei.html', from: '|| GFX.field(...arg)', to: "|| document.createElement('canvas')" },
+  { name: '素材が読めても描き直さない', g: 'field', want: '元の描き方になり', file: 'genpei.html', from: ' || (FIELD.ready && !this._fine)', to: '' },
 ];
 let bad = 0;
 if (process.argv.includes('--inject')) {
   const [a, n] = (arg('part') || '1/1').split('/').map(Number);
   for (const f of FAULTS.filter((x, i) => (arg('fault') ? x.name.includes(arg('fault')) : i % n === a - 1))) { fault = f; const r = await run([f.g]), hit = r.some((x) => !x.v && x.n.includes(f.want)); if (!hit) bad++; console.log(`${hit ? '✓ 検出' : '✗ 見逃し'}  ${f.name}${hit ? '' : ' → ' + r.filter((x) => !x.v).map((x) => x.n + ':' + x.d).join(' | ')}`); }
 } else {
-  const names = arg('only') ? arg('only').split(',') : Object.keys(GROUPS), r = [...await run(names.slice(0, 2)), ...await run(names.slice(2, 4)), ...await run(names.slice(4))];
+  const names = arg('only') ? arg('only').split(',') : Object.keys(GROUPS), r = [...await run(names.slice(0, 2)), ...await run(names.slice(2, 4)), ...await run(names.slice(4, 6)), ...await run(names.slice(6))];
   for (const x of r) { if (!x.v) bad++; console.log(`${x.v ? '✓' : '✗'} [${x.g}] ${x.n}${x.v ? '' : '  … ' + x.d}`); } console.log(`\n${r.length - bad} / ${r.length} 合格`);
 }
 await browser.close(); server.close(); process.exit(bad ? 1 : 0);
