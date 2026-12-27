@@ -284,13 +284,15 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-bakumatsu-map.mjs    # 拠点37件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入19種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（約60秒。--only=組名／--inject で故障注入22種、--fault=名前の一部）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```
 
 - 2026-12-27 に藩主編を作り直した。中身は `assets/bakumatsu/js/`、役割と素材の出どころは `assets/bakumatsu/README.md`。
   直下の `game.js`・`bakumatsu-guide.js` は旧版で、もう読み込んでいない
+- **画面の見た目と配置は戦国風雲記にそろえてある**（2026-12-27 深澤指示。紺黒＋金、左の命令 → 窓、右下に拠点の札、合戦は四隅の札＋下に采配）。
+  色は `bakumatsu.css` 先頭の変数だけを直す。命令を足したら、左の釦か `desk.js` の `WIN` のどれかに必ず載せる（載せ忘れると例外も出ずに命じられない。検査が全命令を見る）
 - **侵入の可否は `fields.js` の `TERRAIN[記号].pass` が唯一の正本**（open 入れる／breakable 壊せば入れる／blocked 入れない）。
   進入判定（`K.canEnter`）・枠の色（`PASS_STROKE`）・凡例・マスの説明が、全部ここを見る。別の表を作らない
 - **藩の状態 `S` を変えるのは `rules.js`・`rules-plus.js` だけ**。読み込みは必ず `R.parse()` を通す（旧版 `bakumatsu-fuunki-map-v1` も読める）。
