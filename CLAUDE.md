@@ -771,7 +771,7 @@ node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から
 
 ```bash
 node scripts/verify-mahjong.mjs              # 役・符・フリテン・カン・流局→AIが見えない牌を使わない→自動対局→描画・マウス/キー/タッチ・待った・続きから・壊れた保存・画面幅（約15秒）
-node scripts/verify-mahjong.mjs --inject     # 故障を22種仕込んで ❌ が出ることを確認（約30秒）
+node scripts/verify-mahjong.mjs --inject     # 故障を26種仕込んで ❌ が出ることを確認（約45秒）
 node scripts/verify-mahjong.mjs --core-only  # ルールとAIだけ（ブラウザ不要）
 node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す（HG行書体が要る）
 ```
@@ -780,6 +780,8 @@ node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す
 - **AI（`ai.js`）は自分の手・河・副露・ドラ表示だけを使う**。`S.wall` や他家の `S.hands` を読まない（検査が、見えない牌を入れ替えても同じ手を選ぶかを見る）
 - **局面 `S` は素の JSON のまま保つ**。保存と「待った」がそのまま複製する。項目を足したら `revive()` の検疫にも足す
 - **タッチでは指を離すたびに `pointerleave` が来る**。選択を外す処理はマウスのときだけにする（外すと「2回目で捨てる」が永遠に成立せず、例外も出ない。2026-12-27）
+- **掛け声は `assets/mahjong-table/voice/<人>.wav`**（6語を0.7秒の枠に詰めた1本。`scripts/mahjong-voice/say.py`）。枠の長さと語の順は `game.js` の `VOICE` と同じにする（ずれると例外も出ずに別の言葉を言う）。
+  作り直したら `VOICE.v` を上げる。「VOICEVOX:九州そら／麒ヶ島宗麟／青山龍星／玄野武宏」の表記は利用条件なので消さない
 - `assets/js/mahjong/*.js` を変えたら `mahjong.html` の `?v=` を上げる（sw.js は cache-first）。検査の窓口は `window.MAHJONG`（`__MJ_TEST` のときだけ）
 
 ## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）

@@ -43,6 +43,10 @@ const FAULTS = [
   ['指を離すと選択が外れる', 'タッチ', 'game', "if (e.pointerType === 'mouse' && S", 'if (S', 'スマホ'],
   ['牌の絵が出ない', '404', 'view', "tiles.webp", 'tilez.webp', '続きから'],
   ['スマホで横にはみ出す', '画面幅', 'html', '.menu small{display:none}#dora{padding:3px 6px}', '#dora{padding:3px 6px}', 'スマホ'],
+  ['相手の札とボタンが重なる', '重ならない', 'html', '.menu small{display:block;font-size:10px;line-height:1.1}', '', '重なり'],
+  ['掛け声が別の言葉になる', '4人×6語', 'game', 'slot: .7', 'slot: .6', '掛け声'],
+  ['相手の掛け声が鳴らない', '相手のリーチ', 'game', "audio.call(q, w);", '', '掛け声'],
+  ['声の表記を消す', '表記', 'html', 'VOICEVOX:麒ヶ島宗麟（玄斎）', '玄斎', '掛け声'],
   ['止まっていても描き続ける', '描き直しが止まる', 'view', 'if (this.anims.length || this.fx.length || this.dirty) this.touch();', 'this.touch();', '操作'],
 ];
 
@@ -180,6 +184,34 @@ async function screen(browser, src, only) {
       await p.click('#result .go'); await p.waitForFunction(() => window.MAHJONG.S.hand === 2 && window.MAHJONG.S.phase !== 'end'); ok('次の局へ進む', true);
       // 2人・東風戦を「おまかせ」で最後まで
       await p.evaluate(() => { const M = window.MAHJONG; M.opt.mode = '2'; M.opt.length = 'east'; M.start(); M.toggleAuto(); }); const over = await p.evaluate(async () => { for (let i = 0; i < 1500; i++) { const M = window.MAHJONG; if (M.S.over) return true; const d = document.querySelector('#result'); if (d.open) d.querySelector('.go').click(); await new Promise(r => setTimeout(r, 12)); } return false; }); const res = await p.evaluate(() => document.querySelector('#result').innerText); ok('2人戦を最後まで打てる', over && /位でした/.test(res), res.replace(/\s+/g, ' ').slice(0, 60)); ok('おまかせの結果は戦績に入れない', await p.evaluate(() => window.MAHJONG.stat.games === 0));
+    }),
+    step('掛け声', async () => {
+      const p = await open(); await p.mouse.click(5, 5);
+      const v = await p.evaluate(async () => { const M = window.MAHJONG, bad = [], sig = new Set(), { slot, words, v } = M.VOICE, ac = new OfflineAudioContext(1, 1, 24000);
+        for (const who of [...Object.values(M.CAST).filter(c => c.cv).map(c => c.img), 'you']) { const r = await fetch(`assets/mahjong-table/voice/${who}.wav?v=${v}`); if (!r.ok) { bad.push(`${who} ${r.status}`); continue; } const b = await ac.decodeAudioData(await r.arrayBuffer()), d = b.getChannelData(0), n = Math.round(slot * b.sampleRate); if (Math.abs(d.length - n * words.length) > 2) bad.push(`${who} 枠の数`);
+          words.forEach((w, i) => { const c = d.subarray(i * n, (i + 1) * n), e = Math.sqrt(c.reduce((a, x) => a + x * x, 0) / n), pk = c.reduce((a, x) => Math.max(a, Math.abs(x)), 0), tail = c.subarray(n - 240).reduce((a, x) => Math.max(a, Math.abs(x)), 0); if (e < .04 || pk > .99 || tail > .02) bad.push(`${who} ${w} 大きさ${e.toFixed(3)} 最大${pk.toFixed(2)} 末尾${tail.toFixed(3)}`); sig.add(e.toFixed(6)); }); }
+        return { bad, kinds: sig.size, all: 4 * words.length }; });
+      ok('掛け声: 4人×6語の音が入っていて、割れず、途中で切れない', !v.bad.length && v.kinds === v.all, `${v.kinds}/${v.all} ${v.bad.join(' / ')}`);
+      const said = () => p.evaluate(() => window.MAHJONG.audio.said.splice(0).map(x => x.join(':')).join(' '));
+      const go = async (S, k) => { await begin(p, S); await p.evaluate(() => window.MAHJONG.voices()); await said(); await p.click(k); };
+      const S1 = S0({ hands: ['234m406p678s34s99p'], draws: '5s', dora: '8p', calls: 1 }); await go(S1, '#acts .win'); await p.waitForSelector('#result[open]'); const tsumo = await said();
+      await p.evaluate(() => document.querySelector('#result').close()); await go(S0(), '#acts .kan'); await p.waitForTimeout(150); const kan = await said();
+      ok('掛け声: ツモ・カンを、その人の声で言う', tsumo === 'you:ツモ' && /^you:カン/.test(kan), `${tsumo} / ${kan}`);
+      // おまかせで何局か流し、画面の記録に出た掛け声と、鳴った声が同じ順・同じ人か
+      const m = await p.evaluate(async () => { const M = window.MAHJONG; M.start(); await M.voices(); M.audio.said.length = 0; M.toggleAuto(); const NAME = { あなた: 'you', 颯: 'hayate', 玄斎: 'gensai', 豪: 'go' }, got = [], want = []; let seen = 0;
+        const push = M.audio.said.push; M.audio.said.push = function (x) { got.push(x.join(':')); return push.call(this, x); };
+        const brs = M.view.burst; M.view.burst = function (q, t, ...r) { want.push(`${q ? M.CAST[M.meta.cast[q]].img : 'you'}:${t}`); return brs.call(this, q, t, ...r); };
+        for (let i = 0; i < 500 && !M.S.over; i++) { const d = document.querySelector('#result'); if (d.open) { if (++seen > 5) break; d.querySelector('.go').click(); } await new Promise(r => setTimeout(r, 10)); } return { got, want }; });
+      ok('掛け声: 相手のリーチ・ポン・ロンなども、画面の文字と同じ人・同じ言葉で言う', m.want.length > 3 && m.got.join() === m.want.join() && m.want.some(x => !x.startsWith('you')), `${m.got.length}/${m.want.length} ${[...new Set(m.want)].join(' ')}`);
+      const p2 = await open(); await p2.mouse.click(5, 5); await p2.evaluate(() => { window.MAHJONG.opt.voice = false; }); await begin(p2, S1); await p2.click('#acts .win'); await p2.waitForSelector('#result[open]'); ok('掛け声: 設定で切ると言わない', await p2.evaluate(() => window.MAHJONG.audio.said.length === 0));
+      const txt = await p.evaluate(() => document.querySelector('.credit').textContent); ok('掛け声: 声の表記がある（利用条件）', ['九州そら', '麒ヶ島宗麟', '青山龍星', '玄野武宏'].every(x => txt.includes('VOICEVOX:' + x)), txt.slice(-90));
+    }),
+    step('重なり', async () => {
+      const bad = []; for (const [w, h] of [[1920, 1080], [1440, 900], [1381, 800], [1380, 800], [1211, 908], [1100, 800], [1001, 760], [1000, 760], [941, 760], [940, 760], [844, 390], [768, 1024], [761, 700], [390, 844], [360, 640]]) for (const doras of [1, 5]) {
+        const p = await open({ viewport: { width: w, height: h } }); await begin(p, { ...S0(), doras }); await p.waitForTimeout(100);
+        bad.push(...(await p.evaluate(() => { const r = e => e.getBoundingClientRect(), out = [], bar = [...document.querySelectorAll('.home,#dora,.info,.menu button')], seats = [...document.querySelectorAll('.seat:not([hidden])')]; const hit = (a, b) => { const x = r(a), y = r(b); if (x.width && y.width && x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom) out.push(`${a.id || a.className || a.textContent}×${b.id || b.className || b.textContent}`); }; seats.forEach((s, i) => { bar.forEach(b => hit(s, b)); seats.slice(i + 1).forEach(q => hit(s, q)); }); bar.forEach((b, i) => bar.slice(i + 1).forEach(q => hit(b, q))); return out; })).map(x => `${w}×${h}・ドラ${doras}枚 ${x}`)); await p.context().close();
+      }
+      ok('相手の札と上のボタンが、どの窓の幅でも重ならない', !bad.length, bad.join(' / '));
     }),
     step('スマホ', async () => {
       for (const [n, w, h] of [['縦', 390, 844], ['小さい縦', 360, 640], ['横', 844, 390]]) {
