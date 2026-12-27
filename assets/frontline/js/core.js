@@ -34,7 +34,7 @@ export function sanitize(o) { // 壊れた保存でも必ず遊べる形へ直�
   if (Array.isArray(o.endings)) d.endings = [...new Set(o.endings.filter(x => ['A', 'B', 'C'].includes(x)))];
   if (o.medals && typeof o.medals === 'object') for (const k of Object.keys(o.medals).slice(0, 40)) if (/^[a-z0-9_]{1,20}$/.test(k) && o.medals[k] === true) d.medals[k] = true;
   if (o.best && typeof o.best === 'object') for (const k of ['0', '1', '2', '3', '4', '5']) if (['S', 'A', 'B', 'C'].includes(o.best[k])) d.best[k] = o.best[k];
-  if (o.load && typeof o.load === 'object') for (const c of ['assault', 'medic', 'engineer', 'recon']) { const l = o.load[c]; if (l && typeof l === 'object') d.load[c] = { w: String(l.w || '').slice(0, 12), optic: String(l.optic || '').slice(0, 8), barrel: String(l.barrel || '').slice(0, 8), mag: String(l.mag || '').slice(0, 8) }; }
+  if (o.load && typeof o.load === 'object') for (const c of ['assault', 'medic', 'engineer', 'recon']) { const l = o.load[c]; if (l && typeof l === 'object') d.load[c] = { w: idOf(l.w), optic: idOf(l.optic), barrel: idOf(l.barrel), mag: idOf(l.mag) }; }
   for (const k in d.stat) d.stat[k] = Math.floor(num(o.stat && o.stat[k], 0, 0, 1e9));
   const s = o.set || {}; d.set.sens = num(s.sens, 1, .1, 4); d.set.music = num(s.music, .7, 0, 1); d.set.sfx = num(s.sfx, .9, 0, 1); d.set.fov = num(s.fov, 75, 55, 100); d.set.shake = num(s.shake, 1, 0, 1);
   if (['auto', 'low', 'mid', 'high'].includes(s.q)) d.set.q = s.q; if (['ja', 'en'].includes(s.lang)) d.set.lang = s.lang; for (const k of ['invert', 'crouchToggle', 'subs']) if (typeof s[k] === 'boolean') d.set[k] = s[k];
@@ -42,6 +42,7 @@ export function sanitize(o) { // 壊れた保存でも必ず遊べる形へ直�
 }
 export let save = defaults();
 export let saveOK = true;
+function idOf(v) { v = String(v || ''); return /^[a-z0-9]{1,12}$/.test(v) && !(v in {}) ? v : ''; }
 export function loadSave() { try { save = sanitize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { save = defaults(); } return save; }
 export function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); saveOK = true; } catch (e) { saveOK = false; } }
 export function resetSave() { const s = save.set; save = defaults(); save.set = s; store(); return save; }
