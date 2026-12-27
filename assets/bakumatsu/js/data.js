@@ -57,6 +57,10 @@
     f('tsushima', '対馬藩', 'Tsushima', '#3f6fb0', '桐', '五七桐', '朝鮮への窓口', '金石城', 60, 8, s(640, 2200, 16, 26, 52), 'tsushima'),
     f('nakatsu', '中津藩', 'Nakatsu', '#9f7f3f', '団', '奥平団扇', '譜代・蘭学の藩', '中津城', 34, 6, s(720, 3200, 26, 28, 60), 'nakatsu'),
     f('nobeoka', '延岡藩', 'Nobeoka', '#6f8f4f', '藤', '下がり藤', '日向の譜代', '延岡城', 20, 5, s(680, 2700, 16, 26, 60), 'nobeoka'),
+    f('toyama', '富山藩', 'Toyama', '#c98a4a', 'umebachi', '丁子梅鉢', '加賀の支藩・薬売りの城下', '富山城', 32, 8, s(820, 3200, 18, 28, 58), 'toyama'),
+    f('matsumoto', '松本藩', 'Matsumoto', '#5f9f9f', 'rokuyo', '離れ六つ星', '信濃の譜代', '松本城', 22, 6, s(740, 3000, 16, 28, 60), 'matsumoto'),
+    f('tsuyama', '津山藩', 'Tsuyama', '#a0609f', 'aoi', '三つ葉葵', '親藩・洋学の里', '津山城', 34, 8, s(800, 3400, 30, 34, 62), 'tsuyama'),
+    f('obi', '飫肥藩', 'Obi', '#5a86c8', '庵', '庵に木瓜', '飫肥杉と学問の藩', '飫肥城', 46, 4, s(640, 2300, 16, 24, 68), 'obi'),
   ];
   B.FACTIONS.forEach((x) => { x.play = true; }); /* どの藩でも遊べる。小さな藩ほど手ごわい */
   B.NEUTRAL = { id: 'neutral', name: '朝廷', en: 'Imperial Court', color: '#c9b06a', crest: 'kiku', crestName: '菊花紋', doctrine: '禁裏御料', hanron: 50, start: s(0, 2600, 5, 99, 60) };
@@ -74,7 +78,7 @@
     p('echigo', '新潟', 'Niigata', '越後', 2868, 1070, 'bakufu', '港', 46, 'hatcho', ['echigo', 'sado'], '日本海交易の要。海路を制する者が情報を制する。', 1),
     p('nagaoka', '長岡', 'Nagaoka', '越後', 2739, 1171, 'nagaoka', '城', 60, 'hatcho', ['echigo'], '近代兵器と機動戦に活路を見いだす雪国の藩。'),
     p('fukui', '福井', 'Fukui', '越前', 2077, 1266, 'fukui', '城', 72, 'campaign', ['echizen'], '松平春嶽のもと、改革と公議政体を模索する。', 1),
-    p('kaga', '金沢', 'Kanazawa', '加賀', 2217, 1185, 'kaga', '城', 128, 'katsunuma', ['kaga', 'noto', 'etchu'], '加賀百万石。動かぬ大藩の去就が天下を量る。', 1),
+    p('kaga', '金沢', 'Kanazawa', '加賀', 2217, 1185, 'kaga', '城', 128, 'katsunuma', ['kaga', 'noto'], '加賀百万石。動かぬ大藩の去就が天下を量る。', 1),
     p('mito', '水戸', 'Mito', '常陸', 2946, 1565, 'mito', '城', 68, 'utsunomiya', ['hitachi'], '尊王攘夷の思想が、関東の政局を揺さぶる。', 1),
     p('utsunomiya', '宇都宮', 'Utsunomiya', '下野', 2850, 1469, 'utsunomiya', '城', 40, 'utsunomiya', ['shimotsuke'], '日光を守る関東北辺の要。'),
     p('edo', '江戸', 'Edo', '武蔵', 2725, 1666, 'bakufu', '城', 128, 'ueno', ['musashi'], '将軍家の本拠。全国の政局がここから動く。', 1),
@@ -87,7 +91,7 @@
     p('osaka', '大坂', 'Osaka', '摂津', 1788, 1542, 'bakufu', '城', 112, 'toba', ['settsu', 'kawachi', 'izumi', 'yamato'], '天下の台所。諸藩の米と金がここに集まる。', 1),
     p('wakayama', '和歌山', 'Wakayama', '紀伊', 1675, 1626, 'kishu', '城', 82, 'second-choshu', ['kii'], '将軍家を出した御三家。紀伊の水軍と林業。', 1),
     p('tottori', '鳥取', 'Tottori', '因幡', 1622, 1236, 'tottori', '城', 50, 'ooda', ['inaba', 'hoki', 'tango', 'tajima'], '山陰の雄。斉昭の子・慶徳が治める。', 1),
-    p('okayama', '岡山', 'Okayama', '備前', 1475, 1408, 'okayama', '城', 62, 'funabashi', ['bizen', 'mimasaka'], '山陽道の要。尊攘の気風が濃い。', 1),
+    p('okayama', '岡山', 'Okayama', '備前', 1475, 1408, 'okayama', '城', 62, 'funabashi', ['bizen'], '山陽道の要。尊攘の気風が濃い。', 1),
     p('matsue', '松江', 'Matsue', '出雲', 1385, 1139, 'matsue', '城', 46, 'second-choshu', ['izumo', 'oki'], '親藩ながら軍艦を備える、宍道湖の城下。', 1),
     p('hiroshima', '広島', 'Hiroshima', '安芸', 1156, 1340, 'aki', '城', 78, 'first-choshu', ['aki'], '征長の本営が置かれる西国の要。', 1),
     p('choshu', '萩', 'Hagi', '長門', 943, 1256, 'choshu', '城', 84, 'kozanji', ['nagato', 'suo'], '西国の雄藩。軍制改革の熱が藩内を走る。', 1),
@@ -121,18 +125,22 @@
     p('tsushima', '対馬', 'Tsushima', '対馬', 509, 1115, 'tsushima', '港', 26, 'shimonoseki', [], '朝鮮への窓口。異国の軍艦が波間に現れる国境の島。', 1),
     p('nakatsu', '中津', 'Nakatsu', '豊前', 817, 1428, 'nakatsu', '城', 38, 'kozanji', ['buzen', 'bungo'], '『解体新書』の前野良沢を出した、蘭学の藩。', 1),
     p('nobeoka', '延岡', 'Nobeoka', '日向', 799, 1720, 'nobeoka', '城', 34, 'funabashi', ['hyuga'], '五ヶ瀬川の河口に開けた、日向の城下。', 1),
+    p('toyama', '富山', 'Toyama', '越中', 2340, 1201, 'toyama', '城', 40, 'campaign', ['etchu'], '薬売りが全国を歩き、薬と報せを運ぶ城下。立山を望む。', 1),
+    p('matsumoto', '松本', 'Matsumoto', '信濃', 2440, 1378, 'matsumoto', '城', 36, 'bonari', ['shinano'], '黒い天守の城下。木曽路と甲州、北陸への道が出会う。'),
+    p('tsuyama', '津山', 'Tsuyama', '美作', 1531, 1318, 'tsuyama', '城', 38, 'ooda', ['mimasaka'], '出雲街道の要。箕作阮甫ら、洋学者を続々と世に出した。'),
+    p('obi', '飫肥', 'Obi', '日向', 634, 1926, 'obi', '城', 28, 'second-choshu', ['hyuga'], '杉の山と油津の港に支えられた、日向の南の城下。', 1),
   ];
   /* 隣接はこの1つの表だけが正本。侵攻・進軍の可否も地図の街道もここから作る。3つめが1なら海路、4つめは道の曲げ方（海をまたがないように指定する） */
   B.EDGES = [
     ['ezo', 'hirosaki', 1], ['ezo', 'matsumae', 0, 0.45], ['matsumae', 'hirosaki', 1], ['hirosaki', 'akita'], ['hirosaki', 'morioka'], ['morioka', 'akita'], ['morioka', 'sendai'], ['akita', 'shonai'], ['shonai', 'yonezawa'], ['shonai', 'echigo', 0, -0.2], ['shonai', 'sendai'], ['sendai', 'yonezawa'],
     ['sendai', 'nihonmatsu'], ['sendai', 'iwakitaira'], ['yonezawa', 'nihonmatsu'], ['yonezawa', 'tohoku'], ['nihonmatsu', 'tohoku'], ['nihonmatsu', 'iwakitaira'], ['nihonmatsu', 'utsunomiya'], ['iwakitaira', 'mito'], ['tohoku', 'echigo'], ['tohoku', 'nagaoka'], ['tohoku', 'utsunomiya'],
-    ['echigo', 'nagaoka'], ['nagaoka', 'takada'], ['nagaoka', 'takasaki'], ['takada', 'kaga'], ['takada', 'matsushiro'], ['matsushiro', 'takasaki'], ['matsushiro', 'kofu'], ['matsushiro', 'ogaki'], ['takasaki', 'utsunomiya'], ['takasaki', 'edo'], ['kaga', 'fukui'],
+    ['echigo', 'nagaoka'], ['nagaoka', 'takada'], ['nagaoka', 'takasaki'], ['takada', 'toyama'], ['toyama', 'kaga'], ['toyama', 'matsumoto'], ['takada', 'matsushiro'], ['matsushiro', 'takasaki'], ['matsushiro', 'matsumoto'], ['matsumoto', 'kofu'], ['matsumoto', 'ogaki'], ['takasaki', 'utsunomiya'], ['takasaki', 'edo'], ['kaga', 'fukui'],
     ['mito', 'utsunomiya'], ['mito', 'edo'], ['mito', 'sakura'], ['sakura', 'edo'], ['utsunomiya', 'edo'], ['edo', 'kofu'], ['edo', 'odawara'], ['odawara', 'kofu'], ['odawara', 'sunpu', 0, 0.25], ['kofu', 'sunpu'], ['kofu', 'nagoya'], ['sunpu', 'nagoya'],
     ['nagoya', 'kuwana'], ['nagoya', 'ogaki'], ['ogaki', 'hikone'], ['ogaki', 'fukui'], ['kuwana', 'hikone'], ['kuwana', 'kyoto'], ['kuwana', 'tsu'], ['tsu', 'kyoto'], ['tsu', 'osaka'], ['tsu', 'wakayama'], ['hikone', 'fukui'], ['hikone', 'kyoto'], ['hikone', 'obama'], ['fukui', 'obama', 0, -0.4], ['obama', 'kyoto'], ['obama', 'tottori'],
     ['kyoto', 'osaka'], ['kyoto', 'tottori'], ['osaka', 'wakayama'], ['osaka', 'himeji', 0, 0.18], ['osaka', 'tokushima', 1], ['osaka', 'tosa', 1], ['osaka', 'satsuma', 1], ['wakayama', 'tokushima', 1], ['himeji', 'tottori'], ['himeji', 'okayama'], ['himeji', 'takamatsu', 1],
-    ['okayama', 'tottori'], ['okayama', 'fukuyama'], ['okayama', 'bmatsuyama'], ['bmatsuyama', 'fukuyama'], ['bmatsuyama', 'matsue'], ['okayama', 'takamatsu', 1], ['fukuyama', 'hiroshima'], ['fukuyama', 'matsuyama', 1], ['tottori', 'matsue'], ['matsue', 'hiroshima'], ['matsue', 'hamada'], ['hamada', 'hiroshima'], ['hamada', 'tsuwano'], ['hamada', 'choshu'],
+    ['okayama', 'tsuyama'], ['tsuyama', 'tottori'], ['tsuyama', 'himeji'], ['tsuyama', 'bmatsuyama'], ['tsuyama', 'matsue'], ['okayama', 'fukuyama'], ['okayama', 'bmatsuyama'], ['bmatsuyama', 'fukuyama'], ['bmatsuyama', 'matsue'], ['okayama', 'takamatsu', 1], ['fukuyama', 'hiroshima'], ['fukuyama', 'matsuyama', 1], ['tottori', 'matsue'], ['matsue', 'hiroshima'], ['matsue', 'hamada'], ['hamada', 'hiroshima'], ['hamada', 'tsuwano'], ['hamada', 'choshu'],
     ['tsuwano', 'choshu'], ['tsuwano', 'hiroshima'], ['hiroshima', 'choshu', 0, -0.3], ['hiroshima', 'matsuyama', 1], ['tokushima', 'takamatsu'], ['tokushima', 'tosa'], ['takamatsu', 'matsuyama', 0, -0.3], ['matsuyama', 'tosa'], ['matsuyama', 'uwajima'], ['uwajima', 'tosa'], ['uwajima', 'nobeoka', 1],
-    ['tosa', 'satsuma', 1], ['choshu', 'kokura', 1], ['tsushima', 'choshu', 1], ['tsushima', 'fukuoka', 1], ['tsushima', 'nagasaki', 1], ['kokura', 'fukuoka'], ['kokura', 'nakatsu'], ['nakatsu', 'fukuoka'], ['nakatsu', 'kumamoto'], ['nakatsu', 'nobeoka'], ['nobeoka', 'kumamoto'], ['nobeoka', 'satsuma'],
+    ['tosa', 'satsuma', 1], ['choshu', 'kokura', 1], ['tsushima', 'choshu', 1], ['tsushima', 'fukuoka', 1], ['tsushima', 'nagasaki', 1], ['kokura', 'fukuoka'], ['kokura', 'nakatsu'], ['nakatsu', 'fukuoka'], ['nakatsu', 'kumamoto'], ['nakatsu', 'nobeoka'], ['nobeoka', 'kumamoto'], ['nobeoka', 'satsuma'], ['nobeoka', 'obi', 0, 0.12], ['obi', 'satsuma', 0, -0.35],
     ['fukuoka', 'saga'], ['fukuoka', 'kumamoto'], ['saga', 'nagasaki'], ['saga', 'kumamoto'], ['kumamoto', 'satsuma'], ['nagasaki', 'satsuma', 1],
   ];
   /* 施設。mon=完成までの月数 port=港のある拠点だけ */
@@ -202,10 +210,10 @@
   B.REGIONS = [
     { id: 'main', name: '主な藩', en: 'Leading domains', list: ['bakufu', 'satsuma', 'choshu', 'tosa', 'saga', 'mito', 'aizu', 'kuwana', 'shonai', 'nagaoka', 'fukui'] },
     { id: 'north', name: '蝦夷・奥羽', en: 'Ezo & Ōu', list: ['matsumae', 'tsugaru', 'nanbu', 'akita', 'sendai', 'yonezawa', 'nihonmatsu', 'iwakitaira'] },
-    { id: 'east', name: '関東・甲信越', en: 'Kantō & Kōshin’etsu', list: ['utsunomiya', 'takasaki', 'sakura', 'odawara', 'matsushiro', 'takada'] },
-    { id: 'mid', name: '北陸・東海・近畿', en: 'Hokuriku, Tōkai & Kinki', list: ['kaga', 'owari', 'ogaki', 'hikone', 'obama', 'tsu', 'kishu', 'himeji'] },
-    { id: 'west', name: '中国', en: 'Chūgoku', list: ['tottori', 'okayama', 'bmatsuyama', 'fukuyama', 'aki', 'matsue', 'hamada', 'tsuwano'] },
-    { id: 'south', name: '四国・九州', en: 'Shikoku & Kyūshū', list: ['tokushima', 'takamatsu', 'matsuyama', 'uwajima', 'kokura', 'nakatsu', 'fukuoka', 'tsushima', 'kumamoto', 'nobeoka'] },
+    { id: 'east', name: '関東・甲信越', en: 'Kantō & Kōshin’etsu', list: ['utsunomiya', 'takasaki', 'sakura', 'odawara', 'matsushiro', 'matsumoto', 'takada'] },
+    { id: 'mid', name: '北陸・東海・近畿', en: 'Hokuriku, Tōkai & Kinki', list: ['kaga', 'toyama', 'owari', 'ogaki', 'hikone', 'obama', 'tsu', 'kishu', 'himeji'] },
+    { id: 'west', name: '中国', en: 'Chūgoku', list: ['tottori', 'okayama', 'tsuyama', 'bmatsuyama', 'fukuyama', 'aki', 'matsue', 'hamada', 'tsuwano'] },
+    { id: 'south', name: '四国・九州', en: 'Shikoku & Kyūshū', list: ['tokushima', 'takamatsu', 'matsuyama', 'uwajima', 'kokura', 'nakatsu', 'fukuoka', 'tsushima', 'kumamoto', 'nobeoka', 'obi'] },
   ];
   B.ERA = { 1853: '嘉永6', 1854: '安政元', 1855: '安政2', 1856: '安政3', 1857: '安政4', 1858: '安政5', 1859: '安政6', 1860: '万延元', 1861: '文久元', 1862: '文久2', 1863: '文久3', 1864: '元治元', 1865: '慶応元', 1866: '慶応2', 1867: '慶応3', 1868: '明治元', 1869: '明治2' };
   B.DIFFICULTIES = [
