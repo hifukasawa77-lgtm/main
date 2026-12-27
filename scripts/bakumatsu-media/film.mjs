@@ -1,13 +1,14 @@
 /* 絵巻の映像を書き出す。音は mix.py が後から付ける（語りを足すとき、映像を描き直さなくてよい）。
  *   BAKU_WORK=<作業フォルダ> node scripts/bakumatsu-media/film.mjs still|poster|film <事件id>...
+ * MEDIA_DIR=scripts/genpei-media を付けると、そのフォルダの movies.js（場面割り）で焼く。描画はここの film.js を共用する
  * 作業フォルダの fonts/ に @fontsource の yuji-syuku と shippori-mincho（OFL）を展開しておく（README.md） */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), WORK = path.resolve(process.env.BAKU_WORK || '.bakumatsu-media-work'), OUT = WORK + '/film'; fs.mkdirSync(OUT, { recursive: true });
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), MEDIA = path.resolve(process.env.MEDIA_DIR || HERE), WORK = path.resolve(process.env.BAKU_WORK || '.bakumatsu-media-work'), OUT = WORK + '/film'; fs.mkdirSync(OUT, { recursive: true });
 const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff' }, enc = {};
 const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]);
   if (u.startsWith('/frame/')) { const e = enc[path.basename(u)], b = []; q.on('data', (d) => b.push(d)); q.on('end', () => { const done = () => r.end('ok'); if (e.stdin.write(Buffer.concat(b))) done(); else e.stdin.once('drain', done); }); return; }
-  const f = u.startsWith('/fonts/') ? WORK + u : u.startsWith('/assets/') ? ROOT + u : path.join(HERE, u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+  const f = u.startsWith('/fonts/') ? WORK + u : u.startsWith('/assets/') ? ROOT + u : path.join(u === '/movies.js' ? MEDIA : HERE, u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPE[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 await new Promise((ok) => srv.listen(0, ok)); const [mode, ...names] = process.argv.slice(2), b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const n of names) {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } }), t0 = Date.now(); p.on('pageerror', (e) => console.log('ERR', n, e.message)); await p.goto(`http://127.0.0.1:${srv.address().port}/film.html`); await p.waitForFunction(() => window.ok);

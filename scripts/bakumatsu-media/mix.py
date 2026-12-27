@@ -9,7 +9,8 @@ from scipy import signal
 from PIL import Image
 W, IDS = sys.argv[1], sys.argv[2:]; SR, N = 44100, 44100 * 30
 rms = lambda x: float(np.sqrt((x ** 2).mean())); VO, GAP = .15, 10 ** (-13 / 20)  # 声の大きさ（鳴っている所のRMS）と、声に対する曲・効果音の大きさ（-13dB）
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/bakumatsu/video'); os.makedirs(OUT, exist_ok=True)
+HERE = os.path.abspath(os.environ.get('MEDIA_DIR') or os.path.dirname(os.path.abspath(__file__)))  # 別のゲームは MEDIA_DIR と MEDIA_OUT で行き先を替える
+OUT = os.environ.get('MEDIA_OUT') or os.path.join(HERE, '../../assets/bakumatsu/video'); os.makedirs(OUT, exist_ok=True)
 def wav(f):
     sr, x = wavfile.read(f); x = x / 32768 if x.dtype == np.int16 else x.astype(float); x = np.stack([x, x], 1) if x.ndim == 1 else x
     return signal.resample_poly(x, SR, sr) if sr != SR else x
@@ -34,4 +35,4 @@ for k in IDS:
     print(k, round(os.path.getsize(f'{OUT}/{k}.mp4') / 1e6, 2), 'MB 最大', round(float(np.abs(x).max()), 2), 'RMS', round(float(np.sqrt((x ** 2).mean())), 3), '語り', at or 'なし', flush=True)
     if at: json.dump(at, open(f'{W}/vv/{k}.json', 'w'))
 T = {os.path.basename(f)[:-5]: json.load(open(f)) for f in sorted(glob.glob(f'{W}/vv/*.json'))}
-if T: open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'narration/times.json'), 'w').write('{\n' + ',\n'.join(f' "{k}": {json.dumps(v)}' for k, v in T.items()) + '\n}\n')
+if T: open(os.path.join(HERE, 'narration/times.json'), 'w').write('{\n' + ',\n'.join(f' "{k}": {json.dumps(v)}' for k, v in T.items()) + '\n}\n')
