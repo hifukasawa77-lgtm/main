@@ -1,4 +1,4 @@
-"""街区王の絵を焼く（Blender 5 / Cycles。GPU不要・4コアで全部あわせて約30分）
+"""街区王の絵を焼く（Blender 5 / Cycles。GPU不要・4コアで全部あわせて約1時間）
   uv venv -p 3.13 bl && uv pip install -p bl/bin/python bpy numpy pillow
   bl/bin/python scripts/estate-media/bake.py board|sprites|pack <作業フォルダ> [day|night] [--quick] [--only=名前の頭,…]
 """
