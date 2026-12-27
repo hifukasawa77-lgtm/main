@@ -3,23 +3,23 @@
    関所 … 城ごとに一つ。史実の関所（SITES）は初めからあり、ほかの自家の城には築ける。
           忍びや間者を取り押さえるが、人の往来が減り、町の実入り・城の収入・民忠が下がる。
    間者 … 敵対する他家が忍びを放ってくる。関所があれば捕らえやすい。
-   x,y は元の地図絵（1672×941）の画素。関所の状態は province.gate（1=開設中 0=閉鎖中 無し=史実の関所だけ開設中）と gateUntil。
-   どちらも無くても動く＝古い記録もそのまま読める。絵はここで描く（画像ファイルなし）。 */
+   x,y は元の地図絵（1672×941）の画素（城下町は城の足もとに自動で付くので、x,y は控え）。関所の状態は province.gate（1=開設中 0=閉鎖中 無し=史実の関所だけ開設中）と gateUntil。
+   どちらも無くても動く＝古い記録もそのまま読める。絵は scripts/bake-sengoku-towns.py で焼く。 */
 (function(){
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), S='siro_ichi_';
 // id, 種類, 名, 英名, 格(1〜3), x, y, 治める城, 由来, 置き換える既存の拠点（同じ町を二重に描かない）
 const TOWNS=[
-  ['odawara','castle','小田原','Odawara',3,1232.7,598.4,'sagami','北条氏の城下。東西から職人と商人が集まり、町ごと囲む大きな備えで知られた'],
-  ['sunpu','castle','駿府','Sunpu',2,1124.7,615.7,'suruga','今川氏の館の町。都から公家が下り、連歌や蹴鞠が盛んだった'],
-  ['kofu','castle','甲府','Kofu',2,1162.8,547.6,'kai','躑躅ヶ崎館の前に、武田氏が家臣の屋敷と市を集めて開いた町'],
-  ['kiyosu','castle','清洲','Kiyosu',2,952.8,570.5,'owari','尾張のまん中にあり、街道と川の便に恵まれた町'],
-  ['inokuchi','castle','井ノ口','Inokuchi',2,936.2,539.3,'mino','稲葉山のふもとの町。のちに岐阜と呼ばれ、楽市でにぎわった'],
-  ['ichijodani','castle','一乗谷','Ichijodani',3,887.3,457,'echizen','朝倉氏が谷あいに築いた町。都の文化が花ひらき、北の京とたたえられた'],
-  ['kasugayama','castle','春日山','Kasugayama',2,1155.1,382.3,'echigo','長尾・上杉氏の山城のふもと。湊も近く、青苧の商いで栄えた'],
-  ['yamaguchi','castle','山口','Yamaguchi',3,332.7,551.6,'suo','大内氏が都にならって造った町。大陸との交易で富み、西の京と呼ばれた'],
-  ['funai','castle','府内','Funai',2,286.1,685.9,'bungo','大友氏の町。南蛮船が訪れ、病院や教会も建った'],
-  ['kagoshima','castle','鹿児島','Kagoshima',2,131,812.3,'satsuma','島津氏の内城の町。ザビエルが初めて上陸した地'],
+  ['odawara','castle','小田原','Odawara',3,1241.5,607.1,'sagami','北条氏の城下。東西から職人と商人が集まり、町ごと囲む大きな備えで知られた'],
+  ['sunpu','castle','駿府','Sunpu',2,1117.3,618.8,'suruga','今川氏の館の町。都から公家が下り、連歌や蹴鞠が盛んだった'],
+  ['kofu','castle','甲府','Kofu',2,1157.4,552.7,'kai','躑躅ヶ崎館の前に、武田氏が家臣の屋敷と市を集めて開いた町'],
+  ['kiyosu','castle','清洲','Kiyosu',2,946.4,569.6,'owari','尾張のまん中にあり、街道と川の便に恵まれた町'],
+  ['inokuchi','castle','井ノ口','Inokuchi',2,936.0,542.4,'mino','稲葉山のふもとの町。のちに岐阜と呼ばれ、楽市でにぎわった'],
+  ['ichijodani','castle','一乗谷','Ichijodani',3,895.9,462.1,'echizen','朝倉氏が谷あいに築いた町。都の文化が花ひらき、北の京とたたえられた'],
+  ['kasugayama','castle','春日山','Kasugayama',2,1145.7,384.4,'echigo','長尾・上杉氏の山城のふもと。湊も近く、青苧の商いで栄えた'],
+  ['yamaguchi','castle','山口','Yamaguchi',3,335.3,565.7,'suo','大内氏が都にならって造った町。大陸との交易で富み、西の京と呼ばれた'],
+  ['funai','castle','府内','Funai',2,275.7,677.0,'bungo','大友氏の町。南蛮船が訪れ、病院や教会も建った'],
+  ['kagoshima','castle','鹿児島','Kagoshima',2,125.6,819.4,'satsuma','島津氏の内城の町。ザビエルが初めて上陸した地'],
   ['ishiyama','jinai','石山本願寺','Ishiyama Hongan-ji',3,748.5,607.2,'custom_castle_ishiyama_gobo','本願寺を囲んで栄えた寺内町。堀と土居をめぐらせ、守りも固い'],
   ['imai','jinai','今井','Imai',2,803,641,'custom_castle_tsutsui','称念寺を中心にした町。環濠をめぐらせ、大和の金は今井に七分と言われた'],
   ['tondabayashi','jinai','富田林','Tondabayashi',1,760,634,'takaya_kawachi','興正寺別院の寺内町。年寄衆が町を治め、酒と木綿の商いで伸びた'],
@@ -32,14 +32,14 @@ const TOWNS=[
   ['kuwana','port','桑名','Kuwana',2,905,590,'siro_ichi_9577_5cf6_57ce','木曽三川の河口の湊。材木と米が集まり、十楽の津と呼ばれた'],
   ['ominato','port','大湊','Ominato',2,913,647,'shima','伊勢神宮の外港。東国へ向かう船が、ここで風を待つ'],
   ['obama','port','小浜','Obama',2,835.4,502,'nochiseyama_wakasa','若狭の海の幸と、日本海の荷を都へ送る湊'],
-  ['tsuruga','port','敦賀','Tsuruga',2,857,495.5,'siro_ichi_91d1_30b1_5d0e_57ce','北国の米と昆布が着き、山を越えて琵琶湖へ渡る','tsuruga_port'],
+  ['tsuruga','port','敦賀','Tsuruga',2,856.5,487,'siro_ichi_91d1_30b1_5d0e_57ce','北国の米と昆布が着き、山を越えて琵琶湖へ渡る','tsuruga_port'],
   ['hyogo','port','兵庫','Hyogo',2,704.5,593.3,'siro_ichi_6709_5ca1_57ce','古くは大輪田泊。瀬戸内を上る船が、都の手前で荷を下ろす','hyogo_tsu'],
   ['onomichi','port','尾道','Onomichi',1,486.4,577.2,'custom_castle_takayama_aki','山と海にはさまれた湊。備後の年貢米と塩の積み出しで栄えた'],
   ['tomo','port','鞆の浦','Tomonoura',2,502.9,585.7,'bingo','瀬戸内の潮が出会う所。船はここで潮の変わりを待つ','tomo_no_tsu'],
   ['hirado','port','平戸','Hirado',2,98.3,623.8,'hirado_hizen','松浦氏の湊。唐船と南蛮船が入り、珍しい品が並ぶ'],
   ['niigata','port','新潟湊','Niigata',2,1237.5,334.4,'kita_echigo','信濃川と阿賀野川の河口の湊。越後の米と青苧が、ここから海へ出る'],
   ['tosa','port','十三湊','Tosaminato',2,1410.2,42.7,'tsugaru','津軽の十三湖に開いた湊。安東氏が蝦夷地や大陸との交易で栄えさせた'],
-  ['mikuni','port','三国湊','Mikuni',2,876.7,447.1,'echizen','九頭竜川の河口の湊。越前の紙や絹を積み、日本海の船が寄る'],
+  ['mikuni','port','三国湊','Mikuni',2,886.5,440.5,'echizen','九頭竜川の河口の湊。越前の紙や絹を積み、日本海の船が寄る'],
   ['mihonoseki','port','美保関湊','Mihonoseki',2,511.4,454.9,'izumo','島根半島の東の端の湊。鉄を積む船が集まり、尼子氏が関銭を取り立てた']
 ].map(a=>({id:a[0],kind:a[1],jp:a[2],en:a[3],rank:a[4],x:a[5],y:a[6],pid:a[7],tip:a[8],covers:a[9]||null}));
 // 史実の関所: 城, 名, 英名, x, y
@@ -50,7 +50,8 @@ const SITES={}; [
 ].forEach(a=>{ SITES[a[0]]={jp:a[1],en:a[2],x:a[3],y:a[4]}; });
 const KIND={
   castle:{jp:'城下町',en:'Castle town',col:'#ffd99a',good:'金と、城下開発'}, jinai:{jp:'寺内町',en:'Temple-enclosed town',col:'#d9c2f2',good:'金と、加勢の兵'},
-  monzen:{jp:'門前町',en:'Pilgrimage town',col:'#f5b7a8',good:'金と、民忠'}, port:{jp:'港町',en:'Port town',col:'#a9dcf0',good:'金と、兵糧'}
+  monzen:{jp:'門前町',en:'Pilgrimage town',col:'#f5b7a8',good:'金と、民忠'}, port:{jp:'港町',en:'Port town',col:'#a9dcf0',good:'金と、兵糧'},
+  market:{jp:'市町',en:'Market town',col:'#ffe08a',good:'多くの金'} /* 街づくり（SengokuBuild）だけでできる町 */
 };
 const EVERY=3, GATE_COST=150, TOLL=12, LOCK=3, FLOW_CASTLE=.92, FLOW_TOWN=.6, FLOW_NEAR=.9;
 const byId=Object.fromEntries(TOWNS.map(t=>[t.id,t])), covered=new Set(TOWNS.map(t=>t.covers).filter(Boolean)), covers=id=>covered.has(id);
@@ -81,7 +82,7 @@ const sneak=(st,pid)=>gateAt(st,pid)?.55:besideGate(st,pid)?.8:1;
 const townFlow=(st,t)=>Math.max(.4,(gateAt(st,t.pid)?FLOW_TOWN:1)*(besideGate(st,t.pid)?FLOW_NEAR:1));
 function yieldOf(st,t){
   const f=townFlow(st,t), g=[0,90,140,200][t.rank];
-  return t.kind==='castle'?{gold:Math.round(g*f),dev:1}:t.kind==='jinai'?{gold:Math.round(g*.8*f),men:Math.round(60*t.rank*f)}:t.kind==='monzen'?{gold:Math.round(g*.7*f),minchu:2+t.rank}:{gold:Math.round(g*1.2*f),rice:Math.round(t.rank*f*10)/10};
+  return t.kind==='market'?{gold:Math.round(g*1.4*f)}:t.kind==='castle'?{gold:Math.round(g*f),dev:1}:t.kind==='jinai'?{gold:Math.round(g*.8*f),men:Math.round(60*t.rank*f)}:t.kind==='monzen'?{gold:Math.round(g*.7*f),minchu:2+t.rank}:{gold:Math.round(g*1.2*f),rice:Math.round(t.rank*f*10)/10};
 }
 const yieldText=y=>[y.gold&&'金+'+y.gold+'貫',y.dev&&'開発+'+y.dev,y.men&&'兵+'+y.men,y.minchu&&'民忠+'+y.minchu,y.rice&&'兵糧+'+y.rice+'千石'].filter(Boolean).join('・');
 function monthly(st,isFoe){
@@ -115,10 +116,10 @@ function spies(st,isFoe){
 }
 
 /* ---- 絵 ---- */
-const artOf=t=>t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
+const artOf=t=>t.kind==='castle'?'castle:'+t.id:t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
 /* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは名札だけを出す。
    地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
-const ART_DIR='assets/sengoku/gpt/towns/', FILE={castle:'castle',jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',gate:'gate','gate:shut':'gate-shut'}, photos={};
+const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',market:'market',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
 function photo(key,w){
   let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'; } if (!p.im.complete||!p.im.naturalWidth) return null;
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
@@ -127,7 +128,7 @@ function photo(key,w){
 function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=photo(key,w*Math.hypot(m.a,m.b)); if (!c) return; const h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
 
 /* ---- 地図 ---- 町と関所は、ほかの拠点と同じ150%から見せる。名は200%から */
-const SIZE=15, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
+const SIZE=15, CSIZE=26, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
 const spots={};
 /* 関所の置き場所。史実の関所は表のとおり。ほかは城の近くの街道の上（無ければ城の脇） */
 function gateSpot(scene,pid){
@@ -135,19 +136,27 @@ function gateSpot(scene,pid){
   for (const r of ((window.SENGOKU_NETWORK||{}).roads||[])) if (r.k!==9) for (const q of r.p){ const d=Math.hypot(q[0]-c[0],q[1]-c[1]); if (d<12||d>24) continue; const v=Math.abs(d-15)+(q[1]>c[1]&&Math.abs(q[0]-c[0])<9?8:0); if (!best||v<best.v) best={v,x:q[0],y:q[1]}; }
   return spots[pid]=best||{x:c[0]+11,y:c[1]-7};
 }
+/* 城下町は城を囲むので、いつも城の絵の足もとを中心に置く（城の位置を変えると町もついてくる） */
+const CASTLE_FOOT=[-1.4,5.1], sizeOf=t=>t.kind==='castle'?CSIZE:SIZE;
+function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); return {x:c[0]+CASTLE_FOOT[0],y:c[1]+CASTLE_FOOT[1]}; }
+const whereTown=(scene,t)=>where(scene,spotOf(scene,t),sizeOf(t));
 function where(scene,o,size){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+o.x*q.k,q.y+o.y*q.k); s.w=size*q.k*scene.cam.zoom; return s; }
 const seen=s=>{ const C=MAP.clip; return s.x>C.x-s.w&&s.x<C.x+C.w+s.w&&s.y>C.y-s.w&&s.y<C.y+C.h+s.w; };
 function label(ctx,z,txt,x,y,col){ const f=clamp(10+z*.75,16,24); ctx.font='700 '+f+'px "Hiragino Mincho ProN","Yu Mincho",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=f*.24; ctx.lineJoin='round'; ctx.strokeStyle='rgba(16,14,8,.85)'; ctx.strokeText(txt,x,y); ctx.fillStyle=col; ctx.fillText(txt,x,y); }
 function gatesOn(st){ return Object.keys(st.provinces).filter(pid=>DATA.provById[pid]&&built(st,pid)); }
 function drawMap(ctx,scene){
   const z=scene.cam.zoom; if (!shown(z)) return 0; const st=scene.state, me=st.playerDaimyo, named=z>=zoomFromPct(NAME_PCT)-1e-6; let n=0; ctx.save();
-  for (const t of TOWNS){ if (!ok(st,t.pid)) continue; const s=where(scene,t,SIZE); if (!seen(s)) continue; n++; drawArt(ctx,artOf(t),s.x,s.y,s.w); if (named) label(ctx,z,t.jp,s.x,s.y+s.w*.37,st.provinces[t.pid].owner===me?KIND[t.kind].col:'#e9e4d4'); }
+  for (const t of TOWNS){ if (!ok(st,t.pid)) continue; const s=whereTown(scene,t); if (!seen(s)) continue; n++; drawArt(ctx,artOf(t),s.x,s.y,s.w); if (named) label(ctx,z,t.jp,s.x,s.y+s.w*(t.kind==='castle'?.36:.37),st.provinces[t.pid].owner===me?KIND[t.kind].col:'#e9e4d4'); }
+  for (const m of smiths()){ const s=where(scene,smithSpot(scene,m),SMSIZE); if (!seen(s)) continue; n++; drawArt(ctx,'smith',s.x,s.y,s.w); }
   for (const pid of gatesOn(st)){ const s=where(scene,gateSpot(scene,pid),GSIZE); if (!seen(s)) continue; n++; const on=ownGate(st,pid); drawArt(ctx,on?'gate':'gate:shut',s.x,s.y,s.w); if (named) label(ctx,z*.8,SITES[pid]?SITES[pid].jp:'関所',s.x,s.y+s.w*.4,st.provinces[pid].owner===me?(on?'#ffe9b4':'#b9b3a0'):'#e9e4d4'); }
   ctx.restore(); return n;
 }
+/* 鉄砲鍛冶（国友・雑賀）は鍛冶町として描く。名札と押したときの窓は、これまでの拠点のまま */
+const SMSIZE=15, smiths=()=>RESOURCE_MARKERS.filter(m=>m.kind==='gunsmith'&&!isMarkerDeleted(m.id)), artReady=k=>!!photo(k,100);
+function smithSpot(scene,m){ const q=scene._mapPx(), p=resourceMarkerPoint(m); return {x:(p[0]-q.x)/q.k,y:(p[1]-q.y)/q.k+1.6}; }
 function pick(scene,x,y){
   if (!shown(scene.cam.zoom)||!pointInRect({x,y},MAP.clip)) return null; const st=scene.state, hit=(s)=>Math.abs(x-s.x)<Math.max(20,s.w*.42)&&Math.abs(y-s.y)<Math.max(16,s.w*.32), far=s=>Math.hypot(x-s.x,y-s.y); let best=null;
-  const see=(s,o)=>{ if (hit(s)&&(!best||far(s)<best.d)) best={d:far(s),o}; }; TOWNS.forEach(t=>{ if (ok(st,t.pid)) see(where(scene,t,SIZE),{town:t,pid:t.pid}); }); gatesOn(st).forEach(pid=>see(where(scene,gateSpot(scene,pid),GSIZE),{gate:true,pid})); return best&&best.o;
+  const see=(s,o)=>{ if (hit(s)&&(!best||far(s)<best.d)) best={d:far(s),o}; }; TOWNS.forEach(t=>{ if (ok(st,t.pid)) see(whereTown(scene,t),{town:t,pid:t.pid}); }); gatesOn(st).forEach(pid=>see(where(scene,gateSpot(scene,pid),GSIZE),{gate:true,pid})); if (best&&best.o.town&&best.o.town.kind==='castle'&&(scene._pickResourceMarker(x,y)||scene._pickReligiousForce(x,y))) return null; /* 広い城下町の中にある寺社や施設は、そちらを開く */ return best&&best.o;
 }
 
 /* ---- 窓 ---- */
@@ -164,7 +173,7 @@ function draw(ctx,scene,o){
   const st=scene.state, B=box(), t=o.town, pid=o.pid, p=st.provinces[pid], d=p.owner&&daimyoDef(st,p.owner), mine=p.owner===st.playerDaimyo, x=B.x+640, on=ownGate(st,pid), any=gateAt(st,pid);
   ctx.save(); ctx.fillStyle='rgba(0,0,0,.4)'; ctx.fillRect(0,0,W,H); ctx.restore(); GameKit.UI.glassPanel(ctx,B.x,B.y,B.w,B.h,{radius:20,fill:'rgba(20,18,14,0.97)',stroke:'rgba(232,192,122,0.5)'});
   T(ctx,t?t.jp+' / '+t.en:gateName(pid)+' / '+(SITES[pid]?SITES[pid].en:'Barrier'),W/2,B.y+34,{size:46,weight:'bold',color:'#f3e6b0',align:'center'});
-  ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+60,B.y+130,540,400,14); ctx.clip(); const v=ctx.createLinearGradient(0,B.y+130,0,B.y+530); v.addColorStop(0,'#7f8c52'); v.addColorStop(1,'#66743f'); ctx.fillStyle=v; ctx.fillRect(B.x+60,B.y+130,540,400); drawArt(ctx,t?artOf(t):built(st,pid)&&!on?'gate:shut':'gate',B.x+330,B.y+336,590); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+60,B.y+130,540,400,14); ctx.clip(); const v=ctx.createLinearGradient(0,B.y+130,0,B.y+530); v.addColorStop(0,'#7f8c52'); v.addColorStop(1,'#66743f'); ctx.fillStyle=v; ctx.fillRect(B.x+60,B.y+130,540,400); drawArt(ctx,t?artOf(t):built(st,pid)&&!on?'gate:shut':'gate',B.x+330,B.y+(t&&t.kind==='castle'?350:336),590); if (t&&t.kind==='castle'){ const n=castle(pid), k=mapCastleAssetKey(castleTypeForProvince(pid,p),n); drawMapCastleImage(ctx,k,B.x+330,B.y+290,112*(CASTLE_ASSET_SIZE_MULT[k]||1)); } ctx.restore();
   const own=d?d.nameJP+'家の領':'主のいない地';
   if (t){
     const y=yieldOf(st,t), f=townFlow(st,t); T(ctx,KIND[t.kind].jp+' / '+KIND[t.kind].en,x,B.y+136,{size:32,weight:'bold',color:KIND[t.kind].col}); T(ctx,castle(pid)+'が治める・'+own,x,B.y+190,{size:27,color:'#c9c4a8'});
@@ -179,5 +188,5 @@ function draw(ctx,scene,o){
     if (!mine) T(ctx,any?'関所が開いている城には、忍びも入りにくい':'関所は閉じている',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});
   }
 }
-window.SengokuTowns={TOWNS,SITES,KIND,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,photo,drawArt,FILE,where,drawMap,pick,buttons,draw,SIZE,GSIZE};
+window.SengokuTowns={TOWNS,SITES,KIND,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,photo,drawArt,FILE,where,whereTown,spotOf,artOf,artReady,smiths,smithSpot,drawMap,pick,buttons,draw,SIZE,CSIZE,GSIZE};
 })();

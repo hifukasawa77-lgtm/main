@@ -184,9 +184,14 @@ node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/s
 node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入17件）
 node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
 node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
+node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
+python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
 node scripts/bake-sengoku-relief.mjs # 山の谷と尾根（assets/sengoku/map/terrain-relief.webp）を焼き直す。terrain-field.webp か川を変えたときだけ（約2分）
 node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
+node scripts/verify-sengoku-emaki.mjs # 歴史絵巻と語り（assets/js/sengoku-emaki.js・sengoku-narration.js）。全話に30秒の語りがあり、字幕・声・絵の時刻が合うか（--inject で故障注入あり）
+# 語りの作り直し: scripts/sengoku-narration/ の lines.json（文）と read.json（読み）を直し、say.py → index.py。声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
+# 港町（sengoku-towns.js の TOWNS）を動かしたら node scripts/bake-sengoku-network.mjs で航路を焼き直す（船は町の絵の前に着く）
 node scripts/check-castle-provinces.mjs # 城の国名と地図上の位置が合うか（--inject で故障注入7件。CI castle-provinces.yml でも自動実行）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
 node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）

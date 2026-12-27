@@ -177,7 +177,8 @@ const G = await page.evaluate(async () => {
   const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode();
   const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(f, 0, 0, c.width, c.height);
   const d = x.getImageData(0, 0, c.width, c.height).data; let s = ''; for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i]);
-  return { castles, sites, W: c.width, H: c.height, sdf: btoa(s) };
+  const towns = Object.fromEntries(SengokuTowns.TOWNS.filter(t => t.kind === 'port').map(t => [t.id, [t.x, t.y]]));
+  return { castles, sites, towns, W: c.width, H: c.height, sdf: btoa(s) };
 });
 await browser.close(); server.close();
 const { W, H } = G, raw = Buffer.from(G.sdf, 'base64');
@@ -187,7 +188,7 @@ const sdf = (x, y) => { x = Math.max(0, Math.min(W - 1.01, x)); y = Math.max(0, 
    小木・福浦・柴山・温泉津・下関・大坂を軸に、北前船の主な湊を順にたどる。戦国の世の話なので、画面の名は「上方への船路」とする。
    @x,y は地図の画素（絵地図が実際の経緯度とずれる所） */
 const SEA = `
-上方への船路|Sea road to Kamigata|松前@1384,36 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 輪島136.90,37.42 福浦136.68,37.09 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66
+上方への船路|Sea road to Kamigata|松前@1384,36 十三湊140.33,41.03 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 輪島136.90,37.42 福浦136.68,37.09 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 博多130.40,33.60 平戸129.55,33.37 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66
 `;
 /* 薄板スプライン（少しならして、1城だけずれた座標に引きずられないようにする） */
 const ctl = CONTROL.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+)$/); const p = G.castles[m[1]]; if (!p) throw new Error('城が見つからない: ' + m[1]); return { n: m[1], u: [(+m[2] - 135.5) * Math.cos(35.5 * Math.PI / 180), +m[3] - 35.5], p }; });
@@ -301,7 +302,9 @@ function seaPath(a, b) {
 /* 噴火の舞台になる実在の火の山（経度,緯度） */
 const peaks = '岩木山140.30,40.66 鳥海山140.05,39.10 磐梯山140.07,37.60 那須岳139.96,37.12 浅間山138.52,36.41 焼岳137.59,36.23 白山136.77,36.16 富士山138.73,35.36 雲仙岳130.30,32.76 阿蘇山131.10,32.88 桜島130.66,31.59'.split(' ').map(q => { const m = q.match(/^(.+?)([\d.]+),([\d.]+)$/); return { ja: m[1], p: r1([toLand(map(+m[2], +m[3]), 3)])[0] }; });
 const toSea = p => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < -1.2) { z = d; b = q; } } return b; };
-const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), site = G.sites.find(s => s.n === m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
+/* 港町のある湊は、町の絵の目の前の海へ船を着ける（町の場所は SengokuTowns.TOWNS。動かしたら焼き直す） */
+const PORT_TOWN = { 博多: 'hakata', 平戸: 'hirado', 十三湊: 'tosa', 新潟: 'niigata', 三国湊: 'mikuni', 敦賀湊: 'tsuruga', 小浜: 'obama', 美保関: 'mihonoseki', 鞆の浦: 'tomo', 兵庫津: 'hyogo' };
+const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), town = G.towns[PORT_TOWN[m[1]]], site = town ? { c: town } : G.sites.find(s => s.n === m[1]); if (PORT_TOWN[m[1]] && !town) throw new Error('港町が無い: ' + m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
   let P = [ports[0].at]; const idx = [0], bad = [];
   for (let i = 1; i < ports.length; i++) { let q = seaPath(ports[i - 1].at, ports[i].at); if (!q) throw new Error('海でつながらない: ' + ports[i].n); q = q.filter((p, k) => k % 3 === 0 || k === q.length - 1);
     for (let t = 0; t < 14; t++) q = q.map((p, k) => { if (!k || k === q.length - 1) return p; const s = [(q[k - 1][0] + p[0] * 2 + q[k + 1][0]) / 4, (q[k - 1][1] + p[1] * 2 + q[k + 1][1]) / 4]; return sdf(...s) < -.8 ? s : p; });

@@ -10,7 +10,11 @@ const INJECT = [
   ['関所があっても間者が捕まらない', TO, "gateAt(st,pid)?.75:besideGate", "gateAt(st,pid)?.15:besideGate", 4],
   ['関所の忍び避けを調略につながない', HT, "0.05, 0.82)*SengokuTowns.sneak(st,tid)", "0.05, 0.82)", 5],
   ['城の収入に往来を掛けない', HT, "*SengokuTowns.flow(st,pid))", ")", 3],
+  ['城下町を城から離す', TO, 'const c=scene._castlePx(t.pid); return {x:c[0]+CASTLE_FOOT[0]', 'const c=scene._castlePx(t.pid); return {x:c[0]+30', 1],
+  ['鍛冶町を描かない', TO, "drawArt(ctx,'smith',s.x,s.y,s.w);", '', 1],
+  ['小田原城を山へ戻す', '/siro_ichi.csv', '北条,10,964,560', '北条,10,953,540', 1],
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
+  ['三国湊を船着きから離す', TO, "'Mikuni',2,886.5,440.5", "'Mikuni',2,876.7,447.1", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
   ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
@@ -42,19 +46,36 @@ async function run(inj, reduce) {
     o.miss = Object.entries(want).flatMap(([k, v]) => v.split(' ').filter(n => !Y.TOWNS.some(t => t.jp === n && t.kind === k))); o.pid = Y.TOWNS.filter(t => !st.provinces[t.pid] || !DATA.provById[t.pid]).map(t => t.jp).concat(Object.keys(Y.SITES).filter(k => !st.provinces[k])); o.uniq = new Set(Y.TOWNS.map(t => t.id)).size === Y.TOWNS.length;
     o.sea = Y.TOWNS.filter(t => sdf(t.x, t.y) < 1).concat(Object.values(Y.SITES).filter(t => sdf(t.x, t.y) < 1)).map(t => t.jp); o.dry = Y.TOWNS.filter(t => t.kind === 'port' && sdf(t.x, t.y) > 5.5).map(t => t.jp + sdf(t.x, t.y).toFixed(1));
     const all = Y.TOWNS.concat(SengokuBounty.GOODS); o.near = []; Y.TOWNS.forEach(a => all.forEach(b => { if (a !== b && Math.abs(a.x - b.x) < 9 && Math.abs(a.y - b.y) < 6) o.near.push(a.jp + '×' + b.jp); }));
-    const q = s._mapPx(), look = (t, pct) => { s.cam.zoom = zoomFromPct(pct); s.cam.cx = q.x + t.x * q.k; s.cam.cy = q.y + t.y * q.k; s._clampCam(); return Y.where(s, t, Y.SIZE); }, B = document.createElement('canvas'); B.width = W; B.height = H; const z = B.getContext('2d', { willReadFrequently: true });
-    for (const k of Object.keys(Y.FILE)) for (let i = 0; i < 100 && !Y.photo(k, 100); i++) await new Promise(q => setTimeout(q, 50)); o.blank = []; o.tap = []; const paint = w => { const a = Math.round(w.w * .6), b = Math.round(w.w * .34), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
-    const screen = document.querySelector('canvas').getContext('2d'); for (const t of Y.TOWNS) { const w = look(t, 250); z.clearRect(0, 0, W, H); Y.drawMap(z, s); if (paint(w) < .4) o.blank.push(t.jp); s.overlay = null; s._activateMapPoint(game, w.x, w.y, []); if (!s.overlay || s.overlay.type !== 'town' || s.overlay.o.town !== t) o.tap.push(t.jp); else s.draw(screen, game); s.overlay = null; }
+    const q = s._mapPx(), look = (t, pct) => { s.cam.zoom = zoomFromPct(pct); s.cam.cx = q.x + t.x * q.k; s.cam.cy = q.y + t.y * q.k; s._clampCam(); return Y.whereTown(s, t); }, B = document.createElement('canvas'); B.width = W; B.height = H; const z = B.getContext('2d', { willReadFrequently: true });
+    for (const k of Object.keys(Y.FILE)) for (let i = 0; i < 100 && !Y.photo(k, 100); i++) await new Promise(q => setTimeout(q, 50)); o.blank = []; o.tap = []; o.keep = []; o.apart = []; const paint = w => { const a = Math.round(w.w * .6), b = Math.round(w.w * .34), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
+    const screen = document.querySelector('canvas').getContext('2d'); for (const t of Y.TOWNS) { const w = look(t, 250); z.clearRect(0, 0, W, H); Y.drawMap(z, s); const ring = t.kind === 'castle'; if (ring ? paint({ x: w.x, y: w.y, w: w.w * 1.5 }) < .2 : paint(w) < .4) o.blank.push(t.jp); if (ring) { const d = (dx, dy) => { const D = z.getImageData(Math.round(w.x + dx * w.w - 4), Math.round(w.y + dy * w.w - 4), 8, 8).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 200) n++; return n; }; if (d(0, -.02) > 8) o.keep.push(t.jp); const q = s._castlePx(t.pid); if (Math.hypot(q[0] - t.x, q[1] - t.y) > 8) o.apart.push(t.jp); } s.overlay = null; const P = !ring ? [[0, 0]] : [[-.3, .12], [.3, .12], [-.3, -.05], [.3, -.05], [.12, .24], [-.12, .24]]; for (const [a, b] of P) { s._activateMapPoint(game, w.x + a * w.w, w.y + b * w.w, []); if (s.overlay && s.overlay.type === 'town') break; s.overlay = null; } if (!s.overlay || s.overlay.type !== 'town' || s.overlay.o.town !== t) o.tap.push(t.jp); else s.draw(screen, game); s.overlay = null; }
     look(Y.TOWNS[0], 149); o.far = Y.drawMap(z, s) === 0; look(Y.byId.sakai, 250); let calls = 0; const od = Y.drawMap; Y.drawMap = (...a) => { calls++; return od(...a); }; s._drawMap(z); Y.drawMap = od; o.wired = calls === 1;
     const seen = []; const org = drawResourceMarker; drawResourceMarker = (c2, m) => { seen.push(m.id); }; for (const t of Y.TOWNS.filter(t => t.covers)) { look(t, 250); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceMarker = org; o.twice = Y.TOWNS.filter(t => t.covers && seen.includes(t.covers)).map(t => t.jp); o.others = seen.length > 0; o.n = Y.TOWNS.length; return o;
   });
   if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.pid.length && r.uniq, '頼まれた町がすべてあり、治める城が実在する', r.n + '町 ' + [...r.miss, ...r.pid].join()); say(1, !r.sea.length && !r.dry.length && !r.near.length, '町と関所は陸の上、港町は海沿いで、重ならない', [...r.sea, ...r.dry, ...r.near].join()); say(1, !r.blank.length && !r.tap.length && r.far && r.wired, '寄ると絵が出て、押すと窓が開く', j); say(1, !r.twice.length && r.others, '同じ湊を二重に描かない', r.twice.join()); }
 
   r = await part(1, async () => {
+    const Y = SengokuTowns, s = fresh(), o = { off: [], art: [] }, q = s._mapPx(), N = SENGOKU_NETWORK, f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, land = (a, b) => d[(Math.round(b) * N.w + Math.round(a)) * 4] >= 129;
+    // 小田原城は海のそば、稲葉山城は木曽川の北
+    const od = Y.spotOf(s, Y.byId.odawara); o.shore = land(od.x, od.y); let sea = 99; for (let a = -14; a <= 14; a++) for (let b = -14; b <= 14; b++) if (!land(od.x + a, od.y + b)) sea = Math.min(sea, Math.hypot(a, b)); o.sea = sea;
+    const g = Y.spotOf(s, Y.byId.inokuchi), kiso = N.rivers.find(v => v.ja === '木曽川').p.reduce((m, v) => Math.abs(v[0] - g.x) < Math.abs(m[0] - g.x) ? v : m); o.north = kiso[1] - g.y;
+    for (const t of Y.TOWNS) if (t.kind === 'castle') { const w = Y.spotOf(s, t); if (Math.hypot(w.x - t.x, w.y - t.y) > 1) o.off.push(t.jp); }
+    // 鍛冶町: 国友と雑賀に写実の絵が出て、仮の線画は出ない
+    for (let i = 0; i < 100 && !Y.artReady('smith'); i++) await new Promise(v => setTimeout(v, 50)); o.smiths = Y.smiths().length; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const z = cv.getContext('2d', { willReadFrequently: true });
+    let line = 0; const di = drawResourceIcon; drawResourceIcon = (a, k, ...v) => { if (k === 'gunsmith') line++; return di(a, k, ...v); }; for (const m of Y.smiths()) { const p = Y.smithSpot(s, m); s.cam.zoom = zoomFromPct(300); s.cam.cx = q.x + p.x * q.k; s.cam.cy = q.y + p.y * q.k; s._clampCam(); z.clearRect(0, 0, W, H); Y.drawMap(z, s); const w = Y.where(s, p, 15), D = z.getImageData(Math.round(w.x - 80), Math.round(w.y - 40), 160, 80).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; if (n / (D.length / 4) < .3) o.art.push(m.nameJP); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceIcon = di; o.line = line; return o;
+  });
+  if (r) { const j = JSON.stringify(r); say(1, r.shore && r.sea < 9 && r.north > 2, '小田原城は海辺、稲葉山城は木曽川の北にある', j); say(1, !r.off.length, '城下町の控えの座標が、いまの城の位置と合う', j); say(1, r.smiths === 2 && !r.art.length && !r.line, '国友と雑賀は鍛冶町の絵で描かれる', j); }
+
+  r = await part(1, () => { // 港町の絵と、船の止まる所
+    const L = SENGOKU_NETWORK.sea[0], want = '十三湊 新潟湊 三国湊 敦賀 小浜 美保関湊 博多 平戸 鞆の浦 兵庫'.split(' '), o = { far: [], twice: [] }; for (const n of want) { const t = SengokuTowns.TOWNS.find(v => v.jp === n && v.kind === 'port'); let m = [99]; for (const q of L.ports) { const c = L.p[q[1]], d = Math.hypot(c[0] - t.x, c[1] - t.y); if (d < m[0]) m = [d, q]; } if (m[0] > 7) o.far.push(n + m[0].toFixed(1)); else if (!m[1][2]) o.twice.push(n); } return o;
+  });
+  if (r) say(1, !r.far.length && !r.twice.length, '船は港町の絵の目の前に止まり、湊の印と名が二重に出ない', JSON.stringify(r));
+
+  r = await part(1, async () => {
     const Y = SengokuTowns, o = { miss: [], flat: [] }, c = document.createElement('canvas'); c.width = 600; c.height = 440; const x = c.getContext('2d', { willReadFrequently: true });
     for (const k of Object.keys(Y.FILE)) { for (let i = 0; i < 100 && !Y.photo(k, 300); i++) await new Promise(q => setTimeout(q, 50)); if (!Y.photo(k, 300)) { o.miss.push(k); continue; } const used = []; const f = x.drawImage; x.drawImage = function (im, ...a) { used.push(im); return f.call(this, im, ...a); }; x.clearRect(0, 0, 600, 440); Y.drawArt(x, k, 300, 220, 560); delete x.drawImage; if (!used.includes(Y.photo(k, 560))) o.miss.push(k + '(別の絵)');
       const D = x.getImageData(0, 0, 600, 440).data; let soft = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 12 && D[i] < 200) soft++; if (soft < 9000) o.flat.push(k + soft); }
-    o.kinds = Y.TOWNS.every(t => Y.FILE[t.kind]); const im = new Image(); im.src = 'assets/sengoku/map/terrain-relief.webp'; await im.decode(); o.relief = im.naturalWidth === 3344; return o;
+    o.kinds = Y.TOWNS.every(t => Y.FILE[Y.artOf(t)]); const im = new Image(); im.src = 'assets/sengoku/map/terrain-relief.webp'; await im.decode(); o.relief = im.naturalWidth === 3344; return o;
   });
   if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.flat.length && r.kinds, '町と関所は切り抜きの写実画で描かれ、縁が地表へ溶けている', j); say(1, r.relief, '山の起伏の素材が届く', j); }
 

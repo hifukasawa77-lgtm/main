@@ -1,5 +1,6 @@
 /* 戦国風雲記の出来事の場面（動く絵巻）。
    一枚絵を、寄り・横移動・引きの3カットで見せ、場面に合う炎・雪・桜・雨・煙・波・光を重ねて動かす。
+   歴史イベントは語り（SengokuNarration）つきで、5〜6カット・30秒の長い絵巻になる。
    動画ファイルは使わず、その場で描く。押せばいつでも飛ばせる。「動きを減らす」設定の人には流さない。 */
 (function(){
 'use strict';
@@ -53,9 +54,13 @@ function layer(ctx,kind,x,y,w,h,t,front){
 const MOVIE=6.6;
 class Cinema{
   constructor(ev,drawArt,army){ this.ev=ev; this.army=army||null; this.theme=THEME[this.kind=themeOf(ev.id,ev.nameJP)]; this.drawArt=drawArt; this.t=0; this.playing=!calm(); this.still=!this.playing; this.said=0; this.art=null; this.artAt=-9; }
-  replay(){ if (calm()) return; this.t=0; this.said=0; this.playing=true; }
-  skip(){ this.playing=false; }
-  update(dt){ this.t+=Math.min(dt,.1); if (!this.playing) return; const s=this.theme.sfx; while (this.said<s.length && this.t>=s[this.said][0]){ if (window.SengokuSFX) window.SengokuSFX.play(s[this.said][1],{vol:.75}); this.said++; } if (this.t>=MOVIE) this.playing=false; }
+  /* 歴史イベントの語りを付ける。語りの無いイベントは、これまでどおりの短い絵巻のまま */
+  narrate(id){ const n=window.SengokuNarration&&window.SengokuNarration.get(id); if (n){ this.tale=n; this.taleId=id; this.len=n.length; } return this; }
+  get length(){ return this.len||MOVIE; }
+  replay(force){ if (calm()&&!force) return; this.hush(); this.t=0; this.said=0; this.playing=true; }
+  hush(){ if (this.tale) window.SengokuNarration.stop(); } // 声を止め、曲の大きさを戻す
+  skip(){ this.playing=false; this.hush(); }
+  update(dt){ this.t+=Math.min(dt,.1); if (!this.playing) return; const s=this.theme.sfx, k=this.tale?3.4:1; while (this.said<s.length && this.t>=s[this.said][0]*k){ if (window.SengokuSFX) window.SengokuSFX.play(s[this.said][1],{vol:this.tale?.4:.75}); this.said++; } if (this.tale) window.SengokuNarration.keep(this.taleId,this.t); if (this.t>=this.length){ this.playing=false; this.hush(); } }
   /* 絵は後から届くことがあるので、控えは届くまで描き直す */
   _art(){ if (!this.art||(this.t-this.artAt>.5&&this.artN<8)){ const c=this.art||document.createElement('canvas'); c.width=1536; c.height=864; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; this.drawArt(x,0,0,1536,864); this.art=c; this.artAt=this.t; this.artN=(this.artN||0)+1; } return this.art; }
   _shot(ctx,x,y,w,h,cx,cy,z,alpha){ const a=this._art(), k=Math.max(w/1536,h/864)*z, W=1536*k, H=864*k; let X=x+w/2-W*cx, Y=y+h/2-H*cy; X=cl(X,x+w-W,x); Y=cl(Y,y+h-H,y); ctx.globalAlpha=alpha; ctx.imageSmoothingQuality='high'; ctx.drawImage(a,X,Y,W,H); if (this.army){ ctx.save(); ctx.translate(X,Y); ctx.scale(k,k); this._army(ctx,this.t); ctx.restore(); } ctx.globalAlpha=1; }
@@ -78,7 +83,7 @@ class Cinema{
     const t=this.still?0:this.t, z=1.05+.05*Math.sin(t*.16); ctx.save(); ctx.beginPath(); ctx.rect(x,y,w,h); ctx.clip();
     this._shot(ctx,x,y,w,h,.5+.05*Math.sin(t*.11),.5+.03*Math.cos(t*.13),z,1); if (!this.still) this.theme.fx.forEach(k=>layer(ctx,k,x,y,w,h,t,false)); ctx.restore();
   }
-  drawMovie(ctx,W,H,text){
+  drawMovie(ctx,W,H,text){ if (this.tale) return this._drawTale(ctx,W,H,text);
     const t=this.t, th=this.theme, sh=(th.shake||0)*Math.max(0,1-Math.abs(t-3.0)*1.6)*9; ctx.save(); ctx.fillStyle='#050404'; ctx.fillRect(0,0,W,H);
     ctx.translate(Math.sin(t*67)*sh,Math.cos(t*53)*sh);
     const seg=(a,b)=>ease((t-a)/(b-a));
@@ -102,6 +107,40 @@ class Cinema{
     const o=Math.max(1-t/.5,ease((t-MOVIE+.45)/.45)); if (o>0){ ctx.fillStyle='rgba(0,0,0,'+cl(o,0,1)+')'; ctx.fillRect(0,0,W,H); }
     text(ctx,'押すと飛ばせます / Tap to skip',W-40,H-bar/2-2,{size:22,color:'rgba(210,200,180,.75)',align:'right',baseline:'middle'}); ctx.restore();
   }
+  /* 語りつきの長い絵巻。一文ごとにカットを替え、字幕を語りに合わせて出し、語り終えたら題字で締める */
+  _drawTale(ctx,W,H,text){
+    const t=this.t, th=this.theme, T=this.tale.times, end=T[T.length-1][1]+.5, D=this.length, still=this.still, seg=(a,b)=>ease((t-a)/(b-a));
+    // 語りの切れ目がカットの切れ目。長い一文は途中でもう一度替える
+    if (!this.cuts){ const c=[0]; T.forEach(([a,b],i)=>{ if (i) c.push(a-.35); if (b-a>6.4) c.push((a+b)/2); }); c.push(end); this.cuts=c; }
+    const C=this.cuts, CAM=[[.30,.56,1.70,.37,.50,1.95],[.74,.44,1.95,.57,.46,1.80],[.50,.62,1.55,.50,.42,1.75],[.24,.42,1.90,.42,.48,1.72],[.62,.52,2.10,.70,.44,1.85],[.44,.50,1.35,.56,.50,1.55],[.80,.54,1.75,.64,.50,1.95]];
+    let sh=0; if (th.shake&&!still) for (const c of C.slice(1,-1)) sh=Math.max(sh,th.shake*Math.max(0,1-Math.abs(t-c-.5)*1.6)*7);
+    ctx.save(); ctx.fillStyle='#050404'; ctx.fillRect(0,0,W,H); ctx.translate(Math.sin(t*67)*sh,Math.cos(t*53)*sh);
+    let k=0; while (k<C.length-1&&t>=C[k+1]) k++;
+    const cut=(i,a)=>{ if (still||i===C.length-1) return this._shot(ctx,0,0,W,H,.5,.5,still?1.05:1.30-.25*seg(end,D),a); const m=CAM[(i+this.seed())%CAM.length], q=cl((t-C[i])/(C[i+1]-C[i]+.6),0,1); this._shot(ctx,0,0,W,H,m[0]+(m[3]-m[0])*q,m[1]+(m[4]-m[1])*q,m[2]+(m[5]-m[2])*q,a); };
+    const mix=ease((t-C[k])/.6); if (k&&mix<1) cut(k-1,1); cut(k,k?mix:1);
+    const g=ctx.createLinearGradient(0,0,W,H); g.addColorStop(0,'rgba('+th.tint+',.16)'); g.addColorStop(.6,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba('+th.tint+',.08)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    if (!still){ th.fx.forEach(f=>{ layer(ctx,f,0,0,W,H,t,false); layer(ctx,f,-W*.1,-H*.05,W*1.2,H*1.1,t*1.35+7,true); }); if (th.flash) for (const q of [.12,C[2]||9,end]){ const d=t-q; if (d>0&&d<.45){ ctx.fillStyle='rgba(226,236,255,'+(.42*(1-d/.45))+')'; ctx.fillRect(0,0,W,H); } } }
+    ctx.restore(); ctx.save();
+    const v=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,W*.62); v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,.62)'); ctx.fillStyle=v; ctx.fillRect(0,0,W,H);
+    const bar=H*.075*ease(t/.5); ctx.fillStyle='#050404'; ctx.fillRect(0,0,W,bar); ctx.fillRect(0,H-bar,W,bar);
+    const name=this.ev.nameJP||'', yr=this.ev.year?this.ev.year+'年':'';
+    // 語りのあいだは、左上に小さく年と題
+    const c1=Math.min(ease((t-.4)/.6),1-ease((t-end+.2)/.5)); if (c1>0){ text(ctx,[yr,name].filter(Boolean).join('　'),64,bar+30,{size:40,weight:'bold',serif:true,color:'rgba(246,226,182,'+c1.toFixed(3)+')',shadow:true}); }
+    // 字幕: いま語っている一文を、二行までに分けて
+    const i=T.findIndex(([a,b],n)=>t>=a-.12&&t<(T[n+1]?T[n+1][0]-.12:b+.45));
+    if (i>=0){ const L=lines(this.tale.text[i]), a=Math.min(ease((t-T[i][0]+.12)/.3),i===T.length-1?1-ease((t-T[i][1]-.1)/.35):1), y0=H-bar-54-L.length*72, sg=ctx.createLinearGradient(0,y0-90,0,H-bar); sg.addColorStop(0,'rgba(0,0,0,0)'); sg.addColorStop(.45,'rgba(0,0,0,'+.58*a+')'); sg.addColorStop(1,'rgba(0,0,0,'+.66*a+')'); ctx.fillStyle=sg; ctx.fillRect(0,y0-90,W,H-bar-y0+90);
+      L.forEach((s,n)=>text(ctx,s,W/2,y0+n*72,{size:54,weight:'bold',serif:true,color:'rgba(252,246,232,'+a.toFixed(3)+')',align:'center',shadow:true})); }
+    // 締めの題字
+    if (t>end-.1){ const size=Math.min(150,W*.82/Math.max(4,name.length)), x0=W/2-size*(name.length-1)/2, a=ease((t-end+.1)/.6), sg=ctx.createLinearGradient(0,H*.56,0,H*.90); sg.addColorStop(0,'rgba(0,0,0,0)'); sg.addColorStop(.5,'rgba(0,0,0,'+.62*a+')'); sg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=sg; ctx.fillRect(0,H*.56,W,H*.34);
+      [...name].forEach((c,n)=>{ const b=ease((t-end-.2-n*.06)/.4); if (b<=0) return; ctx.save(); ctx.translate(x0+n*size,H*.73); const z=1.35-.35*b; ctx.scale(z,z); text(ctx,c,0,0,{size:size*.94,weight:'bold',serif:true,color:'rgba(248,232,196,'+b.toFixed(3)+')',align:'center',baseline:'middle',shadow:true}); ctx.restore(); });
+      const b=ease((t-end-.9)/.5); if (b>0) text(ctx,[yr,this.ev.nameEN||''].filter(Boolean).join('　'),W/2,H*.73+size*.78,{size:30,color:'rgba(222,208,178,'+b.toFixed(3)+')',align:'center',baseline:'middle',shadow:true}); }
+    const o=Math.max(1-t/.5,ease((t-D+.45)/.45)); if (o>0){ ctx.fillStyle='rgba(0,0,0,'+cl(o,0,1)+')'; ctx.fillRect(0,0,W,H); }
+    text(ctx,window.SengokuNarration.CREDIT,40,H-bar/2-2,{size:20,color:'rgba(210,200,180,.7)',baseline:'middle'});
+    if (!this.noHint) text(ctx,'押すと飛ばせます / Tap to skip',W-40,H-bar/2-2,{size:22,color:'rgba(210,200,180,.75)',align:'right',baseline:'middle'}); ctx.restore();
+  }
+  seed(){ if (this._seed===undefined){ let n=0; for (const c of this.taleId||'') n=(n*31+c.charCodeAt(0))%997; this._seed=n; } return this._seed; }
 }
-window.SengokuCinema=Cinema; window.SengokuCinema.themeOf=themeOf; window.SengokuCinema.themes=THEME; window.SengokuCinema.seconds=MOVIE;
+/* 字幕を読点の切れ目で二行までに分ける */
+function lines(s){ if (s.length<=26) return [s]; const p=s.match(/[^、。]+[、。」]*/g)||[s]; let best=null, b=1e9; for (let i=1;i<p.length;i++){ const a=p.slice(0,i).join('').length, d=Math.max(a,s.length-a); if (d<b){ b=d; best=a; } } if (!best||b>40) best=Math.ceil(s.length/2); return [s.slice(0,best),s.slice(best)]; }
+window.SengokuCinema=Cinema; Cinema.lines=lines; window.SengokuCinema.themeOf=themeOf; window.SengokuCinema.themes=THEME; window.SengokuCinema.seconds=MOVIE;
 })();

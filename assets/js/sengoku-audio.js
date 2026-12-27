@@ -346,6 +346,12 @@ function warm(name){
 /* ---- 演奏 ---- */
 const BGM={
   mood:'title', _playing:'', _timer:null, _t:0, _i:0,
+  /* 語りのあいだ曲を下げる。to=1で戻す */
+  duck(to,sec){ if (ac&&bus&&mode==='all'){ const n=ac.currentTime; bus.gain.cancelScheduledValues(n); bus.gain.setTargetAtTime(to,n,(sec||.6)/3); } },
+  /* 語りの声。decode で読み込み、speak で「何秒目から」鳴らす。音を「なし」にすると黙る */
+  decode(ab){ return boot()?new Promise((ok,ng)=>ac.decodeAudioData(ab,ok,ng)):Promise.reject(new Error('no audio')); },
+  speak(buf,at,len){ if (!ac||ac.state!=='running') return null; const s=ac.createBufferSource(), g=ac.createGain(), m=ac.createAnalyser(), t0=ac.currentTime; m.fftSize=1024; s.buffer=buf; g.gain.value=mode==='off'?0:1; s.connect(g); g.connect(m); g.connect(out); s.start(t0,Math.max(0,Math.min(at,buf.duration)),len);
+    return {get at(){ return at+ac.currentTime-t0; }, get peak(){ return level(m); }, get running(){ return ac.state==='running'; }, mute(v){ g.gain.setTargetAtTime(v?0:1,ac.currentTime,.03); }, stop(){ g.gain.setTargetAtTime(0,ac.currentTime,.05); try{ s.stop(ac.currentTime+.3); }catch(_){} }}; },
   get enabled(){ return mode==='all'; }, get mode(){ return mode; }, songs:SONGS, song,
   ensure(){ return boot(); },
   start(){ if (this._timer || !boot()) return; this._reset(); this._timer=setInterval(()=>this._pump(),60); },

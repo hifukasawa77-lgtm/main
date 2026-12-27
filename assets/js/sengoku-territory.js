@@ -53,8 +53,33 @@ function curve(P,p,rev,first,loop){
   if (loop){ P.moveTo((X(m-1)+X(0))/2,(Y(m-1)+Y(0))/2); for (let i=0;i<m;i++){ const j=(i+1)%m; P.quadraticCurveTo(X(i),Y(i),(X(i)+X(j))/2,(Y(i)+Y(j))/2); } P.closePath(); return; }
   if (first) P.moveTo(X(0),Y(0)); for (let i=1;i<m-1;i++){ const e=i===m-2; P.quadraticCurveTo(X(i),Y(i),e?X(m-1):(X(i)+X(i+1))/2,e?Y(m-1):(Y(i)+Y(i+1))/2); } if (m<3) P.lineTo(X(m-1),Y(m-1));
 }
+/* 家の色。もとの色のままだと隣どうしが同じ色になる家があるので、近くの家と見分けられる色へずらす。
+   城の多い家ほどもとの色を保つ。一度決めた色は st.houseCol に覚え、見分けにくい家と新しく接したときだけ、小さい家が変わる */
+const NEAR=12, APART=.17, HEX=/^#[0-9a-f]{6}$/i, labs=new Map(); let hue=null;
+const TONES='#d62828 #f4511e #ff9f1c #ffd60a #b5c800 #4caf2a #0b6e36 #17c3a2 #00c2e8 #1e78e6 #1b2f9e #7b3ff2 #c77dff #d1149b #ff7ab8 #8c1c3f #8a5a2b #4a2c17 #e9d8a6 #f5f5f5 #8d99ae #2b2d3a #5c6b1e #ff6f61'.split(' ');
+function lab(h){ let v=labs.get(h); if (v) return v; const [R,G,B]=[1,3,5].map(i=>{ const c=parseInt(h.slice(i,i+2),16)/255; return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4); }), l=Math.cbrt(.4122*R+.5363*G+.0515*B), m=Math.cbrt(.2119*R+.6807*G+.1074*B), q=Math.cbrt(.0883*R+.2817*G+.63*B); labs.set(h,v=[.2105*l+.7936*m-.0041*q,1.978*l-2.4286*m+.4506*q,.0259*l+.7828*m-.8087*q]); return v; }
+const apart=(a,b)=>{ const p=lab(a), q=lab(b); return Math.hypot((p[0]-q[0])*.75,p[1]-q[1],p[2]-q[2]); }; // 明るさの差より色みの差を重く見る（地形の明暗にまぎれるため）
+let near=null;
+function nearCastles(st){ const L=DATA.provinces.filter(p=>st.provinces[p.id]), at=L.map(p=>provinceScreenPoint(p)), key=at.map(a=>Math.round(a[0])+','+Math.round(a[1])).join(';'); if (near&&near.key===key) return touch(near,st); const to={}; L.forEach((p,i)=>{ to[p.id]=new Set(L.map((q,j)=>[Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]),q.id]).sort((a,b)=>a[0]-b[0]).slice(1,NEAR+1).map(v=>v[1]).concat(neighborsOf(p.id).filter(q=>st.provinces[q]))); }); return touch(near={key,to},st); }
+/* 領域を塗り分けたあとは、実際に境を接した城どうしも隣とみなす（海ぞいに細長く届く領域など） */
+function touch(n,st){ if (!zones||n.z===zones) return n; n.z=zones; hue=null; const L=DATA.provinces.filter(p=>st.provinces[p.id]).map(p=>p.id), a=zones.id, W0=zones.W0; for (let i=0;i<a.length-W0-1;i++){ const u=a[i]; if (!u) continue; for (const j of [i+1,i+W0]){ const v=a[j]; if (v&&v!==u&&n.to[L[u-1]]&&n.to[L[v-1]]) n.to[L[u-1]].add(L[v-1]); } } return n; }
+function palette(st){
+  const own=DATA.provinces.map(p=>(st.provinces[p.id]||{}).owner||'-').join(); if (hue&&hue.st===st&&hue.own===own&&hue.z===zones) return hue.col;
+  const N=nearCastles(st), size={}, adj={}; for (const id in N.to){ const a=st.provinces[id].owner; if (!a) continue; size[a]=(size[a]||0)+1; adj[a]=adj[a]||new Set(); for (const q of N.to[id]){ const b=st.provinces[q].owner; if (b&&b!==a){ adj[a].add(b); (adj[b]=adj[b]||new Set()).add(a); } } }
+  const old=st.houseCol&&typeof st.houseCol==='object'?st.houseCol:{}, col={}, me=st.playerDaimyo, rank=o=>o===me?1e6:size[o];
+  for (const o of Object.keys(size).sort((a,b)=>rank(b)-rank(a)||(a<b?-1:1))){
+    const c=((daimyoDef(st,o)||{}).color||'').slice(0,7), base=HEX.test(c)?c:'#889099', by=[...adj[o]].map(q=>col[q]).filter(Boolean), gap=h=>by.reduce((m,q)=>Math.min(m,apart(h,q)),9);
+    const keep=[Object.hasOwn(old,o)&&HEX.test(old[o])?old[o]:null,base].find(h=>h&&gap(h)>=APART); if (keep){ col[o]=keep; continue; }
+    const ok=TONES.filter(h=>gap(h)>=APART); col[o]=ok.length?ok.sort((a,b)=>apart(a,base)-apart(b,base))[0]:TONES.slice().sort((a,b)=>gap(b)-gap(a))[0];
+  }
+  // まだ見分けにくい家が残ったら、じゃまになっている隣の家をひとつだけ塗り替えて空きを作る
+  const gapOf=(o,h,skip)=>[...adj[o]].reduce((m,q)=>q===skip?m:Math.min(m,apart(h,col[q])),9);
+  for (const o of Object.keys(col)) if (gapOf(o,col[o])<APART) find: for (const h of TONES) for (const q of [...adj[o],null]) if (q!==me&&o!==me&&gapOf(o,h,q)>=APART){ if (!q){ col[o]=h; break find; } const g=TONES.find(v=>apart(v,h)>=APART&&gapOf(q,v,o)>=APART); if (g){ col[o]=h; col[q]=g; break find; } }
+  st.houseCol=Object.assign({},old,col); hue={st,own,col,z:zones}; return col;
+}
+const colorOf=(st,o,def)=>palette(st)[o]||def;
 function buildShapes(st,Z,list,key){
-  const owners=[], cols=[], of=[SEA]; list.forEach((p,n)=>{ const o=(st.provinces[p.id]||{}).owner, d=o&&daimyoDef(st,o); if (!d){ of[n+1]=NONE; return; } let i=owners.indexOf(o); if (i<0){ i=owners.length; owners.push(o); cols.push(/^#[0-9a-f]{6}/i.test(d.color||'')?d.color.slice(0,7):'#889099'); } of[n+1]=i+2; });
+  const owners=[], cols=[], of=[SEA]; list.forEach((p,n)=>{ const o=(st.provinces[p.id]||{}).owner, d=o&&daimyoDef(st,o); if (!d){ of[n+1]=NONE; return; } let i=owners.indexOf(o); if (i<0){ i=owners.length; owners.push(o); cols.push(colorOf(st,o,'#889099')); } of[n+1]=i+2; });
   const lab=new Uint16Array(Z.id.length); for (let i=0;i<lab.length;i++) lab[i]=of[Z.id[i]]; const arcs=trace(lab,Z.W0,Z.H0), border=new Path2D(), regions=[]; let pts=0;
   for (const A of arcs){ pts+=A.p.length/2; if (!A.coast) curve(border,A.p,false,true,A.loop); }
   owners.forEach((o,i)=>{
@@ -73,8 +98,8 @@ function shapesFor(scene){
 /* 原点(ox,oy)・倍率(sx,sy)で描く。clip は見えている範囲（描く先の座標） */
 function paint(ctx,S,ox,oy,sx,sy,clip,line){
   ctx.save(); ctx.translate(ox,oy); ctx.scale(sx,sy); let n=0; const see=b=>!clip||!(ox+b[2]*sx<clip.x||ox+b[0]*sx>clip.x+clip.w||oy+b[3]*sy<clip.y||oy+b[1]*sy>clip.y+clip.h);
-  for (const r of S.regions){ if (!see(r.box)) continue; n++; ctx.globalAlpha=.4; ctx.fillStyle=r.color; ctx.fill(r.path,'evenodd'); }
-  ctx.globalAlpha=1; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.strokeStyle='rgba(255,250,232,.30)'; ctx.lineWidth=line*2.6/sx; ctx.stroke(S.border); ctx.strokeStyle='rgba(28,20,16,.72)'; ctx.lineWidth=line/sx; ctx.stroke(S.border); ctx.restore(); return n;
+  for (const r of S.regions){ if (!see(r.box)) continue; n++; ctx.globalAlpha=.46; ctx.fillStyle=r.color; ctx.fill(r.path,'evenodd'); }
+  ctx.globalAlpha=1; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.strokeStyle='rgba(255,250,232,.42)'; ctx.lineWidth=line*3.4/sx; ctx.stroke(S.border); ctx.strokeStyle='rgba(28,20,16,.88)'; ctx.lineWidth=line*1.35/sx; ctx.stroke(S.border); ctx.restore(); return n;
 }
 /* 大きな地図。眺めが止まっているあいだは一度描いた絵を使い回す */
 function draw(ctx,scene){
@@ -84,5 +109,5 @@ function draw(ctx,scene){
 }
 /* 中地図。ctx は地図の世界座標になっている */
 function drawWorld(ctx,scene,scale){ const S=shapesFor(scene); return S?paint(ctx,S,S.F.x,S.F.y,S.F.k,S.F.k,null,1.1/scale):0; }
-window.SengokuTerritory={draw,drawWorld,shapesFor,reset:()=>{ zones=shapes=still=null; }};
+window.SengokuTerritory={colorOf,palette,apart,APART,draw,drawWorld,shapesFor,reset:()=>{ zones=shapes=still=hue=near=null; }};
 })();
