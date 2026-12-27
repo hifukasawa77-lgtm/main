@@ -8,6 +8,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG。中身は `assets/fahren/js/`、詳細は `assets/fahren/README.md`）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
+- `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
@@ -47,7 +48,7 @@ Instagram Graph API は JPEG しか受け付けず、WebPへ変換すると投�
 **変換してはいけないもの**（`--only png` や対象ディレクトリの選び方で避ける）:
 `assets/marketing/ig-*.jpg`（Instagram Graph API はJPEGのみ） /
 `assets/og/*`（OGP画像。SNS側のWebP対応が不安定） /
-`assets/maps/strategic-japan.png`（`scripts/verify-bakumatsu-map.mjs` がパスを直書きで参照）
+`assets/maps/strategic-japan.png`（旧版の幕末の地図。`game.js` と案内チャットの作品画像が参照）
 
 ```bash
 python3 scripts/optimize-assets.py --dir assets/<game> --dry-run  # 変換量の確認
@@ -279,32 +280,32 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 - **計略は `PLANS`（出陣前に選ぶ）と `BT.tactics`（盤の上）で同じ id**。勝ち目への効きは `planMul()`、盤の効きは `BattleModel.tactic()`。**規則や難しさを変えたら `node scripts/gen-taihei-short-goals.mjs` で短編の目標を測り直す**（手で決めた目標は「初月で達成」か「届かない」に偏った）
 - 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
 
-## 幕末風雲記の必須チェック（bakumatsu.html / game.js / bakumatsu.css を触ったら必ず実行）
+## 幕末風雲記の必須チェック（bakumatsu.html / assets/bakumatsu/ / bakumatsu.css / bakumatsu-character-*.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-bakumatsu-map.mjs   # 拠点14件が地図の陸に載っているか（切り取り位置の整合・見切れ・ラベル重なりも検査）
+node scripts/verify-bakumatsu-map.mjs    # 拠点37件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令の小窓・題字から結末まで・音・志士編（約50秒。--only=組名／--inject で故障注入19種）
+node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
+node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```
 
+- 2026-12-27 に藩主編を作り直した。中身は `assets/bakumatsu/js/`、役割と素材の出どころは `assets/bakumatsu/README.md`。
+  直下の `game.js`・`bakumatsu-guide.js` は旧版で、もう読み込んでいない
+- **侵入の可否は `fields.js` の `TERRAIN[記号].pass` が唯一の正本**（open 入れる／breakable 壊せば入れる／blocked 入れない）。
+  進入判定（`K.canEnter`）・枠の色（`PASS_STROKE`）・凡例・マスの説明が、全部ここを見る。別の表を作らない
+- **藩の状態 `S` を変えるのは `rules.js`・`rules-plus.js` だけ**。読み込みは必ず `R.parse()` を通す（旧版 `bakumatsu-fuunki-map-v1` も読める）。
+  項目を足したら `parse()` にも足す——忘れると例外も出ずに、再開したときだけ消える（検査が往復で比べる）
+- **地図は太平風雲記と共用**（`assets/taihei/map/`）。向こうを焼き直したら、こちらの地図の検査も回す。
+  道が海をまたぐときは `EDGES` の4つめ（曲げ方）で直す（2026-12-27: 鶴岡–新潟が海の上を通っていた）
+- **絵巻は `movies.js` の `READY`、語りの表記は `NARRATED`**。動画を足す・語りを入れたら一覧も直す（一覧に無いものは取りに行かない＝404を出さない）
+- **二本松少年隊・白虎隊を、戦わせる隊に入れない・絵にしない**（会津の隊は朱雀隊。検査が見張る）
+- 題字の `start-dialog` は、対局が無いのに閉じると自分で開き直す。検査で合戦だけを開くときは先に `BAKU.app.S` を入れる（入れないと題字を撮る）
 - **`MutationObserver` の中で、観測している DOM を書き換えるときは「変わるときだけ」書く**。
   `bakumatsu-guide.js` は `body` の子孫を観測する `MutationObserver(u)` の中で `textContent = …` / `innerHTML = …` を
   毎回代入していた。**同じ値の代入でも子ノードは置き換わり、変更として通知される**ので、`u` が自分を呼び直し続け、
   「戦の準備」ボタンや開戦ダイアログが出た瞬間にページが**例外もエラーも出さず永久に固まる**
   （`playtest-fuzz` の無作為入力で発見。Space 連打で再現。2026-10-20）。タイトルも地図も無事に出るので起動検査は素通りする。
   代入前に現在値と比べる（`if (el.textContent !== next) el.textContent = next`）。
-- **拠点のずれは例外もエラーも出さない**。「起動して例外0件」の検査では素通りするので、
-  実際に描かれた拠点の画面座標を地図画像へ逆写像して陸/海を確かめるところまでやる
-  （2026-08-25: 全14拠点のうち鶴岡・新潟・長岡・佐賀・鹿児島・高知が海の上に置かれていた）
-- **地図の敷き方は2箇所にある**。`bakumatsu.css` の `.strategic-map` の
-  `background-size` / `background-position` と `game.js` の `MAP_FIT` / `MAP_FOCUS` は
-  必ず同じ値にすること。片方だけ直すと拠点だけが無言で地図から浮く。検査#1がこの一致を機械検査する
-- 座標は元画像 `assets/maps/strategic-japan.png`（1672×941・縦横比1.78）に対する百分率
-- **`cover` は使わない（`contain` 固定）**。`.map-stage` は画面サイズで縦横比が 0.9〜1.5 まで動き、
-  `cover` だと横が最大48%切り取られる。拠点のx範囲は 13〜72 なので、**どんな `background-position`
-  を選んでも 1440×900 以下で萩・佐賀・鹿児島が枠外へ出る**（上下に余白が出ても全拠点を見せる方を採る）
-- **陸/海の判定は画素単位では効かない**。写実CGの絵地図なので谷影・街道・河川が海色に落ちる。
-  必ず 13×13 画素のブロック平均で判定する（`verify-bakumatsu-map.mjs` の `isLand`）
-- 地図北西の雲は陸と誤判定するが、拠点は一つもその領域に無いので実害はない。
-  閾値を触ったら「描画位置」の検査結果で校正すること
 
 ## トップページ（index.html）の必須チェック — 2026-11 刷新
 
@@ -887,7 +888,7 @@ node scripts/playtest-fuzz.mjs <ページ> --seconds 10 [--seed N]      # 無作
 
 - **どちらも「例外もエラーも出ない」壊れ方を見る**。横はみ出しは例外を出さずに横スクロールが生えるだけ、入力が死んだゲームはタイトルが無事に出る
   （`dynamic-test` は「起動して例外が無いか」しか見ない）。
-- **既知のはみ出しは `scripts/responsive-baseline.json` に記録済み**（2026-10-20 時点で 4 ページ・7 件。同日に typing_dojo・learn-python・cyber-city・shogi・go・beat_em_up を直した。残りは bakumatsu・battle＝レイアウトの作り直しが要る、no-luck-poker＝固定幅の盤、calculator＝画面外へ伸びる装飾の円で実害は小さい）。目的は**悪化させない**こと:
+- **既知のはみ出しは `scripts/responsive-baseline.json` に記録済み**（2026-10-20 時点で 4 ページ・7 件 → 2026-12-27 に bakumatsu を解消して 3 ページ。同日に typing_dojo・learn-python・cyber-city・shogi・go・beat_em_up を直した。残りは battle＝レイアウトの作り直しが要る、no-luck-poker＝固定幅の盤、calculator＝画面外へ伸びる装飾の円で実害は小さい）。目的は**悪化させない**こと:
   記録以下なら `△ 既知` で通し、増えたら ❌。直ったページは「改善済み」と出るので baseline から外す（外さないと再発が通る）。
   棚卸しは `node scripts/verify-responsive.mjs --all --write-baseline`（`--all` と一緒でないと書かない＝一部のページだけで記録して他の記録を消さない）。
 - **playtest-fuzz の画面変化は「キャンバスの標本画素＋DOM構造」で見る**。本文の文字だけを見る実装は、盤面を DOM で描く将棋を

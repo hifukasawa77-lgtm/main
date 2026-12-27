@@ -115,3 +115,10 @@ One standalone landscape 16:9 historical tactical battlefield illustration. Aizu
 `hakodate.webp`
 
 One standalone landscape 16:9 historical tactical battlefield illustration. Goryokaku fortress at Hakodate 1869, an accurate five-pointed star earthwork fortress and water-filled star moat, low wooden magistrate buildings inside, open fields and distant Hakodate bay. No European stone castle. Three-quarter overhead bird's-eye view suitable as a background for a grid strategy game. Painterly realistic premium Bakumatsu game art, muted jade and ochre, natural light, period-plausible geography and architecture. Empty battlefield, no soldiers, no labels, no letters, no grid, no UI, no watermark. Make this specific location recognizable, with clear open ground for overlaying units. This is an illustrative battlefield, not a surveyed map.
+
+## 海戦（薩長と幕府の艦隊戦・沖で迎え撃つ）
+
+`umi.webp`
+
+同じフォルダの `satuei.webp`（薩英戦争）の海面だけを小片に分けて継ぎ合わせ、岩礁を置いたもの。新しい画像生成は使っていない。
+作り直しは `python3 scripts/bake-bakumatsu-sea.py`（岩礁の位置は `assets/bakumatsu/js/fields.js` の `umi` の `x` と対。片方だけ動かすと絵と通れないマスがずれる）。
