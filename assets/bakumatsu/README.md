@@ -7,8 +7,8 @@
 | ファイル | 役目 |
 |---|---|
 | `fields.js` | 戦場21面と地形。**侵入の可否は `TERRAIN[記号].pass`（open / breakable / blocked）が唯一の正本** |
-| `data.js` | 幕府と50藩・拠点58・街道と船路・銃8種・大砲・シナリオ・難しさ。藩を選ぶ画面の並べ方は `REGIONS`、年代ごとの持ち主の違いは `SCENARIOS` の `own` |
-| `people.js` | 追加の志士335人（元からの64人は直下の `data.js`）。肖像がある id は `PORTRAITS` に足す |
+| `data.js` | 幕府と54藩・拠点62・街道と船路・銃8種・大砲・シナリオ・難しさ。藩を選ぶ画面の並べ方は `REGIONS`、年代ごとの持ち主の違いは `SCENARIOS` の `own` |
+| `people.js` | 追加の志士352人（元からの64人は直下の `data.js`）。肖像がある id は `PORTRAITS` に足す |
 | `events.js` `extra.js` | 史実の事件29件と決断／名のある隊17・軍艦5・諸藩の申し入れ9 |
 | `rules.js` `rules-plus.js` | 規則と保存。状態 `S` は素のJSON、乱数は `S.seed`。**画面からは変えない** |
 | `battle.js` | 合戦と海戦の規則・敵の考え（DOM に触らない。Node で模擬対戦できる） |
@@ -27,7 +27,7 @@
 
 ## 藩を足す
 
-2026-12-27 に29→51家・37→58拠点へ増やし、どの藩でも遊べるようにした（深澤指示。「細かすぎない程度に」）。足すときは次の全部を直す。
+2026-12-27 に29→55家・37→62拠点へ増やし、どの藩でも遊べるようにした（深澤指示。「細かすぎない程度に」）。足すときは次の全部を直す。
 
 1. `data.js`: `FACTIONS`（藩）、`SITES`（城。座標は経緯度から `scripts/build-taihei-map.py` の `to_px` で起こす。目分量で置かない）、`provs`（治める国。国が2つの城に分かれるときは近い方で割れる）、`EDGES`（街道）、`REGIONS`（選ぶ画面）
 2. `people.js`: 人物と、最後の `B.HOME`（藩名→id）・`B.LORDS`（藩主）
@@ -49,7 +49,7 @@
 
 ## 肖像を足す
 
-いま肖像が無い人物は、藩の色＋影絵＋家紋の札で出る（334人）。依頼文は `scripts/bakumatsu-media/portrait-prompts.json`。
+いま肖像が無い人物は、藩の色＋影絵＋家紋の札で出る（351人）。依頼文は `scripts/bakumatsu-media/portrait-prompts.json`。
 1人ずつ「style ＋ 名と役 ＋ look」で作り、縦2:3の WebP を `assets/portraits/<id>.webp` に置いて、`people.js` の `PORTRAITS` に id を足す。
 
 ## 動画と音を作り直す
