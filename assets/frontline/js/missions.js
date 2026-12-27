@@ -22,7 +22,12 @@ export class Mission {
   retry() { const g = this.g; if (this.boss && !this.boss.dead) this.bhp = this.boss.hp; this.boss = null; for (const a of G.actors) if (!this.sq.includes(a)) a.free(); G.actors = G.actors.filter(a => this.sq.includes(a)); for (const v of G.vehicles) v.free(); G.vehicles.length = 0; G.timers = G.timers.filter(t => t.keep); g.uses = g.uses.filter(u => u.keep || (u.mesh && u.mesh.removeFromParent(), false)); for (const c of G.w.covers) c.u = 0; G.fx.emit.length = 0; let k = this.st; while (k > 0 && !this.d.stages[k].cp) k--; const s = this.d.stages[k].cp; this.gen++; this.q = []; G.ui.dead(null); g.begin({ x: s[0], z: s[1], yaw: s[2], ...(this.d.load || {}) }); this.sq.forEach((a, i) => { const f = G.w.free(s[0] + (i - 1) * 2 + 1, s[1] + 2); a.pos.set(f % 281 - 140, 0, (f / 281 | 0) - 140); a.pos.y = G.w.ground(a.pos.x, a.pos.z, G.w.hAt(a.pos.x, a.pos.z) + 1.2); a.down = 0; a.hp = a.max; a.mode = 'follow'; a.tgt = null; a.stop(); a.cov = null; }); this.st = k; this.dn = new Set([...this.dead1 || []].slice(0, 40)); this.run(true); } // 倒した相手はやり直しても戻らない
   tick(dt) {
     if (G.over) return; this.tm += dt; for (let i = 0; i < this.ev.length; i++) if (this.ev[i].t <= this.tm) { const e = this.ev.splice(i--, 1)[0]; e.f(); } this.talk(dt); if (G.player.dead || this.failT || G.ui.modal) return; const s = this.d.stages[this.st]; if (this.lim != null) { this.lim -= dt; if (this.lim <= 0) { this.lim = null; if (s.time) s.time(this); } }
+    this.hunt(dt);
     if (!this.done && s.tick && s.tick(this, dt)) { this.done = true; const gn = this.gen; if (s.end) s.end(this); this.g.score(100, T('目標達成', 'Objective')); this.at(s.wait ?? 1.2, () => gn === this.gen && this.next()); }
+  }
+  hunt(dt) { // 残り少ない敵が遠くに隠れて進まなくなるのを防ぐ: 20秒減らなければ攻めてくる
+    this.hk = (this.hk || 0) - dt; if (this.hk > 0) return; this.hk = 1; const L = G.actors.filter(a => !a.dead && a.team && !a.essential), n = L.length, p = G.player.pos; if (n !== this.hn || this.hs !== this.st) { this.hn = n; this.hs = this.st; this.ht = G.t; return; }
+    if (!n || n > 5 || G.t - this.ht < 20 || L.some(a => !a.alerted) && !G.actors.some(a => a.team && a.alerted)) return; for (const a of L) { if (a.mode === 'static') a.mode = 'attack'; a.alerted = true; if (dist2(a.pos, p) > 14) a.goal = { x: p.x, z: p.z, r: 8 }; }
   }
   at(s, f) { this.ev.push({ t: this.tm + s, f }); }
   say(...l) { for (const [w, ja, en, gap] of l) this.q.push([w, ja, en, gap || 0]); }

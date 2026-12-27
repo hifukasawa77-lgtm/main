@@ -1,5 +1,6 @@
 // 世界: 地形・道・塹壕・建物・草木・当たり判定・経路探索
 import { THREE, V, clamp, lerp, ss, fbm, noise2, RNG } from './core.js';
+import { G } from './state.js';
 import { Builder, loft, bbox } from './geo.js';
 import { M, plain, tex, texN, hook, U } from './tex.js';
 export const HALF = 140; const N = HALF * 2 + 1, CELL = 4, GC = HALF * 2 / CELL + 2, PI = Math.PI;
@@ -99,7 +100,11 @@ export class World {
   }
   isBlocked(x, z) { const i = Math.round(x) + HALF, j = Math.round(z) + HALF; return i < 0 || j < 0 || i >= N || j >= N || this.block[j * N + i] === 1; }
   free(x, z, R = 14) { let i = Math.round(x) + HALF, j = Math.round(z) + HALF; for (let r = 0; r < R; r++) for (let a = -r; a <= r; a++) for (const [p, q] of [[i + a, j - r], [i + a, j + r], [i - r, j + a], [i + r, j + a]]) if (p > 0 && q > 0 && p < N && q < N && !this.block[q * N + p]) return q * N + p; return -1; }
-  path(ax, az, bx, bz, cap = 14000) {
+  path(ax, az, bx, bz, cap) { // 車両の残骸は動くので、道を探す間だけ塞がったマスとして扱う
+    const put = []; for (const v of G.vehicles) if (v.dead && !v.isHeli) { const R = (v.wid || 1.8) + 1.3, i0 = Math.round(v.pos.x) + HALF, j0 = Math.round(v.pos.z) + HALF, n = Math.ceil(R); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const p = i0 + i, q = j0 + j, k = q * N + p; if (i * i + j * j <= R * R && p >= 0 && q >= 0 && p < N && q < N && !this.block[k]) { this.block[k] = 1; put.push(k); } } }
+    try { return this.path0(ax, az, bx, bz, cap); } finally { for (const k of put) this.block[k] = 0; }
+  }
+  path0(ax, az, bx, bz, cap = 14000) {
     const s = this.free(ax, az), e = this.free(bx, bz); if (s < 0 || e < 0) return null; if (s === e) return [V(bx, 0, bz)]; const id = ++this._id, G = this._g, F = this._f, S = this._s, bl = this.block, ex = e % N, ez = e / N | 0, hq = [], hk = []; const H = k => { const dx = Math.abs(k % N - ex), dz = Math.abs((k / N | 0) - ez); return (dx + dz - .586 * Math.min(dx, dz)) * 1.02; };
     const pushQ = (k, f) => { let i = hq.length; hq.push(k); hk.push(f); while (i > 0) { const p = i - 1 >> 1; if (hk[p] <= f) break; hq[i] = hq[p]; hk[i] = hk[p]; i = p; } hq[i] = k; hk[i] = f; }; const pop = () => { const r = hq[0], k = hq.pop(), f = hk.pop(), n = hq.length; if (n) { let i = 0; for (; ;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && hk[c + 1] < hk[c]) c++; if (hk[c] >= f) break; hq[i] = hq[c]; hk[i] = hk[c]; i = c; } hq[i] = k; hk[i] = f; } return r; };
     G[s] = 0; S[s] = id; F[s] = -1; pushQ(s, H(s)); let cnt = 0, best = s, bh = H(s); const D = [1, -1, N, -N, N + 1, N - 1, -N + 1, -N - 1]; const done = this._d || (this._d = new Int32Array(N * N));

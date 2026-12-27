@@ -65,7 +65,9 @@ export class Game {
     gfx.letter = damp(gfx.letter, G.cut ? 1 : 0, 5, rdt); if (G.player) { gfx.dmg = damp(gfx.dmg, p.dead ? .8 : clamp(1 - p.hp / 85), 6, rdt); gfx.flash = clamp((p.blind || 0) / 1.6); gfx.desat = damp(gfx.desat, p.dead ? .8 : p.blind > 0 ? .4 : 0, 3, rdt); if (!p.dead && p.hp < 38) { this.hb = (this.hb || 0) - rdt; if (this.hb <= 0) { this.hb = .85; G.snd.ui('heart', .8); } } } G.snd.level(this.heat(rdt)); G.fx.update(dt);
   }
   scavenge() { // 倒れた敵や自軍の拠点から弾を補う
-    const p = this.pl; if (p.dead || p.veh) return; const S = p.slots.filter(s => s.id !== 'rl'), low = S.some(s => s.res < s.arm.res); if (!low) return; const add = k => { for (const s of S) s.res = Math.min(s.arm.res, s.res + Math.ceil(s.arm.mag * k)); };
+    const p = this.pl; if (p.dead || p.veh) return; const S = p.slots.filter(s => s.id !== 'rl');
+    if (S.some(s => s.ammo + s.res > 0)) this.dryT = G.t; else if (G.t - (this.dryT || 0) > 4) { this.dryT = G.t; S[0].res = S[0].arm.mag * 2; if (p.W.id !== 'rl') p.equip(0); G.snd.ui('magin', .7); G.ui.toast(T('仲間が弾倉を投げてよこした', 'A squadmate tossed you ammo')); }
+    const low = S.some(s => s.res < s.arm.res); if (!low) return; const add = k => { for (const s of S) s.res = Math.min(s.arm.res, s.res + Math.ceil(s.arm.mag * k)); };
     for (const a of G.actors) if (a.dead && a.team && !a.scav && dist2(a.pos, p.pos) < 1.7) { a.scav = 1; add(1); G.snd.ui('magin', .6); G.ui.pop('', T('弾薬を回収', 'Ammo picked up')); return; }
     if (G.points.some(q => q.own === 0 && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 5) && G.t > (this.scT || 0)) { this.scT = G.t + 4; add(1); G.snd.ui('magin', .5); }
   }
