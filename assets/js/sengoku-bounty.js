@@ -32,7 +32,7 @@ const GOODS=[
   ["seto","犬山城","瀬戸焼","Seto Ware","kiln",3,970.5,557.2,"siro_ichi_72ac_5c71_57ce"],
   ["mikawa","岡崎城","三河木綿","Mikawa Cotton","cotton",9,952,600.4,"mikawa"],
   ["abe","駿府館","安倍茶","Abe Tea","tea",5,1099.3,612,"suruga"],
-  ["ume","小田原城","小田原の梅","Odawara Plums","ume",6,1240.8,606.5,"sagami"],
+  ["ume","小田原城","小田原の梅","Odawara Plums","ume",6,1263,600,"sagami"],
   ["chichibu","鉢形城","秩父絹","Chichibu Silk","silk",6,1285,530.6,"siro_ichi_9262_5f62_57ce"],
   ["joshu","箕輪城","上州絹","Joshu Silk","silk",6,1226.2,498,"kozuke"],
   ["tenmyo","唐沢山城","天明の鋳物","Tenmyo Ironware","forge",2,1312.7,494.6,"sano_shimotsuke"],
