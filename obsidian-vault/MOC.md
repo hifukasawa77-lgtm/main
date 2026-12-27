@@ -74,6 +74,7 @@ hide_0001 Portfolio プロジェクトの記憶ハブ。Claude Codeはセッシ�
 - [[0046-self-improve-2026-12-06-promotions]] — /self-improve 11回目。前回推奨したPR #442が2日後にマージされたことを確認（loop closure）＋CLAUDE.mdのagent-evolve PR番号ドリフトを修正。新規昇格なし（marketer-evolveのSecrets未登録10週連続・エージェント数ドリフトは再発なしのため見送り）
 - [[0047-self-improve-2026-12-13-promotions]] — /self-improve 12回目。自己改善ローリングPR #369がついにマージされた（loop closure）＋長期滞留PR 2本（#271・#345）が深澤判断でクローズされ解消。新規昇格なし
 - [[0048-self-improve-2026-12-20-promotions]] — /self-improve 13回目。トップページUnsplash画像（2026-10-13監査Y17）の是正進捗を確認。台帳記録時に「未記録」と誤認しかけたが個別監査レポートに既記録と判明し訂正。新規昇格なし
+- [[0049-self-improve-2026-12-27-promotions]] — /self-improve 14回目（149コミット・過去最大）。戦国風雲記の「城主修復が再読み込みで戻る」不具合（health-log/oshikatsu/AEGISでも独立発生）から「修復は控えへの書き戻しまでで一組」をcodingスキルへ一般則化。他2件（偽の赤パターン）は実装セッション側で解消済みのため見送り
 
 ## 🧩 知見
 - [[claude-md-project-rules]] — `CLAUDE.md` プロジェクトルールの要約
