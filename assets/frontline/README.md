@@ -20,3 +20,7 @@
 
 ## 検査
 `node scripts/verify-frontline.mjs`（`--only=boot,ui,mode,ch` / `--inject`）
+
+## 難しさ
+- 4段階（新兵・正規兵・精鋭・極限）。値は `actors.js` の `DK` と `vehicles.js` の `[G.diff]` の並び
+- 作戦では、同じ段階で倒れるたびに受ける痛みが少し下がる（`G.mercy`。次の段階で元に戻る。極限は下がらない）
