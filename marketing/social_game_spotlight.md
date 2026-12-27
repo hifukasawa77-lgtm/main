@@ -152,7 +152,7 @@ Free in your browser, no install required.
 ```
 🀄 AI麻雀
 
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -164,7 +164,7 @@ Free in your browser, no install required.
 ```
 🀄 AI Mahjong
 
-Full rules with ron, tsumo, kan
+Full rules against three AI styles, with discard advice
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -175,7 +175,7 @@ Free in your browser, no install required.
 ### game-mahjong-bsky-ja
 ```
 🀄 AI麻雀
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
 #ブラウザゲーム #個人開発 #ボードゲーム
