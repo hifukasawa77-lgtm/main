@@ -24,7 +24,9 @@
     {id:'saigo',name:'西郷隆盛',domainId:'satsuma',locationId:'satsuma',ideology:'尊王',foreignPolicy:'開国',rank:1,progressiveness:65,sword:65,military:88,learning:60,charm:90,portrait:'saigo-takamori',favorite:'威圧'},
     {id:'katsura',name:'桂小五郎',domainId:'choshu',locationId:'choshu',ideology:'尊王',foreignPolicy:'攘夷',rank:1,progressiveness:70,sword:85,military:60,learning:88,charm:72,portrait:'kido-takayoshi',favorite:'理論'},
     {id:'katsu',name:'勝海舟',domainId:'bakufu',locationId:'edo',ideology:'公議',foreignPolicy:'開国',rank:1,progressiveness:90,sword:70,military:76,learning:90,charm:80,portrait:'katsu-kaishu',favorite:'理論'},
-    {id:'oguri',name:'小栗忠順',domainId:'bakufu',locationId:'edo',ideology:'佐幕',foreignPolicy:'開国',rank:1,progressiveness:85,sword:58,military:76,learning:88,charm:65,portrait:'oguri-tadamasa',favorite:'賄賂'}
+    {id:'oguri',name:'小栗忠順',domainId:'bakufu',locationId:'edo',ideology:'佐幕',foreignPolicy:'開国',rank:1,progressiveness:85,sword:58,military:76,learning:88,charm:65,portrait:'oguri-tadamasa',favorite:'賄賂'},
+    // at=年代ごとの居場所と身分。1858年は江戸の試衛館、1863年は京で会津藩お預かり、1868年は幕臣。
+    {id:'hijikata',name:'土方歳三',domainId:'aizu',locationId:'kyoto',ideology:'佐幕',foreignPolicy:'攘夷',rank:1,progressiveness:62,sword:88,military:86,learning:56,charm:74,portrait:'hijikata-toshizo',favorite:'本音',at:{ansei:{domainId:'bakufu',locationId:'edo',rank:0},boshin:{domainId:'bakufu'}}}
   ];
   const data = {
     domains,places,edges,heroes,
