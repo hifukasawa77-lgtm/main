@@ -54,7 +54,7 @@
           title:{ja:'Backgammon AI',en:'Backgammon AI'}, emoji:'🎲',
           desc:{ja:'ボードゲーム × AI対戦',en:'Classic board game vs AI'},
           aliases:{ja:['バックギャモン','ばっくぎゃもん'],en:['backgammon']} },
-        { slug:'estate-tycoon', href:'estate-tycoon.html', cat:'board', thumb:'assets/estate-tycoon-gpt/estate-thumb-gpt-image-2.webp',
+        { slug:'estate-tycoon', href:'estate-tycoon.html', cat:'board', thumb:'assets/thumbs/block-baron-board.webp',
           title:{ja:'街区王 - Block Baron',en:'Block Baron'}, emoji:'🏙️',
           desc:{ja:'東京23区の物件を独占して区を支配する資産すごろく',en:'Monopolize Tokyo wards and control districts'},
           aliases:{ja:['街区王','東京23区','不動産','すごろく','資産ゲーム','区を支配'],en:['block baron','tokyo wards','estate','property','asset board game','board game']} },
