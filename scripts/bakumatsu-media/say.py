@@ -4,7 +4,8 @@
   取り方: 公式の Docker 画像 voicevox/voicevox_engine:cpu-latest に全部入っている（GitHub の配布ページへ届かない環境でも Docker Hub から取れる）。リポジトリには入れない
   三国志・天下三分（scripts/sanguo-media/narration/）と同じ声。表記「VOICEVOX:青山龍星」は利用条件なので消さない"""
 import ctypes as C,json,sys,os,wave,io,glob
-R=os.path.dirname(os.path.abspath(__file__));OUT=sys.argv[2].rstrip('/')+'/vv';ONLY=sys.argv[3:]
+R=os.path.abspath(os.environ.get('MEDIA_DIR') or os.path.dirname(os.path.abspath(__file__)));  # 別のゲームの原稿は MEDIA_DIR で渡す
+OUT=sys.argv[2].rstrip('/')+'/vv';ONLY=sys.argv[3:]
 find=lambda n:(sorted(glob.glob(sys.argv[1]+'/**/'+n,recursive=True)) or sys.exit(n+' が見つからない'))[0]
 L=C.CDLL(find('libvoicevox_core.so'))
 class LO(C.Structure):_fields_=[('f',C.c_char_p)]
@@ -25,7 +26,7 @@ ck(L.voicevox_voice_model_file_open(find('15.vvm').encode(),C.byref(m)))
 ck(L.voicevox_synthesizer_load_voice_model(sy,m,df('voicevox_make_default_load_voice_model_options',VO)))
 so=df('voicevox_make_default_synthesis_options',SO)
 L.voicevox_synthesizer_synthesis.argtypes=[P,C.c_char_p,C.c_uint32,SO,C.POINTER(C.c_size_t),C.POINTER(P)]
-D=json.load(open(R+'/narration/lines.json',encoding='utf8'));os.makedirs(OUT,exist_ok=True)
+D=json.load(open(os.environ.get('LINES') or R+'/narration/lines.json',encoding='utf8'));os.makedirs(OUT,exist_ok=True)
 for k,v in D['lines'].items():
     if ONLY and k not in ONLY and not any(x.startswith(k+':') for x in ONLY): continue
     for i,t in enumerate(v):

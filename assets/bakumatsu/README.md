@@ -1,14 +1,14 @@
 # assets/bakumatsu/ — 幕末風雲記（藩主編）
 
-`bakumatsu.html` の藩主編の中身。志士編は `bakumatsu-character-*.js`（リポジトリ直下）のまま。外部通信・外部ライブラリなし。
+`bakumatsu.html` の藩主編の中身。志士編はリポジトリ直下の `bakumatsu-character-{data,engine,ui}.js`（人物・規則・画面）、`bakumatsu-battle.js`（合戦）、`bakumatsu-duel.js`・`bakumatsu-duel-view.js`（斬り合いの規則と絵）。外部通信・外部ライブラリなし。
 
 ## js/（読む順。どれも `window.BAKU` に載る）
 
 | ファイル | 役目 |
 |---|---|
 | `fields.js` | 戦場21面と地形。**侵入の可否は `TERRAIN[記号].pass`（open / breakable / blocked）が唯一の正本** |
-| `data.js` | 幕府と50藩・拠点58・街道と船路・銃8種・大砲・シナリオ・難しさ。藩を選ぶ画面の並べ方は `REGIONS`、年代ごとの持ち主の違いは `SCENARIOS` の `own` |
-| `people.js` | 追加の志士335人（元からの64人は直下の `data.js`）。肖像がある id は `PORTRAITS` に足す |
+| `data.js` | 幕府と54藩・拠点62・街道と船路・銃8種・大砲・シナリオ・難しさ。藩を選ぶ画面の並べ方は `REGIONS`、年代ごとの持ち主の違いは `SCENARIOS` の `own` |
+| `people.js` | 追加の志士352人（元からの64人は直下の `data.js`）。肖像がある id は `PORTRAITS` に足す |
 | `events.js` `extra.js` | 史実の事件29件と決断／名のある隊17・軍艦5・諸藩の申し入れ9 |
 | `rules.js` `rules-plus.js` | 規則と保存。状態 `S` は素のJSON、乱数は `S.seed`。**画面からは変えない** |
 | `battle.js` | 合戦と海戦の規則・敵の考え（DOM に触らない。Node で模擬対戦できる） |
@@ -27,7 +27,7 @@
 
 ## 藩を足す
 
-2026-12-27 に29→51家・37→58拠点へ増やし、どの藩でも遊べるようにした（深澤指示。「細かすぎない程度に」）。足すときは次の全部を直す。
+2026-12-27 に29→55家・37→62拠点へ増やし、どの藩でも遊べるようにした（深澤指示。「細かすぎない程度に」）。足すときは次の全部を直す。
 
 1. `data.js`: `FACTIONS`（藩）、`SITES`（城。座標は経緯度から `scripts/build-taihei-map.py` の `to_px` で起こす。目分量で置かない）、`provs`（治める国。国が2つの城に分かれるときは近い方で割れる）、`EDGES`（街道）、`REGIONS`（選ぶ画面）
 2. `people.js`: 人物と、最後の `B.HOME`（藩名→id）・`B.LORDS`（藩主）
@@ -41,6 +41,7 @@
 
 - **地図**: `assets/taihei/map/` を共用（標高 AWS Terrain Tiles、海岸線・県境 Natural Earth。題字の画面に出典を表示）
 - **戦場の絵**: `assets/battlefields/`（画像生成。記録は同フォルダの README）。海戦の盤 `umi.webp` だけは `scripts/bake-bakumatsu-sea.py` で焼いた
+- **斬り合いの絵** `duel/`: 背景3枚は手元の絵の色を直したもの（`scripts/bakumatsu-media/duel-backdrops.py`）、二人の型は `assets/battle/duel-*.webp` を型ごとに切り分けて並べ直したもの（`duel-fighters.py`）
 - **命令の絵** `actions/`・**題字** `ui/title.webp`・**事件の絵** `assets/character-events/`・**肖像** `assets/portraits/`: 画像生成（作った道具・日付の記録は一部しか残っていない）
 - **曲3本・効果音31種** `audio/`: `scripts/bakumatsu-media/audio.py` が numpy だけで合成。録音素材・既存曲の旋律は使っていない
 - **歴史絵巻29本** `video/`: 上の絵を材料に `scripts/bakumatsu-media/` で描いた30秒の動画（1280×720・30fps）。書体は Yuji Syuku と Shippori Mincho（どちらも SIL OFL 1.1。画に焼き込むだけで、書体ファイルは入れていない）
@@ -49,7 +50,7 @@
 
 ## 肖像を足す
 
-いま肖像が無い人物は、藩の色＋影絵＋家紋の札で出る（334人）。依頼文は `scripts/bakumatsu-media/portrait-prompts.json`。
+いま肖像が無い人物は、藩の色＋影絵＋家紋の札で出る（351人）。依頼文は `scripts/bakumatsu-media/portrait-prompts.json`。
 1人ずつ「style ＋ 名と役 ＋ look」で作り、縦2:3の WebP を `assets/portraits/<id>.webp` に置いて、`people.js` の `PORTRAITS` に id を足す。
 
 ## 動画と音を作り直す

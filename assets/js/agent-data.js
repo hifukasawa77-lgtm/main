@@ -211,7 +211,7 @@
           aliases:{ja:['フロントライン','フロントラインゼロ','FPS','シューター','銃','戦場','偽りの命令','キャンペーン','3D'],en:['frontline zero','fps','shooter','battlefield','team shooter','campaign','3d']} },
         { slug:'bakumatsu', href:'bakumatsu.html', cat:'sim', mobile:true, thumb:'assets/maps/strategic-japan.png',
           title:{ja:'幕末風雲記',en:'Bakumatsu Fuunki'}, emoji:'⚓',
-          desc:{ja:'黒船来航〜箱館戦争まで6シナリオ。幕府と50の藩から選び、人材・兵器・軍艦をそろえて58拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき',en:'Bakumatsu strategy sim: 6 scenarios from Perry\'s arrival to Hakodate. Lead the shogunate or one of 50 domains across 58 sites, with hex battles, 29 history films and a single-samurai mode'},
+          desc:{ja:'黒船来航〜箱館戦争まで6シナリオ。幕府と54の藩から選び、人材・兵器・軍艦をそろえて62拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき',en:'Bakumatsu strategy sim: 6 scenarios from Perry\'s arrival to Hakodate. Lead the shogunate or one of 54 domains across 62 sites, with hex battles, 29 history films and a single-samurai mode'},
           aliases:{ja:['幕末','ばくまつ','幕末風雲記','黒船','ペリー','薩摩藩','長州藩','徳川幕府','戊辰戦争','明治維新','新選組','土方歳三','坂本龍馬','五稜郭','志士'],
                    en:['bakumatsu','black ships','meiji restoration','boshin war','satsuma','choshu','shogunate']} },
         { slug:'catan', href:'hexlan.html', cat:'board',
