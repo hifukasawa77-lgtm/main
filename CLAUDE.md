@@ -303,7 +303,7 @@ node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校�
 
 ```bash
 node scripts/verify-bakumatsu-map.mjs    # 拠点62件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（つぎの一手だけで完走・斬り合い）（約60秒。--only=組名／--inject で故障注入30種、--fault=名前の一部）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（つぎの一手だけで完走・斬り合い）（約60秒。--only=組名／--inject で故障注入31種、--fault=名前の一部）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```
