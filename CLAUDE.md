@@ -20,7 +20,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `assets/js/zero1-tools.js` — ZERO-1 Mobile の端末内ツール層（時計・タイマー・メモ・単位換算・計算・サイト内検索）と、サイト知識の取り出し（ローカルRAG）。純粋ロジックのみで作用を持たない
 - `assets/css/portal.css` / `assets/js/portal.js` — トップページ刷新（2026-11）の追加部品のレイアウトと機能（メニュー・サイト内検索・作品カタログ）。設計: `docs/portal-redesign/`
 - `sw.js` — サイト全体の Service Worker。**別オリジンの通信には触らない**（触ると失敗の理由が消える）
-- `frontline-zero/` — Unity 6 製チームFPS「フロントライン・ゼロ」のWebGLビルド出力（ソース・再ビルド手順・落とし穴は `unity-frontline/README.md`。**ビルド出力は手編集しない**。「ビルドツール不使用」の例外はここだけ）
+- `frontline-zero/` — フロントライン・ゼロ（Three.js の3D戦場FPS。作戦6章「偽りの命令」＋占領戦・チーム戦・防衛戦。中身は `assets/frontline/js/`、詳細は `assets/frontline/README.md`）。2026-12 に Unity 製の旧版から置き換えた。旧版のソースは `unity-frontline/` に残してあるが、**そこからビルドすると新版を上書きする**
 - `claudechord-vault/` — Obsidian メモリ層（全成果物・KPI・テンプレートの正本。`obsidian-vault/`（第二の脳）とは別物。使い分けは「Obsidian メモリ層（Claudechord Vault）」節の早見表を参照。詳細: `claudechord-vault/README.md`）
 
 ## デザイン・スタイルのルール
@@ -700,6 +700,20 @@ node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が�
 - `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
 - ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
 - CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す
+
+## フロントライン・ゼロの必須チェック（frontline-zero/ / assets/frontline/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-frontline.mjs --only=boot,ui,mode   # 描画・音の実音・壊れた保存・スマホ操作・自由戦3種（約2分）
+node scripts/verify-frontline.mjs --only=ch             # 6章を自動操縦で最後まで（約2分）
+node scripts/verify-frontline.mjs --inject              # 故障注入7種
+```
+
+- **「起動して例外0件」では進行の詰みが分からない**。調べる物が屋根の上・山の中にある、残骸で護衛車が止まる、は例外が出ない。段階・座標・地形を触ったら必ず章を通す
+- 自動操縦（`scripts/frontline/bot.js`）は不死身で通す。**難しさの検査ではない**
+- js/css を変えたら版を上げる: `frontline-zero/index.html` の `?v=` と `assets/frontline/js/tex.js` の `VER`（sw.js は cache-first）
+- 保存データは必ず `core.js` の `sanitize()` を通す（部品名が `__proto__` の記録で装備画面が落ちた）
+- three.js は CDN の版固定＋importmap の integrity。版を変えたら npm の配布物から測り直す（検査が照合する）
 
 ## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
 

@@ -13,9 +13,9 @@
 | ui / main / state | 画面、起動と操作（キー・タッチ）、共有の状態 |
 
 ## 素材の出どころ
-- `tex/`: `scripts/frontline/bake-textures.py` が計算で焼いた自作の質感（写真・生成AI不使用）
+- `tex/`: `scripts/frontline/bake-textures.py` で焼く。元は旧版の生成画像15種（`unity-frontline/Assets/Resources/FrontlineTextures/`。画像生成AI製）と、その場で計算する模様
 - `audio/` の曲: `scripts/frontline/bake-music.py`。楽器は VSCO 2 Community Edition（Versilian Studios・CC0 1.0）、曲は自作
-- `audio/sfx.mp3`: `scripts/frontline/bake-sfx.py` で合成した自作音
+- `audio/sfx.mp3`: `scripts/frontline/bake-sfx.py` で合成した音に、VSCO 2 CE（CC0）の打楽器の実音を重ねたもの
 - three.js 0.180.0（MIT）: CDN から版固定＋integrity で読む
 
 ## 検査
