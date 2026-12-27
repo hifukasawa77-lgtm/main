@@ -13,10 +13,8 @@
  *   2. 上限ターンに達する前に停止しない（毎試行 state.turn が maxTurns に到達する）
  *   3. 一強で終わらない（最大勢力の制圧国数割合が閾値未満）
  *   4. 正統性(legitimacy)がNaN/Infinityに発散しない（南朝・北朝とも有限の数値）
- *   5. 忠義・恩賞システムが実際に機能している（離反が1回以上発生、または恩賞付与が
- *      蓄積している＝「殴るだけで内政システムが空回りしている」ゲームになっていないか）。
- *      ※'kanno'は開始時点の武将構成により、この検査を受動的AI進行のみでは満たしにくいため、
- *      システム稼働状況は情報表示に留める（コード内コメント参照）。
+ *   3b. 国の持ち主が動き続ける（膠着して何も起きない盤面になっていない）
+ *   5. 忠義・恩賞が実際に使われている（通算の離反数・恩賞数 state.stats）
  *   6. pageerrorが0件
  *
  * 既定で'genko'と'kanno'をそれぞれ既定試行数だけ走らせる。
@@ -38,7 +36,7 @@ const arg = (k, d) => {
 const TRIALS = Math.max(5, arg('trials', 5));           // ★5試行を下限とする（'genko'）
 const KANNO_TRIALS = Math.max(5, arg('kanno-trials', 8)); // 'kanno'は短いので多めに回す
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.webp': 'image/webp',
 };
 
@@ -66,7 +64,7 @@ async function runTrials(scenarioId, trials) {
   return page.evaluate(({ scenarioId, trials }) => {
     const D = window.TAIHEI_DEBUG, R = D.Rule;
     const scenario = D.SCENARIOS.find((s) => s.id === scenarioId);
-    const playableCamps = Object.keys(D.CAMPS).concat(D.CHIHOU_HOUSES.map((h) => h.id));
+    const playableCamps = D.playableCamps(scenarioId).map((c) => c.id); // その時代に領国を持つ家だけ
     const out = [];
     for (let t = 0; t < trials; t++) {
       const me = playableCamps[t % playableCamps.length];
@@ -87,14 +85,13 @@ async function runTrials(scenarioId, trials) {
         .filter((cid) => R.campAlive(st, cid))
         .map((cid) => R.campControlledProvinceCount(st, cid));
       const total = R.totalProvinceCount(st) || 1;
-      const defections = st.log.filter((l) => l.jp && l.jp.includes('離反')).length;
-      const rewardTotal = Object.values(st.generals).reduce((s, g) => s + (g.recentRewardValue || 0), 0);
+      const defections = st.stats.defections, rewardTotal = st.stats.rewards, falls = st.stats.falls; // 年代記は古い順に消えるので通算の数で見る
       out.push({
-        me, err, turns: st.turn, ending: st.ending,
+        me, err, maxTurns: scenario.maxTurns, turns: st.turn, ending: st.ending,
         biggestShare: shares.length ? Math.max(...shares) / total : 0,
         nanchoLegit: R.effectiveLegitimacy(st, 'nancho'),
         hokuchoLegit: R.effectiveLegitimacy(st, 'hokucho'),
-        defections, rewardTotal,
+        defections, rewardTotal, falls, eventError: st.flags.eventError || null,
       });
     }
     return out;
@@ -111,8 +108,7 @@ const check = (name, ok, detail) => { checks.push({ name, ok, detail }); if (!ok
 const avg = (runs, f) => runs.reduce((s, r) => s + f(r), 0) / runs.length;
 const finite = (n) => Number.isFinite(n);
 
-function evalScenario(label, runs, maxTurns, opts) {
-  opts = opts || {};
+function evalScenario(label, runs, maxTurns) {
   const errs = runs.filter((r) => r.err);
   const stuck = runs.filter((r) => r.turns < maxTurns && !r.ending);
   const runaway = runs.filter((r) => r.biggestShare > 0.92);
@@ -124,21 +120,18 @@ function evalScenario(label, runs, maxTurns, opts) {
     `${stuck.length}/${runs.length}件が turn=${runs.map((r) => r.turns).join(',')} で未決着のまま止まった`);
   check(`[${label}] 3. 一強で終わらない（最大勢力の占有92%未満）`, runaway.length === 0,
     `占有の平均 ${(avg(runs, (r) => r.biggestShare) * 100).toFixed(1)}%`);
+  const quiet = runs.filter((r) => r.falls < r.turns / 40);
+  check(`[${label}] 3b. 国の奪い合いが続く（40か月に1国以上は持ち主が替わる）`, quiet.length === 0, `平均 ${avg(runs, (r) => r.falls).toFixed(0)}回`);
+  check(`[${label}] 3c. 年代記イベントの中で例外が起きていない`, runs.every((r) => !r.eventError), runs.map((r) => r.eventError).filter(Boolean).join(' / '));
   check(`[${label}] 4. 正統性がNaN/Infinityに発散しない`, badLegit.length === 0,
     `${badLegit.length}件が非数値（南朝平均${avg(runs, (r) => finite(r.nanchoLegit) ? r.nanchoLegit : 0).toFixed(1)}・北朝平均${avg(runs, (r) => finite(r.hokuchoLegit) ? r.hokuchoLegit : 0).toFixed(1)}）`);
   const idleDetail = `離反0件・恩賞付与0の試行が${systemsIdle.length}/${runs.length}件（離反平均${avg(runs, (r) => r.defections).toFixed(1)}回・恩賞付与平均${avg(runs, (r) => r.rewardTotal).toFixed(0)}）`;
-  if (opts.systemsCheckInformational) {
-    // 'kanno'は開始以前に没した武将を除外し、初期忠義・恩賞構成も本編と異なる。
-    // 戦闘（AI同士の攻城）を伴わない本検査だけで実プレイ時の到達可能性を断定しないため、
-    // この項目はブロッキングにせず情報表示に留める。
-    console.log(`  ℹ [${label}] 5. 忠義・恩賞システムは受動的AI進行のみでは実質作動しない — ${idleDetail}`);
-  } else {
-    check(`[${label}] 5. ★忠義・恩賞システムが機能している（離反or恩賞付与が発生）`, systemsIdle.length === 0, idleDetail);
-  }
+  check(`[${label}] 5. ★忠義・恩賞システムが機能している（離反or恩賞付与が発生）`, systemsIdle.length === 0, idleDetail);
 }
 
-evalScenario('genko', genko, 61);
-evalScenario('kanno', kanno, 15, { systemsCheckInformational: true });
+evalScenario('genko', genko, genko[0].maxTurns);
+evalScenario('kanno', kanno, kanno[0].maxTurns);
+check('結末が一種類に偏らない', new Set(genko.concat(kanno).map((r) => r.ending)).size >= 2, [...new Set(genko.concat(kanno).map((r) => r.ending))].join('・'));
 check('pageerrorが0件', pageErrors.length === 0, pageErrors.slice(0, 3).join(' / '));
 
 console.log(`\n太平風雲記 長期進行検査（genko×${TRIALS}試行・kanno×${KANNO_TRIALS}試行）`);

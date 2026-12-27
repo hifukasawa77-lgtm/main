@@ -85,16 +85,16 @@ window.SANGUO_LORE = {
   // ===== 在野配分の史実ゆかり / Historical affinity for wild-talent placement =====
   affinity: {
     zhuge_liang:['xiang_yang'], pang_tong:['xiang_yang'], huang_zhong:['xiang_yang'],
-    ma_chao:['chang_an'], ma_dai:['chang_an'], ma_teng:['chang_an'], han_sui:['chang_an'],
-    meng_huo:['jiang_zhou'], lady_zhurong:['jiang_zhou'],
-    taishi_ci:['kuai_ji'], gan_ning:['jiang_xia'],
+    ma_chao:['wu_wei'], ma_dai:['wu_wei'], ma_teng:['wu_wei'], han_sui:['tian_shui'],
+    meng_huo:['jian_ning'], lady_zhurong:['jian_ning'],
+    taishi_ci:['bei_hai'], gan_ning:['jiang_xia'],
     zhou_yu:['jian_ye'], lu_su:['jian_ye'], lu_meng:['jian_ye'], lu_xun:['jian_ye'],
     guo_jia:['xu_chang'], xun_yu:['xu_chang'], xun_you:['xu_chang'],
-    tian_feng:['ye'], ju_shou:['ye'], yan_liang:['ping_yuan'], wen_chou:['ping_yuan'],
+    tian_feng:['ye'], ju_shou:['ye'], yan_liang:['nan_pi'], wen_chou:['nan_pi'],
     zhang_lu:['han_zhong'], fa_zheng:['cheng_du'], liu_zhang:['cheng_du'],
-    jiang_wei:['chang_an'], deng_ai:['chang_an'],
-    zhang_liao:['he_fei'], chen_gong:['he_fei'],
-    gongsun_zan:['liao_dong'], huang_gai:['wuchang']
+    jiang_wei:['tian_shui'], deng_ai:['chang_an'],
+    zhang_liao:['jin_yang'], chen_gong:['pu_yang'],
+    gongsun_zan:['bei_ping'], huang_gai:['wuchang']
   },
 
   // ===== GENERAL_JP に無い武将の日本語名 / Display names missing from GENERAL_JP =====

@@ -433,12 +433,13 @@ echo "== 15. Routineが成果物を出しているか（警告のみ／exit code
 # ✗にすると、コードが正しくても永久に赤いままになり、赤い検査は必ず無視されるようになる。
 # 硬い判定は専用スクリプト側が持つ。**△が出たら必ず中身を見ること**（それが唯一の網）。
 if [ -f scripts/verify-routine-delivery.mjs ] && command -v node >/dev/null 2>&1; then
-  RD=$(node scripts/verify-routine-delivery.mjs 2>&1 | grep '✗' | sed 's/^ *✗ *//')
+  # △（取得できず判定保留）も拾う。✗ だけ見ると「調べられなかった」が ✓ に化ける
+  RD=$(node scripts/verify-routine-delivery.mjs 2>&1 | grep -E '^ *(✗|△)' | sed -E 's/^ *✗ */成果物なし: /; s/^ *△ */判定保留: /')
   if [ -z "$RD" ]; then
     ok "Routineの成果物はすべて鮮度内（node scripts/verify-routine-delivery.mjs）"
   else
     while IFS= read -r l; do
-      [ -n "$l" ] && note_warn "Routine成果物なし: $l"
+      [ -n "$l" ] && note_warn "Routine$l"
     done <<< "$RD"
     note_warn "詳しくは node scripts/verify-routine-delivery.mjs（直すか、CLAUDE.mdの表から外して停止する）"
   fi

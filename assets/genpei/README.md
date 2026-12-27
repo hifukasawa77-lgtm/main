@@ -94,8 +94,31 @@
   GREEN判定していたが、その後ai-portraits方式へ切替済み。本セクションで前提を更新し、
   2026-08-23の法務チェック（`claude/legal-check-historical-titles-v8uep6`）でGREEN確認済み
 
+## 動画・音・一騎打ち・高精細の描画（2026-12-27 追加）
+
+| もの | 出どころ・作り方 |
+|---|---|
+| `video/*.mp4`（15本・各30秒）と `video/*.webp`（表紙） | 絵は `events-gpt-image-2/`。動き・字幕・音は `scripts/genpei-media/` で作成（手順は同フォルダの README） |
+| 絵巻の語り・`audio/nanori/*.m4a`（名乗り） | **VOICEVOX:青山龍星**（この表記は利用条件。題字・絵巻・一騎打ちの画面から消さない） |
+| `audio/sfx.m4a`・`sfx.json`（42種） | `scripts/genpei-media/audio.py` でゼロから合成（録音素材は使っていない） |
+| `js/province-shapes.js` | `scripts/genpei-media/bake-provinces.py` の自動生成（手で直さない）。拠点の国・位置を変えたら焼き直す |
+| 日本地図の地形・川・街道 | 戦国風雲記の `assets/sengoku/map/`・`assets/js/sengoku-map-*.js` を共用 |
+
+- `field/` 合戦の盤面の素材。`ground.webp`（継ぎ目の無い地面12種）と `props.webp`＋`props.json`（木・岩・塀・家・橋・田など110点、四季ぶん）。外部の素材は使わず、`scripts/genpei-media/bake-field.py` が形を組み立て、Blender（Cycles）で焼いた自作
+- `js/field.js` 合戦の盤面（素材を規則の地形に沿って混ぜる。WebGL2 が無ければ gfx.js の描き方に戻る）
+- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文／`js/saga.js` 因縁と成長（遺児15人の顔は父兄の絵を左右に返して使う）／`js/onshou.js` 恩賞と所領。変えたら `genpei.html` の `?v=` を上げる
+- 名乗りの文は創作。史料の引用ではない
+
 ## 再生成について
 
 構図を調整する場合は `assets/genpei/_gen/scenes.py` の該当関数を編集し、
 `python3 assets/genpei/_gen/scenes.py` で再生成できる（出力先は環境変数 `GENPEI_OUT` で指定。
 既定はスクリプト内の `out/` — 本番運用時は `battles/` `events/` へ手動でコピーし直すこと）。
+
+## 画面と手引き（初心者向け）
+
+- 字は `MIN_FONT`（13px）より小さくならない。釦の高さは34px以上。`verify-genpei-plus.mjs --only=guide` が見張る
+- 盤面は「日本地図 → 国の図 → 選んだ拠点」の3つだけ。出来事・勢力・これからの史実・勝ち方は「情報」へ
+- 「おすすめ」は `GUIDE.advice`。兵糧 → 離反 → 攻めどき → 徴兵 → 勧誘 → 月を進める、の順に一つだけ出す
+- 手引きは `js/guide.js` の `STEPS`。本物の盤面の上に札と光る枠を重ねる。次へ進む条件は画面の状態だけで見る。最中は `state.tutorial` が立ち、自動保存をしない
+- 実績の札（`achievements/genpei.js`）は `pointer-events:none`。外すと、下にある釦が押せなくなる

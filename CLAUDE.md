@@ -5,18 +5,24 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 
 ## ファイル構成
 - `index.html` — メインポートフォリオページ（シングルページ）
-- `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
+- `fahren_quest.html` — ファーレンクエスト（Canvas APIのみで作ったトップビューRPG。中身は `assets/fahren/js/`、詳細は `assets/fahren/README.md`）※旧 `game.html` / 旧称 ZELDA QUEST／旧URL `zelda_like.html`（法務チェックで改称: `legal/zelda_quest_legal_report.md`）
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
+- `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
+- `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
+- `estate-tycoon.html` — 街区王 東京23区編（不動産すごろく。立体の盤は Blender で焼いた自作。中身は `assets/block-baron/js/`、詳細は `assets/block-baron/README.md`）
 - `shogi.html` — 将棋パズル
+- `mahjong.html` — AI麻雀（ルール `assets/js/mahjong/core.js`／打ち手 `ai.js`／描画 `view.js`／進行 `game.js`／役一覧 `guide.js`。絵は `assets/mahjong-table/`）
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
+- `notebook.html` — AI Notebook（貼り付けたテキストをAIが要約・アウトライン化。**生成ボタンを押したときだけ**本文を外部へ送る＝最大5件・合計20,000文字を `cloudflare-worker/notebook-worker.js`（別Worker `notebook-proxy`、`wrangler-notebook.toml`）経由で Workers AI へ。資料と結果は localStorage に残る。送信の説明は `privacy.html` §3-2。CDN の `marked`・`dompurify` には sha384 の `integrity` が付く。**`ai-proxy` 用のデプロイには含まれず、別にデプロイが要る**）
+- `kotonoha.html` / `kotonoha-lang.js` — ことのは / Kotonoha-Lang（日本語で書く自作プログラミング言語の学習環境）。言語の中身（レキサ・パーサ・インタプリタ）は DOM 非依存の `kotonoha-lang.js`、画面（エディタ・ステップ実行・変数ウォッチ・7課のレッスン）は `kotonoha.html`。外部通信なし。仕様は `specs/kotonoha_spec.md`
 - `zero-1-mobile.html` — ZERO-1 Mobile（WebGPUで端末内実行するローカルLLM）＋エアタッチ
 - `assets/js/gesture-pointer.js` — エアタッチ（カメラに指をかざして画面を操作する）。他ページからも使える独立モジュール
 - `assets/js/zero1-worker.js` — ZERO-1 Mobile のモデルを画面とは別の糸で動かす worker（同じ糸でやると読み込み中に画面が固まる）
 - `assets/js/zero1-tools.js` — ZERO-1 Mobile の端末内ツール層（時計・タイマー・メモ・単位換算・計算・サイト内検索）と、サイト知識の取り出し（ローカルRAG）。純粋ロジックのみで作用を持たない
 - `assets/css/portal.css` / `assets/js/portal.js` — トップページ刷新（2026-11）の追加部品のレイアウトと機能（メニュー・サイト内検索・作品カタログ）。設計: `docs/portal-redesign/`
 - `sw.js` — サイト全体の Service Worker。**別オリジンの通信には触らない**（触ると失敗の理由が消える）
-- `frontline-zero/` — Unity 6 製チームFPS「フロントライン・ゼロ」のWebGLビルド出力（ソース・再ビルド手順・落とし穴は `unity-frontline/README.md`。**ビルド出力は手編集しない**。「ビルドツール不使用」の例外はここだけ）
+- `frontline-zero/` — フロントライン・ゼロ（Three.js の3D戦場FPS。作戦6章「偽りの命令」＋占領戦・チーム戦・防衛戦。中身は `assets/frontline/js/`、詳細は `assets/frontline/README.md`）。2026-12 に Unity 製の旧版から置き換えた。旧版のソースは `unity-frontline/` に残してあるが、**そこからビルドすると新版を上書きする**
 - `claudechord-vault/` — Obsidian メモリ層（全成果物・KPI・テンプレートの正本。`obsidian-vault/`（第二の脳）とは別物。使い分けは「Obsidian メモリ層（Claudechord Vault）」節の早見表を参照。詳細: `claudechord-vault/README.md`）
 
 ## デザイン・スタイルのルール
@@ -44,7 +50,7 @@ Instagram Graph API は JPEG しか受け付けず、WebPへ変換すると投�
 **変換してはいけないもの**（`--only png` や対象ディレクトリの選び方で避ける）:
 `assets/marketing/ig-*.jpg`（Instagram Graph API はJPEGのみ） /
 `assets/og/*`（OGP画像。SNS側のWebP対応が不安定） /
-`assets/maps/strategic-japan.png`（`scripts/verify-bakumatsu-map.mjs` がパスを直書きで参照）
+`assets/maps/strategic-japan.png`（旧版の幕末の地図。`game.js` と案内チャットの作品画像が参照）
 
 ```bash
 python3 scripts/optimize-assets.py --dir assets/<game> --dry-run  # 変換量の確認
@@ -61,6 +67,8 @@ node scripts/verify-asset-format.mjs                              # WebP方針�
 手段が無ければ誰も気づかない。`verify-asset-format.mjs` が assets 全体と「今回持ち込む分」の
 両方を見る（release-check の検査#9 に組み込み済み）。**新規アセットは git add 前＝未追跡**
 なので、未追跡ファイルも対象にしている。
+CI でも `.github/workflows/asset-format.yml` が見ている（`assets/**`・検査スクリプト・このワークフローが
+変わったときだけ動く。偽の PNG / JPG を置いて赤くなることも毎回確かめる）。
 
 - **解像度は変えない**。`drawImage` の source-rect を画素値で直書きしている描画があると、
   縮小した瞬間に矩形が画像外へ出て**無言で絵が消える**（404もエラーも出ない）
@@ -135,10 +143,22 @@ node scripts/verify-castle-layouts.mjs                      # 全24城を機械�
 ## 三国志・天下三分の必須チェック（sanguo.html を触ったら必ず実行）
 
 ```bash
-node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（17項目）
+node scripts/verify-sanguo-boot.mjs   # 起動→マップ→増援→政務→肖像→一騎打ち→AI→セーブ互換（19項目）
+node scripts/verify-sanguo-plus.mjs   # 曲と効果音の実音・絵巻10本・地図と地形の画素・国策/決断/成長/戦法/陣形/挟撃・手を選ぶ一騎打ち・スマホ（--only=組名／--inject で故障注入15種、--part=1/3 で分割）
+node scripts/verify-sanguo-history.mjs # 49都市×8時代の勢力図（持ち主・史実の要所・街道の往復・陸の上か・没年・呼び名・旧セーブ・初巡で終わらないか。--inject で故障注入11種）
 node scripts/verify-known-bug-patterns.mjs # GENERAL_IDSの末尾追加チェック含む（横断・全ゲーム共通）
 ```
 
+- **城は49・勢力は23。時代ごとの持ち主と呼び名の正本は `assets/js/sanguo-scenarios.js`**（`own` に49都市を必ず1回ずつ、`names` で「魏→曹操軍」等に差し替え、没年・生年は `DIED`/`BORN`）。
+  都市を足す・動かしたら `sanguo.html` の `CITIES` を直し（街道は往復で書く）、`python scripts/build-sanguo-art.py prov` で州境を焼き直す（番号は×5で詰めてあり51都市まで）。
+  呼び名は `nameFactions()` が差し替えるので、新しい盤面を始める経路・読み込む経路では必ず通す（忘れると190年に「魏」が出る）。旧20都市のセーブは `fillNewCities()` が埋める
+- **`han`（諸郡太守）は184年以外 `passive`＝攻めない**。最初の4巡はAIがプレイヤーを攻めず、最後の1都市は背水で固い（`GRACE_TURNS`/`LAST_STAND`）。外すと1都市の君主が初巡で滅ぶ。勝利の都市数は開始領地＋8を下回らない（`goalCities`）
+- **絵巻の語りは VOICEVOX:青山龍星**。表記（`SanguoMovies.NARRATOR`）は利用条件なので消さない。作り方は `scripts/sanguo-media/narration/`
+- **2026-12 の大改修で5つの部品に分けた**: `assets/js/sanguo-audio.js`（音）/ `-gfx.js`（描画。規則に触らない）/ `-movies.js`（絵巻の再生）/ `-systems.js`（国策・決断・成長・戦法・陣形）/ `-duel.js`（一騎打ち）。
+  規則の補正は `sanguo.html` から `SYS.◯◯` で呼ぶ。変えたら `sanguo.html` の `?v=` を上げる（sw.js は cache-first）。素材の出どころは `assets/sanguo/README.md`
+- **地図の座標は `GFX.MW`/`MH`（1774×887）基準**。絵（`art/map-hd.webp`）の実寸で計算しない。`art/provinces.webp` は州番号を色に詰めた**データ画像**なので、可逆のまま扱う（再圧縮すると州境が崩れる）
+- **型抜きは「塗ってから `destination-in`」**。`source-in` のままタイルを並べると、1枚貼るたびに前のタイルが消え、例外も出ずに森と水がのっぺりする（2026-12-27）
+- **決断待ち（`state.pending`）の間は巡が進まない**。新しい盤面を始める経路では必ず `SYS.reset()` を通す（残すと「次のターン」が無反応になる）
 - 検査は `window.__SANGUO_TEST=true` を `addInitScript` で立てて `window.SANGUO_DEBUG` ブリッジを開ける。
   新しい関数・定数を足したら**このブリッジにも追加する**（追加し忘れると検査側が `is not a function` で落ちる）
 - **AI の集計値（最大勢力の都市数・所有者交代の頻度）は乱数の種を固定していないので試行ごとに大きく揺れる**。
@@ -159,7 +179,23 @@ node scripts/verify-castle-layouts.mjs # 攻城レイアウト24城
 node scripts/verify-map-assets.mjs     # マップアイコンが実際に絵として描かれるか（アセットを差し替えたら必須）
 node scripts/verify-force-list.mjs     # force_list.csv の全行がゲーム内マーカーと一致するか
 node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行）で停止・例外・勢力淘汰の破綻がないか
+node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
+node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
+node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入17件）
+node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
+node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
+node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
+python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
+python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
+node scripts/bake-sengoku-relief.mjs # 山の谷と尾根（assets/sengoku/map/terrain-relief.webp）を焼き直す。terrain-field.webp か川を変えたときだけ（約2分）
+node scripts/verify-sengoku-event-art.mjs # 歴史イベントの絵が引き伸ばされず、顔が切れないか（--inject で故障注入3件）
+node scripts/verify-sengoku-emaki.mjs # 歴史絵巻と語り（assets/js/sengoku-emaki.js・sengoku-narration.js）。全話に30秒の語りがあり、字幕・声・絵の時刻が合うか（--inject で故障注入あり）
+# 語りの作り直し: scripts/sengoku-narration/ の lines.json（文）と read.json（読み）を直し、say.py → index.py。声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
+# 港町（sengoku-towns.js の TOWNS）を動かしたら node scripts/bake-sengoku-network.mjs で航路を焼き直す（船は町の絵の前に着く）
+node scripts/check-castle-provinces.mjs # 城の国名と地図上の位置が合うか（--inject で故障注入7件。CI castle-provinces.yml でも自動実行）
 node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェック含む（横断・全ゲーム共通）
+node scripts/verify-sengoku-affiliation.mjs  # 武将の家＝城主か（開始時・進行後・汚れた保存データ。--inject あり）
+node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・全曲と全効果音の実音・動く絵巻・献策（--inject あり）
 ```
 
 - **タイトル画面が出た＝起動成功ではない**。描画ループの例外は「背景画像だけ残してUIが出ない」形で現れ、タイトルは無事に出る。必ず `verify-sengoku-boot.mjs` でマップ画面まで入って確かめること（2026-08-02: `_drawRoads` の `preview is not defined` を「アセット読込が重い」「roundRect非対応」と誤診して3コミット費やした）
@@ -170,7 +206,18 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
 - 地図画像は絵地図で `geoToScreen` の緯度経度換算と一致しない（九州はx方向に約380pxずれる）。**新しい城の座標は近傍城のCSV値から局所アフィン内挿で起こす**。城どうしの最短間隔は11px程度が下限
 - **アセットを縮小・再エンコードするときは、そのアセットを切り出して使っている箇所を必ず洗う**。`drawImage` の source-rect を画素値で直書きしていると、縮小した瞬間に矩形が画像外へ出て絵が消える。読み込みは成功するので404もエラーも出ず、無言で絵だけが消える（2026-08-02: 1254px→256px でマーカー4種が塗り面積0〜3.5%に）。矩形は「測った原寸サイズ」と対で持ち、描画時に実解像度へスケールする（`scaleSrcRect`）
 - **アセットは全てWebP**（2026-08-02に PNG 660MB → WebP q90 89MB へ再エンコード）。追加・差し替えは `python3 scripts/optimize-sengoku-assets.py` を通す。**解像度は変えない**（上記の source-rect が壊れるため）。PNGを直接足すと容量が跳ねるので置かないこと
-- **日本地図だけは高精細版（2倍）を併せ持つ**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
+- **城主を「いまのゲームの状態」から保存しない**。旧版は城一覧の確定が、プレイ中の城主を全シナリオの初期城主として端末に
+  保存していた（2026-12-26「米沢城の伊達家が最上家の家臣団になっている」の原因。例外は出ない）。変えた城・そのシナリオだけを保存する。
+  端末の控えを直すときは**控えにも書き戻す**（メモリだけ直すと次の起動で汚れた値が戻る）
+- **日本地図は WebGL（`assets/js/sengoku-map-gl.js`）で拡大率に合わせて細部を描き足す**。素材は `assets/sengoku/map/terrain-*.webp`
+  （`node scripts/bake-sengoku-map.mjs`。`terrain-field` は海岸からの距離などを色に詰めた**データ画像**で、見た目の絵ではない）。
+  川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`）。**城の位置か原画を変えたら両方焼き直す**。
+  拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は城だけでなく岬・湾・湖の `LANDMARKS` も基準にする——
+  城だけだと津軽・九州南端などで外れ、**例外も出ずに**湊が山奥・水軍が海の上に置かれていた（2026-12-26）。動かしたら `MOVED_MARKER_OLD_POS` に前の座標を足す（端末の保存に古い位置が残る）。
+  WebGL が使えない端末は下の高精細版へ静かに戻る（だから「絵が出た」では確かめたことにならない）
+- **音は `sengoku-audio.js`、合戦の演出は `sengoku-battle-fx.js`、出来事の動く絵巻は `sengoku-cinema.js`**。変えたら sengoku.html の `?v=` を上げる。
+  `prefers-reduced-motion` では絵巻を流さない。絵巻の実体は overlay に列挙不可で持たせる（保存データへ混ぜない）
+- **日本地図の高精細版（2倍）は、WebGL が使えない端末の控え**。ゲーム用原画 `sengoku-japan-map-user-v2.webp` は 1672×941 で、
   拡大率100%で既に約5.3倍、200%で約10.5倍、325%で約17倍に引き伸ばされる（＝高ズームで必ずぼやける）。
   そこで `sengoku-japan-map-user-v2-detail.webp`（3344×1882・Lanczos 2倍・**アンシャープ無し**・q92）を
   `python3 scripts/build-map-detail.py` で焼き、`mapDetail` として後読みし背景ソースを差し替えている。
@@ -194,6 +241,16 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
   元服13歳・没年の判定は既存実装が持っており、シナリオごとの登場可否は自動で決まる
 - **一度に全部を要求しない**。後読みは同時4枚まで＋1枚60秒上限（`DEFERRED_LOAD_CONCURRENCY` / `DEFERRED_LOAD_TIMEOUT_MS`）。`ASSETS.img` は Proxy で、描画側が未ロードのキーに触れた瞬間そのアセットをキューの最優先へ引き上げる（先読み順の決め打ちに頼らない）
 - **施設・城グラフィックには未ロード時のフォールバック描画がある**（仮のベクター図形＝白い箱）。読み込みが遅いとこれが長時間表示され「画像が壊れている」ように見える。アイコンの不具合を調べるときは、primary が生きていると再現しないので `ASSETS.img` から該当キーを消してフォールバック経路を直接確かめること
+- **曲は「主題＋編成＋太鼓」の表 `SONGS` から組み立てる**（大河ドラマ風の合奏。音源ファイルは無い）。合奏音・太鼓・勝鬨の声は初回に作るので、`warm()` が奏者ひとりぶんずつ区切って用意し（一度に作ると画面が0.1秒単位で止まる）、`BGM.ready` まで曲の頭を待つ。検査も `ready` を待ってから測る
+- **海の波（`sengoku-map-gl.js` の `drawWaves`）と船路・船（`bake-sengoku-network.mjs` の `SEA`。北前船の西廻り航路と同じ道すじ＝松前〜下関〜瀬戸内〜大坂。2026-12-26 深澤指示。元の絵は関門海峡が陸でつながっているので `bake-sengoku-map.mjs` の `KANMON` で開けてある。塞がると**陸には触れないまま九州を一周する**ので、焼くときと検査10の両方で遠回りを見張る）**は「動きを減らす」で止まる。航路の湊を変えたら焼き直す（陸を通ると検査10が落ちる）
+- **出陣は確定した瞬間に兵が城を出て、`state.marching` の駒が街道を進む**（`sengoku-march.js`。着いてから戦の方式を選ぶ）。敵城の迎撃（`sallies`）は、打って出た瞬間に城の兵から引き、`settleSallies()` か `applyInterceptResult()` で必ず戻す（忘れると例外も出ずに兵が消える。検査12が総数を数える）。道中の野戦 `ctx.intercept` と一揆 `ctx.uprising` は**城の持ち主を変えない**ので `applyBattleResult` の先頭で分ける。行軍中の武将は `generalsInTransit()` に入れる（入れないと所属の後始末が浪人にする）
+- **一揆は自家の城だけ `state.uprisings` に駒として出す**（民忠35未満。`_maybeUprise`→`_askUprising`）。他家は従来どおり数値だけ。**風聞・道普請・家臣の願いは `sengoku-tales.js`**（`state.rumors` / `province.road` / `state.wishes`。無くても動くので古いセーブも読める）。合戦の結果を増やしたら `SengokuTales.afterBattle` も呼ぶ
+- **囲炉裏ばなし（家臣が考えを持ち寄る）は `sengoku-hearth.js`**（`state.hearth` 今月の札／`hearthJobs` 進行中／`hearthRec` 当たり外れ）。札の種類は `KIND` に足すだけで、条件・費用・当たり・外れ・記録まで検査15が全種類を通す。窓の用語や進め方は既存の戦国ゲームに似せない（2026-12-26 深澤指示）。`W`・`H` は本体が後で決めるので、別ファイルの先頭で使わない（読み込み時に落ちる）
+- **特産品と産地は `sengoku-bounty.js` の `GOODS`**（1行1品。`SPECIALTY_PRODUCTS` へ起動時に載るので、収入・交易にも自動で出る）。産地の x,y は**実際に描いた城の札の画素を避けて**置いた値。足すときは海・札・ほかの産地との重なりを検査16で見る。段階は `province.craft`（0〜3。無い古い保存は0）
+- **合戦の計略は `sengoku-keiryaku.js`**（状態は `scene.kei` だけ。セーブに入らない）。城攻めの謀略（`_siegeAttackPloys`）とは別物。`BattleScene` は `changeScene` で入り直すと盤が作り直されるので、検査で同じ場面へ戻らない。状態異常は敵の番の最初に1減るので、自軍がかけるときは2、敵がかけるときは1にする（同じ値だと片方は効く前に消え、例外も出ない）。検査17
+- **豊作・飢饉・地震・噴火・洪水などは `sengoku-omen.js`**（`state.omens`、城ごとの `dike`/`granary`/`brace`）。敵味方の別なく降りかかる。火山の位置は `bake-sengoku-network.mjs` の `peaks`。備えの札は囲炉裏ばなしの `KIND` へ足してある
+- **産地と出来事の絵は `node scripts/bake-sengoku-scenes.mjs [名前]` で焼く**（立体を影つきで重ねる。GPUが要る。`--quick` で試し焼き）。**Canvas に図形を塗り重ねた絵へ戻さない**——写実の地図の上で「漫画っぽい」（2026-12-26 深澤指摘）。焼き直したら `sengoku-bounty.js` の `scene()` の `?v=` を上げる
+- **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁
 
@@ -209,32 +266,83 @@ node scripts/verify-known-bug-patterns.mjs # generals.jsonの末尾追加チェ�
 - **マーカーと勢力の対応はID照合**。マーカーIDは `<勢力ID>_marker` / `_pirates` / `_ninja_marker` の規約。
   名前一致に頼ると勢力名の改称で対応が無言で切れる（軒猿→軒猿衆の改称で実際に切れていた）
 
-## 幕末風雲記の必須チェック（bakumatsu.html / game.js / bakumatsu.css を触ったら必ず実行）
+## 太平風雲記の必須チェック（taihei.html / assets/taihei/ を触ったら必ず実行）
 
 ```bash
-node scripts/verify-bakumatsu-map.mjs   # 拠点14件が地図の陸に載っているか（切り取り位置の整合・見切れ・ラベル重なりも検査）
+node scripts/verify-taihei-boot.mjs            # 実クリックで開始→内政→月送り／札／国の位置／合戦／効果音／保存／かんたん・名将録／手ほどき・計略・短編・実績／映像／390px／全時代（75項目・約40秒）
+node scripts/verify-taihei-boot.mjs --inject   # 故障を16種仕込んで、狙った検査が ✗ になることを確認
+node scripts/verify-taihei-balance.mjs         # 最終年まで進めて停止・膠着・一強がないか
+python3 scripts/build-taihei-map.py --cache <作業フォルダ>  # 地図の作り直し（標高を取得・約80秒）→ gen-taihei-provinces.mjs → gen-taihei-embed.mjs の順に続ける
+node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用の画像を撮り直し、目で見る
 ```
 
+- 中身は `assets/taihei/js/`（data＝データ／rules＝規則／battle＝合戦／map＝全国地図／sfx＝効果音／app＝画面と進行）。変えたら `taihei.html` の `?v=` を上げる（sw.js は cache-first）
+- **地図画像・国の形・国の札の位置は同じスクリプトから出る**。画像だけ差し替えると札が海に落ちる（例外は出ない）。配色は戦国風雲記の全国地図に合わせてある
+- **描画の例外は `MapView.errors` / `BattleView.errors` に溜まる**（ループは止まらない）。`pageerror` だけ見る検査は素通りする
+- **効果音は音声ファイルを使わずその場で合成**。つなぎ間違えても無音になるだけなので、足したら `SOUNDS` と、必要なら `GAIN`（大きさの釣り合い）に入れる。検査が全部を書き出して大きさを見る
+- **表の検索に利用者の保存データをそのまま使わない**。`FACILITIES['constructor']` は真になり、壊れた保存で起動ごと落ちた。`migrateState()` で表の prototype を外している
+- **標準は「かんたん」（`prefs.simple`・`st.simple`）**。命令は 育てる／兵を集める／兵を移す／攻める の4つで、恩賞・治安・普請・朝廷は `stewardTurn()`・`grow()` が片づける。設定で「くわしい」に切り替わる。命令や札を足すときは両方の表示を確かめる
+- **名将録（`gamekit:taihei:meisho`）は周回をまたいで残る**。`MEISHO` の並びは変えてよいが id は消さない。読むときは必ず `App.heroes()` を通す（知らない id を捨てる）
+- **出来事の映像は動画ファイルではない**（`js/movie.js`。絵を材料に30秒ぶんをその場で描く）。`drawFrame(g, W, H, t)` は時刻だけで絵が決まる作りを崩さない（検査と書き出しが同じ関数を使う）
+- **計略は `PLANS`（出陣前に選ぶ）と `BT.tactics`（盤の上）で同じ id**。勝ち目への効きは `planMul()`、盤の効きは `BattleModel.tactic()`。**規則や難しさを変えたら `node scripts/gen-taihei-short-goals.mjs` で短編の目標を測り直す**（手で決めた目標は「初月で達成」か「届かない」に偏った）
+- 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
+
+## 源平争乱記の必須チェック（genpei.html / assets/genpei/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
+node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁・手引きと字の大きさ・盤面の絵（約90秒。--only=組名／--inject で故障注入29種、--part=1/4、--fault=名前の一部）
+node scripts/verify-genpei-balance.mjs  # 長期進行
+node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
+```
+
+- 部品は `assets/genpei/js/`（gfx＝描画／field＝合戦の盤面／sfx＝音／movies＝絵巻／duel＝一騎打ち／saga＝因縁と成長／onshou＝恩賞と所領）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
+- **キャンバスの画素数は画面で変わる（1〜2倍）**。座標は必ず `W`・`H`（1440×810）で考え、`canvas.width` を使わない（等倍の検査だけでは気づかない。検査は2倍の画面で押す）
+- **合戦の絵は規則の地形（`b.terrain`）から描く**。地形を足したら `field.js` の `K`（高精細）と `gfx.js` の `LOOK`（素材や WebGL2 が無いときの代わり）の両方に足す。素材（`assets/genpei/field/`）は `scripts/genpei-media/bake-field.py` で焼く
+- **敵の番は `_beginEnemy`（ひと隊ずつ見せる）→ `_endRound`（締め）**。`_endRound` は同期のまま保つ（検査が直接呼ぶ）
+- **討たれた将は `state.fallen`、捕らわれた将は `state.absent`**。将を選ぶときは必ず `genAvailable()` を通す。当主は討てない（`isLord`）
+- **将の所属は `g.faction` ではなく `SAGA.side(state, g)`**（恩に報いて移る将がいる）。能力は `Battle.stat` か `SAGA.stat` を通す（成長ぶんが乗る）。遺児は `GENERALS` に居るが、父兄が一騎打ちで討たれるまで `genAvailable()` が偽
+- **所領は `band.fiefs`（`shinon` は先頭の写し）**。武士団の主を変えるときは `ONSHOU.leave()` を必ず通す（通さないと、背いた団の土地が主に残る）
+- 一騎打ちの強さを変えたら `--only=duel` で勝率を見る（最初の版は、正しく読んでも21%しか勝てなかった）
+- 声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
+
+## 幕末風雲記の必須チェック（bakumatsu.html / assets/bakumatsu/ / bakumatsu.css / bakumatsu-character-*.js を触ったら必ず実行）
+
+```bash
+node scripts/verify-bakumatsu-map.mjs    # 拠点62件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（つぎの一手だけで完走・斬り合い）（約60秒。--only=組名／--inject で故障注入30種、--fault=名前の一部）
+node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
+node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
+```
+
+- 2026-12-27 に藩主編を作り直した。中身は `assets/bakumatsu/js/`、役割と素材の出どころは `assets/bakumatsu/README.md`。
+  直下の `game.js`・`bakumatsu-guide.js` は旧版で、もう読み込んでいない
+- **画面の見た目と配置は戦国風雲記にそろえてある**（2026-12-27 深澤指示。紺黒＋金、左の命令 → 窓、右下に拠点の札、合戦は四隅の札＋下に采配）。
+  色は `bakumatsu.css` 先頭の変数だけを直す。命令を足したら、左の釦か `desk.js` の `WIN` のどれかに必ず載せる（載せ忘れると例外も出ずに命じられない。検査が全命令を見る）
+- **幕府と54藩・62拠点。どの藩でも遊べる**（2026-12-27 深澤指示で29家・37拠点から増やした）。藩を足す手順は `assets/bakumatsu/README.md`「藩を足す」。
+  `REGIONS`（選ぶ画面）に載せ忘れると、例外も出ずに選べない藩ができる（検査が見る）。拠点を足すと古い記録には載っていないので、`parse()` で補う
+- **侵入の可否は `fields.js` の `TERRAIN[記号].pass` が唯一の正本**（open 入れる／breakable 壊せば入れる／blocked 入れない）。
+  進入判定（`K.canEnter`）・枠の色（`PASS_STROKE`）・凡例・マスの説明が、全部ここを見る。別の表を作らない
+- **藩の状態 `S` を変えるのは `rules.js`・`rules-plus.js` だけ**。読み込みは必ず `R.parse()` を通す（旧版 `bakumatsu-fuunki-map-v1` も読める）。
+  項目を足したら `parse()` にも足す——忘れると例外も出ずに、再開したときだけ消える（検査が往復で比べる）
+- **地図は太平風雲記と共用**（`assets/taihei/map/`）。向こうを焼き直したら、こちらの地図の検査も回す。
+  道が海をまたぐときは `EDGES` の4つめ（曲げ方）で直す（2026-12-27: 鶴岡–新潟が海の上を通っていた）
+- **絵巻は `movies.js` の `READY`、語りの表記は `NARRATED`**。動画を足す・語りを入れたら一覧も直す（一覧に無いものは取りに行かない＝404を出さない）。
+  語りは VOICEVOX:青山龍星。**表記は利用条件なので消さない**。動画を差し替えたら `movies.js` の `V` を上げる。読みは漢字のまま渡し、間違えた語だけ `READ` に載せる
+- **志士編の主人公は11人**（`bakumatsu-character-data.js` の `heroes`。`at` は年代ごとの居場所と身分、`absent` は選べない年代と理由、`lost` は史実では没後＝「もし生きていたら」と画面に出す）。
+  人物を足すと古い記録の人数が合わなくなるので、`validate()` が足りない主人公を補う。山本八重は1868年だけ（それより前は十代。子どもを戦わせない）
+- **志士編の「つぎの一手」は `E.advice()`**。`command` はそのまま `E.act()` へ渡せる。命令・条件・費用を変えたら、案内だけで大願まで届くか（単体試験＝全主人公×全年代、`--only=charaguide`＝実画面のボタンだけ）を必ず見る。
+  案内が実行できない命令を出しても例外は出ず、同じ札が出続けるだけになる
+- **斬り合いの規則は `bakumatsu-duel.js`、絵は `bakumatsu-duel-view.js`**（手＝斬る＞突く＞受け流す＞斬る、見切る、奥義）。人物の型は `assets/bakumatsu/duel/{me,foe}.webp`（1型1010×700・横4つ。`python3 scripts/bakumatsu-media/duel-fighters.py`）。
+  着物の色は `heroes[].robe` で塗り替える。血は描かない。**暦は1970年より前なので、日数を数えると負になる**——「まだ無い」を0で表すと夜の襲撃が永久に起きなかった（2026-12-27。例外は出ない）
+- **二本松少年隊・白虎隊を、戦わせる隊に入れない・絵にしない**（会津の隊は朱雀隊。検査が見張る）
+- 題字の `start-dialog` は、対局が無いのに閉じると自分で開き直す。検査で合戦だけを開くときは先に `BAKU.app.S` を入れる（入れないと題字を撮る）
 - **`MutationObserver` の中で、観測している DOM を書き換えるときは「変わるときだけ」書く**。
   `bakumatsu-guide.js` は `body` の子孫を観測する `MutationObserver(u)` の中で `textContent = …` / `innerHTML = …` を
   毎回代入していた。**同じ値の代入でも子ノードは置き換わり、変更として通知される**ので、`u` が自分を呼び直し続け、
   「戦の準備」ボタンや開戦ダイアログが出た瞬間にページが**例外もエラーも出さず永久に固まる**
   （`playtest-fuzz` の無作為入力で発見。Space 連打で再現。2026-10-20）。タイトルも地図も無事に出るので起動検査は素通りする。
   代入前に現在値と比べる（`if (el.textContent !== next) el.textContent = next`）。
-- **拠点のずれは例外もエラーも出さない**。「起動して例外0件」の検査では素通りするので、
-  実際に描かれた拠点の画面座標を地図画像へ逆写像して陸/海を確かめるところまでやる
-  （2026-08-25: 全14拠点のうち鶴岡・新潟・長岡・佐賀・鹿児島・高知が海の上に置かれていた）
-- **地図の敷き方は2箇所にある**。`bakumatsu.css` の `.strategic-map` の
-  `background-size` / `background-position` と `game.js` の `MAP_FIT` / `MAP_FOCUS` は
-  必ず同じ値にすること。片方だけ直すと拠点だけが無言で地図から浮く。検査#1がこの一致を機械検査する
-- 座標は元画像 `assets/maps/strategic-japan.png`（1672×941・縦横比1.78）に対する百分率
-- **`cover` は使わない（`contain` 固定）**。`.map-stage` は画面サイズで縦横比が 0.9〜1.5 まで動き、
-  `cover` だと横が最大48%切り取られる。拠点のx範囲は 13〜72 なので、**どんな `background-position`
-  を選んでも 1440×900 以下で萩・佐賀・鹿児島が枠外へ出る**（上下に余白が出ても全拠点を見せる方を採る）
-- **陸/海の判定は画素単位では効かない**。写実CGの絵地図なので谷影・街道・河川が海色に落ちる。
-  必ず 13×13 画素のブロック平均で判定する（`verify-bakumatsu-map.mjs` の `isLand`）
-- 地図北西の雲は陸と誤判定するが、拠点は一つもその領域に無いので実害はない。
-  閾値を触ったら「描画位置」の検査結果で校正すること
 
 ## トップページ（index.html）の必須チェック — 2026-11 刷新
 
@@ -546,6 +654,23 @@ HandLandmarker）／判定層（`GestureEngine`・純粋ロジック）／作用
   画面の確認は `npm run build && npm start` で行う。カメラを使う機能は Chromium の `--use-fake-device-for-media-stream
   --use-file-for-fake-video-capture=<写真から ffmpeg で作った .y4m>` で本物のモデルに映像を見せて確かめられる
 
+## ファーレンクエストの必須チェック（fahren_quest.html / assets/fahren/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-fahren-quest.mjs           # 世界の到達性→地面の継ぎ目→歩行→戦闘→迷宮→依頼→セーブ互換→転移→XSS→操作と画面幅（約20秒）
+node scripts/verify-fahren-quest.mjs --inject  # 故障を仕込んで検出できるか
+node scripts/bake-fahren-art.mjs [名前]        # 原画（assets/zelda-like/hd/*.svg）を変えたら焼き直す
+node scripts/bake-fahren-castle.mjs            # 城・玉座・王女・家具（img/castle.webp と atlas.js の該当分）を焼き直す
+```
+
+- **地面は区画（チャンク）ごとに焼く。模様・ノイズは必ず世界座標で決め、影は「余白つきマスク」をずらして描く**。
+  切り取った後の絵をずらすと、区画の上端だけ影が欠けて水際に段差が出る（例外は出ない。2026-12-26 に踏んだ）
+- **格子に詰めた模様画像は、圧縮で隣のマスの色が端に滲む**。繰り返すと細い線に見えるので `heal()` で端をつなぐ
+- `assets/fahren/js/*.js` を変えたら `fahren_quest.html` の `?v=` を上げる（sw.js は cache-first）
+- セーブは v4。旧版 v1〜v3 も読める（`parse()`）。読み込みは必ず `parse()` を通す
+- **世界の広さや王都の配置を変えたら、保存済みの位置を必ず移す**（`fromOld()` と `reachable()`）。忘れても例外は出ず、
+  岩や水に囲まれた場所で再開して**出られなくなる**だけ（2026-12-26、400×275 → 640×432 に広げたとき実際に1か所あった）。検査は旧世界を9マスおきに総当たりする
+
 ## Web Audio ページの必須チェック（synth-eq.html を触ったら必ず実行）
 
 ```bash
@@ -590,6 +715,94 @@ node scripts/verify-qr-scanner.mjs --inject  # 故障を7種仕込んで ❌ が
 - **作る側の入力整形は、読み直し検証が素通りしないよう形式ごとに決める**（Codexレビュー指摘・2026-12-09）。①CODE128/CODE39 は前後の空白も中身なので落とさない（落とすと、削った後の値で自己検証して「確認済み」になる）②ITF は読み取り側（ZXing の既定桁数 6〜14 の偶数）で読めない2・4桁を作らない
 - **履歴の形式名は `Object.prototype.hasOwnProperty` で照合する**（`BAR_LABEL['constructor']` は真になり、保存データ経由で不正な形式が通る）。`barKnown()` を通すこと
 - カメラの検査は Chromium の `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<.mjpeg>` で、バーコードを置いた1枚のJPEGを並べた映像を流す（GPUも実カメラも不要）
+
+## AI Notebook（notebook.html）の必須チェック（notebook.html を触ったら必ず実行）
+
+```bash
+node scripts/verify-notebook.mjs           # 起動（送らない）→送信の中身と上限→保存と復元→出力の安全性→エラー表示→Worker URL→外部通信・画面幅（61項目・偽のWorkerで速い）
+node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が出ることを確認（偽の緑の防止）
+```
+
+- **`privacy.html` §3-2 の約束を機械で守る**: 「生成ボタンを押したときだけ送る」「最大5件・1件8,000字」「資料と結果は localStorage にだけ残る」。
+  起動直後・資料を追加しただけ・再読み込みのどれでも Worker 宛ての通信が0件であることを見る。**送信先や送る中身を変えたら `privacy.html` を同時に直す**（ズレは「虚偽の表示」になる）
+- **Worker 宛ての POST は偽の応答に差し替えて記録する**（本物のAIは呼ばない・課金なし）。CDN の `marked`・`dompurify` は外部を塞ぐので読ませない＝**整形（`DOMPurify.sanitize`）の経路は検査していない**。検査するのは「CDN が読めないとき `textContent` で出す」安全な退避だけ（フォールバックに `innerHTML` を使うと XSS の経路になる）
+- **合計20,000字の上限はページ側でも止める**（`MAX_TOTAL_CHARS`。追加時に残り枠へ切り詰め、残りが0なら「追加」を無効化、生成の直前にも合計を確認する）。ページ側の値は Worker（`cloudflare-worker/notebook-worker.js`）の `MAX_TOTAL_CHARS` と**同じ値**に保つ（ずれると片方だけ緩くなり、超えた本文が一度は外へ出る）。保存済みの資料が上限超過のときは送信せずに止める。Worker の 400 の表示も別に検査している
+- **Worker URL（送信先）は https の `*.workers.dev` だけ許可する**（ポート・ユーザー情報・クエリ・ハッシュは不可。`parseWorkerUrl`）。理由: 全ページが同じオリジンなので、他ページの XSS が `localStorage['nb-worker-url']` を書き換えると、利用者の本文が攻撃者へ**無言で**送られる。そのため**読み込み時にも検証**し、通らない保存値は捨てて既定へ戻す。運営者以外の Worker へ変えるときは確認ダイアログを出し、状態バーに送信先のホスト名を常に表示する（カスタムは警告つき）。入力欄は常に出す（既定の綴りが外れていたときの直し先）。空のまま「設定」で既定へ戻る。`privacy.html` §3-2 にも同じ説明がある。`*.workers.dev` は誰でも作れる公開ドメインなので完全な防御ではない（確認と表示で利用者に判断を委ねる設計）
+- `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
+- ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
+- CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す
+
+## フロントライン・ゼロの必須チェック（frontline-zero/ / assets/frontline/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-frontline.mjs --only=boot,ui,mode   # 描画・音の実音・壊れた保存・スマホ操作・自由戦3種（約2分）
+node scripts/verify-frontline.mjs --only=ch             # 6章を自動操縦で最後まで（約2分）
+node scripts/verify-frontline.mjs --inject              # 故障注入7種
+```
+
+- **「起動して例外0件」では進行の詰みが分からない**。調べる物が屋根の上・山の中にある、残骸で護衛車が止まる、は例外が出ない。段階・座標・地形を触ったら必ず章を通す
+- 自動操縦（`scripts/frontline/bot.js`）は不死身で通す。**難しさの検査ではない**
+- js/css を変えたら版を上げる: `frontline-zero/index.html` の `?v=` と `assets/frontline/js/tex.js` の `VER`（sw.js は cache-first）
+- 保存データは必ず `core.js` の `sanitize()` を通す（部品名が `__proto__` の記録で装備画面が落ちた）
+- three.js は CDN の版固定＋importmap の integrity。版を変えたら npm の配布物から測り直す（検査が照合する）
+
+## 街区王（estate-tycoon.html）の必須チェック（estate-tycoon.html / assets/block-baron/ / scripts/estate-media/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-estate-tycoon.mjs            # 規則（自動対戦240試合・資金の釣り合い・保存の往復）→絵→釦だけで完走・再開・音・日英・スマホ幅（約35秒。--only=core,art,ui で分割）
+node scripts/verify-estate-tycoon.mjs --inject   # 故障注入10種（--part=1/3 で分割）
+```
+
+- **盤の並びは2か所にある**: `js/data.js` の `tiles` と `scripts/estate-media/board.py` の `KIND`/`LOTS`。片方だけ変えると、絵と規則が例外も出ずに食い違う（検査が突き合わせる）
+- **所持金を変えたら必ず `st.ev` に出来事を積む**（`rules.js`）。積み忘れると、画面の数字だけがしばらくずれる（検査が全試合ぶん足し算で合わせる）
+- 絵と `art/sprites.json` は `bake.py pack` が一緒に書く。手で直さない。作り直し方と素材の出どころは `assets/block-baron/README.md`
+- js/css/絵を変えたら `estate-tycoon.html` の `?v=` と `js/view.js` の `V` を上げる（sw.js は cache-first）
+
+## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-hyakki.mjs            # 絵の切り抜き→勝負の規則→8人の全技→CPU同士56試合→7連戦の完走→実キー・タッチ→保存・速さ
+node scripts/verify-hyakki.mjs --inject   # 故障を11種仕込んで、狙った検査が ❌ になることを確認
+node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から8人の絵と、hyakki.html 内の座標表を作り直す
+```
+
+- **「起動して例外0件」では何も分からなかった**。旧版は例外も404も無いまま、キャラが黒い四角ごと表示され、スマホの必殺技は絶対に出ず、120Hz画面では倍速だった
+- **座標表（`ATLAS:BEGIN`〜`ATLAS:END`）は手で直さない**。`scripts/hyakki-sprites.json` を直して作り直す（絵と座標が別々に動くと無言でずれる）
+- **当たりは両者ぶんを先に判定してから適用する**。適用中は1人目の処理で2人目の技（`f.atk`）が消えるので、判定時の技を一覧に入れて渡す（入れ忘れると相打ちの瞬間に例外で落ちる）
+- 入力は入力元（キー/タッチ/パッド）ごとに持つ。1つにまとめると、つないだだけのパッドがタッチ入力を毎フレーム消す
+- 検査の窓口は `window.HYAKKI`（`__HYAKKI_TEST` のときだけ）。`__HYAKKI_FREEZE` で進行を止め、`tick()` を直接回せる
+
+## AI麻雀（mahjong.html）の必須チェック（mahjong.html / assets/js/mahjong/ / assets/mahjong-table/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-mahjong.mjs              # 役・符・フリテン・カン・流局→AIが見えない牌を使わない→自動対局→描画・マウス/キー/タッチ・待った・続きから・壊れた保存・画面幅（約15秒）
+node scripts/verify-mahjong.mjs --inject     # 故障を26種仕込んで ❌ が出ることを確認（約45秒）
+node scripts/verify-mahjong.mjs --core-only  # ルールとAIだけ（ブラウザ不要）
+node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す（HG行書体が要る）
+```
+
+- **「起動して例外0件」では何も分からなかった**。旧版はカンをするとゲームが止まり、風牌・四喜和・緑一色などが役にならず、強いAIは山の残りを直接見ていた
+- **AI（`ai.js`）は自分の手・河・副露・ドラ表示だけを使う**。`S.wall` や他家の `S.hands` を読まない（検査が、見えない牌を入れ替えても同じ手を選ぶかを見る）
+- **局面 `S` は素の JSON のまま保つ**。保存と「待った」がそのまま複製する。項目を足したら `revive()` の検疫にも足す
+- **タッチでは指を離すたびに `pointerleave` が来る**。選択を外す処理はマウスのときだけにする（外すと「2回目で捨てる」が永遠に成立せず、例外も出ない。2026-12-27）
+- **掛け声は `assets/mahjong-table/voice/<人>.wav`**（6語を0.7秒の枠に詰めた1本。`scripts/mahjong-voice/say.py`）。枠の長さと語の順は `game.js` の `VOICE` と同じにする（ずれると例外も出ずに別の言葉を言う）。
+  作り直したら `VOICE.v` を上げる。「VOICEVOX:九州そら／麒ヶ島宗麟／青山龍星／玄野武宏」の表記は利用条件なので消さない
+- `assets/js/mahjong/*.js` を変えたら `mahjong.html` の `?v=` を上げる（sw.js は cache-first）。検査の窓口は `window.MAHJONG`（`__MJ_TEST` のときだけ）
+
+## ことのは（kotonoha.html / kotonoha-lang.js）の必須チェック（どちらかを触ったら必ず実行）
+
+```bash
+node scripts/verify-kotonoha.mjs              # 言語コア（API・機能・全角半角・暴走・エラー書式・ステップ実行・サンプル6本・レッスン7課）→画面（起動・実行・ステップ・レッスン・保存・XSS・画面幅）（117項目）
+node scripts/verify-kotonoha.mjs --inject     # 故障を10種仕込んで ❌ が出ることを確認（偽の緑の防止）
+node scripts/verify-kotonoha.mjs --core-only  # 言語コアだけ（ブラウザ不要・数秒）
+```
+
+- **仕様 `specs/kotonoha_spec.md` §6 の受け入れ基準を機械で守る**。言語コアは `kotonoha-lang.js` を Node で読み込んで見る（DOM 非依存・`eval`/`new Function` 不使用・外部通信の経路なし）。画面は外部を全部塞いだブラウザで動かす
+- **暴走の防止が最重要**: `真 の間繰り返す` や無限再帰が、例外ではなく日本語エラー（`step-limit`）で止まり、タブが固まらないこと。ステップ上限の判定を緩めると検査が落ちる
+- **XSS は出力・変数ウォッチ・コールスタック・保存名・エラー表示のすべてで確かめる**（仕様 §4.8 は違反が即不合格）。保存名の入力は `maxlength=40` なので、検査の攻撃文字列は40字以内にする（長いと切れて「安全に見える」偽の緑になる。故障注入で実際にすり抜けた）
+- **レッスンは「解答例で合格・雛形のままでは不合格」を両方見る**。`LESSONS`／`SAMPLES` は HTML 内の定数を取り出して使うので、課題を変えたら検査内の `SOLUTIONS`（解答例）も直す
+- 上書き確認の `confirm()` は検査側で承諾する（編集中のコードがあると読込・サンプル選択で出る）。XSS の発火は `alert` ではなく専用の窓口（`__xssFired`）だけで数える
+- CI は `.github/workflows/verify-pages.yml`（notebook / kotonoha の関係ファイルに触れたときだけ動く。言語コア＋画面。`--inject` は手動実行のときだけ）。ブラウザは `CHROMIUM_PATH`、無ければ同梱 Chromium → システムの Chrome。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を `--import` で解決させる
 
 ## レシートOCR家計簿の必須チェック（receipt-ocr.html を触ったら必ず実行）
 
@@ -755,7 +968,7 @@ node scripts/playtest-fuzz.mjs <ページ> --seconds 10 [--seed N]      # 無作
 
 - **どちらも「例外もエラーも出ない」壊れ方を見る**。横はみ出しは例外を出さずに横スクロールが生えるだけ、入力が死んだゲームはタイトルが無事に出る
   （`dynamic-test` は「起動して例外が無いか」しか見ない）。
-- **既知のはみ出しは `scripts/responsive-baseline.json` に記録済み**（2026-10-20 時点で 4 ページ・7 件。同日に typing_dojo・learn-python・cyber-city・shogi・go・beat_em_up を直した。残りは bakumatsu・battle＝レイアウトの作り直しが要る、no-luck-poker＝固定幅の盤、calculator＝画面外へ伸びる装飾の円で実害は小さい）。目的は**悪化させない**こと:
+- **既知のはみ出しは `scripts/responsive-baseline.json` に記録済み**（2026-10-20 時点で 4 ページ・7 件 → 2026-12-27 に bakumatsu を解消して 3 ページ。同日に typing_dojo・learn-python・cyber-city・shogi・go・beat_em_up を直した。残りは battle＝レイアウトの作り直しが要る、no-luck-poker＝固定幅の盤、calculator＝画面外へ伸びる装飾の円で実害は小さい）。目的は**悪化させない**こと:
   記録以下なら `△ 既知` で通し、増えたら ❌。直ったページは「改善済み」と出るので baseline から外す（外さないと再発が通る）。
   棚卸しは `node scripts/verify-responsive.mjs --all --write-baseline`（`--all` と一緒でないと書かない＝一部のページだけで記録して他の記録を消さない）。
 - **playtest-fuzz の画面変化は「キャンバスの標本画素＋DOM構造」で見る**。本文の文字だけを見る実装は、盤面を DOM で描く将棋を
@@ -850,6 +1063,7 @@ Claude Code Remote の Routine で自動起動されるスキル。**Routineを�
 
 ```bash
 node scripts/verify-routine-delivery.mjs   # 表の各Routineが成果物を出しているか（痕跡マーカー＋成果物ブランチの鮮度）
+node scripts/verify-routine-delivery.mjs --self-test  # 検査自身を確かめる（浅いクローン・取得失敗・本当の停止。通信なし）
 ```
 
 - **2026-07以降、上表5本すべてが SUCCEEDED を返しながら成果物ゼロのまま2か月以上気づかれなかった**。
@@ -865,6 +1079,10 @@ node scripts/verify-routine-delivery.mjs   # 表の各Routineが成果物を出�
 - **成果物の置き場所は全部この表に書く**（検査は書かれたブランチを全部見て、最も新しいものを採る）。
   2026-10-12、実際の置き場所（`claude/site-proposal-vault`・`claude/agent-evolve-2026-09-30`）が表に無かったため、
   毎週動いていた2本を「15日・82日止まっている」と**偽の赤**で報告していた
+- **「取得できなかった」を「動いていない」と言わない**。CI は最新1コミットだけの浅いクローンなので、ブランチを普通に
+  `git fetch` すると履歴を丸ごと取り直し、制限時間で打ち切られる。失敗を握り潰していたため、動いている5本すべてを
+  「動いていない」と誤報していた（2026-12-26）。浅いクローンでは `--depth=1 --filter=blob:none` で先端だけを取り、
+  取れなければ △（判定保留）にする。**手元の完全なリポジトリに `--depth` を付けない**（浅いクローンに変わる）
 - harness-lint 検査#15 は同じ内容を**△警告**で出す（✗にしない理由は検査#15のコメント参照。
   Routineが動くかはAPI側の設定に依存し、リポジトリのコードでは直せないため）。
   **△が出たら必ず中身を見ること**
