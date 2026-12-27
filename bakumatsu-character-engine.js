@@ -20,7 +20,7 @@
     const s={schemaVersion:1,mode:'character',scenarioId,difficulty,settings:{timer:difficulty!=='easy',spirit:true},date:{year:scenario.year,month:scenario.month,day:scenario.day,phase:0},protagonistId:heroId,activePersonId:heroId,initialIdeology:hero.ideology,peopleById:{},domainsById:{},relationships:{},audiences:{emperor:false,shogun:false},campaigns:{aizu:false,choshu:false},logs:[],status:'playing',result:'',pendingCounter:null,lastCounterDate:'',duel:null};
     B.init(s,Boolean(scenario.history));
     const base={hp:100,money:difficulty==='easy'?260:difficulty==='hard'?120:180,resistance:100,alive:true,kind:'political'};
-    for (const h of D.heroes) {s.peopleById[h.id]={...base,...copy(h)};if(h.id==='ryoma' && scenarioId==='bunkyu')s.peopleById[h.id].rank=0;}
+    for (const h of D.heroes) {const {at,...person}=copy(h);s.peopleById[h.id]={...base,...person,...at?.[scenarioId]};if(h.id==='ryoma' && scenarioId==='bunkyu')s.peopleById[h.id].rank=0;}
     for (const [i,d] of D.domains.entries()) {
       const locationId=D.capitals[d.id]||d.id;
       // 藩内の紹介網は架空の役職人物。実在人物の誤った在職設定を避ける。
@@ -208,6 +208,8 @@
     if(!scenario || !D.heroes.some(h=>h.id===s.protagonistId) || !['easy','normal','hard'].includes(s.difficulty) || !D.ideologies.includes(s.initialIdeology))throw Error('開始設定が不正です。');
     const fresh=create(s.scenarioId,s.protagonistId,s.difficulty),pids=Object.keys(fresh.peopleById),dids=Object.keys(fresh.domainsById);
     const numeric=(n,min,max)=>Number.isFinite(n)&&Number.isInteger(n)&&n>=min&&n<=max;
+    // 主人公を足す前の記録には、その人物がいない。はじめの姿で補って読めるようにする。
+    if(s.peopleById && typeof s.peopleById==='object')for(const h of D.heroes)if(h.id!==s.protagonistId && !Object.hasOwn(s.peopleById,h.id))s.peopleById[h.id]=copy(fresh.peopleById[h.id]);
     const d=s.date;
     if(!d || !numeric(d.year,scenario.year,deadline(s)) || !numeric(d.month,1,12) || !numeric(d.day,1,new Date(Date.UTC(d.year,d.month,0)).getUTCDate()) || !numeric(d.phase,0,3) || Date.UTC(d.year,d.month-1,d.day)<Date.UTC(scenario.year,scenario.month-1,scenario.day) || (d.year===deadline(s) && (d.month!==1 || d.day!==1)))throw Error('記録の日付が不正です。');
     if(!s.peopleById || Object.keys(s.peopleById).length!==pids.length || !s.domainsById || Object.keys(s.domainsById).length!==dids.length)throw Error('人物・藩データが不足しています。');

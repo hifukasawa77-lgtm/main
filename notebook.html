@@ -558,6 +558,7 @@
     <div class="panel-header">
       <h2>ソース</h2>
       <span class="src-count" id="src-count">0 / 5</span>
+      <span class="src-count" id="src-total">合計 0 / 20,000 文字</span>
     </div>
     <div class="source-list" id="source-list">
       <div class="empty-sources" id="empty-sources">
@@ -650,38 +651,79 @@
 
 // ── Worker URL ──────────────────────────────────────────────────────────────
 const WORKER_URL_KEY = 'nb-worker-url';
-const DEFAULT_WORKER = 'https://notebook-proxy.hifukasawa77.workers.dev';
-let workerUrl = localStorage.getItem(WORKER_URL_KEY) || DEFAULT_WORKER;
+const DEFAULT_WORKER = 'https://notebook-proxy.hi-fukasawa77.workers.dev';
+
+// 送信先として認める URL の形。https の *.workers.dev だけ（ポート・認証情報・クエリ・ハッシュは不可）。
+// 全ページが同じオリジンなので、他ページの XSS が localStorage を書き換えても、
+// 読み込み時にここを通すことで、攻撃者の URL へ本文を送らない（privacy.html §3-2 の約束）
+function parseWorkerUrl(v) {
+  let u;
+  try { u = new URL(String(v).trim()); } catch (e) { return null; }
+  if (u.protocol !== 'https:') return null;
+  if (u.username || u.password || u.port || u.search || u.hash) return null;
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/.test(u.hostname)) return null;
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
+function loadWorkerUrl() {
+  let saved = null;
+  try { saved = localStorage.getItem(WORKER_URL_KEY); } catch (e) { /* 読めなければ既定 */ }
+  if (!saved) return DEFAULT_WORKER;
+  const ok = parseWorkerUrl(saved);
+  if (ok) return ok;
+  try { localStorage.removeItem(WORKER_URL_KEY); } catch (e) { /* 消せなくても既定で動く */ }
+  return DEFAULT_WORKER;
+}
+let workerUrl = loadWorkerUrl();
 
 function updateWorkerStatus() {
   const dot  = document.getElementById('worker-dot');
   const text = document.getElementById('worker-status-text');
   const bar  = document.getElementById('worker-config-bar');
+  const host = new URL(workerUrl).host;
   if (workerUrl === DEFAULT_WORKER) {
     dot.className = 'worker-dot unconfigured';
-    text.textContent = 'Worker URL 未確認';
-    bar.classList.remove('hidden');
-    document.getElementById('worker-url-input').value = workerUrl;
+    text.textContent = `Worker URL 未確認 · 送信先: ${host}`;
   } else {
-    dot.className = 'worker-dot';
-    text.textContent = 'Worker 設定済み';
-    bar.classList.add('hidden');
+    // 運営者の Worker ではない送信先は、常に警告を出す
+    dot.className = 'worker-dot unconfigured';
+    text.textContent = `カスタム送信先（運営者以外の Worker）: ${host}`;
   }
+  // 入力欄は常に出す（既定が違っていた場合の直し先・カスタムから戻す先）
+  bar.classList.remove('hidden');
+  document.getElementById('worker-url-input').value = workerUrl;
 }
 
 document.getElementById('btn-set-url').addEventListener('click', () => {
-  const v = document.getElementById('worker-url-input').value.trim();
-  if (!v.startsWith('https://')) return alert('https:// で始まるURLを入力してください');
+  const raw = document.getElementById('worker-url-input').value.trim();
+  if (!raw) {
+    // 空のまま「設定」＝既定へ戻す
+    try { localStorage.removeItem(WORKER_URL_KEY); } catch (e) { /* 無視 */ }
+    workerUrl = DEFAULT_WORKER;
+    updateWorkerStatus();
+    return;
+  }
+  const v = parseWorkerUrl(raw);
+  if (!v) return alert('https:// で始まる *.workers.dev の URL を入力してください（ポート・ユーザー名・クエリは指定できません）');
+  if (v !== DEFAULT_WORKER &&
+      !confirm(`資料の本文が ${new URL(v).host} へ送られます。\nこれは本サイト運営者の Worker ではありません。よろしいですか？`)) return;
   workerUrl = v;
-  localStorage.setItem(WORKER_URL_KEY, v);
+  try { localStorage.setItem(WORKER_URL_KEY, v); } catch (e) { /* 保存できなくても今回は使える */ }
   updateWorkerStatus();
 });
 
 // ── Sources ─────────────────────────────────────────────────────────────────
 const MAX_SOURCES = 5;
 const MAX_SOURCE_CHARS = 8000;
+// 合計の上限。cloudflare-worker/notebook-worker.js の MAX_TOTAL_CHARS と必ず同じ値にする
+// （privacy.html §3-2 の約束＝合計20,000文字。ここで止めないと、超えた本文も一度は外へ出てしまう）
+const MAX_TOTAL_CHARS = 20000;
 let sources = JSON.parse(localStorage.getItem('nb-sources') || '[]');
 let selectedSource = -1;
+
+const totalChars = () => sources.reduce((n, s) => n + s.text.length, 0);
+// 次に追加できる1件の上限（1件の上限と、合計の残りの小さい方）
+const sourceLimit = () => Math.max(0, Math.min(MAX_SOURCE_CHARS, MAX_TOTAL_CHARS - totalChars()));
 
 function saveSources() {
   localStorage.setItem('nb-sources', JSON.stringify(sources));
@@ -692,7 +734,11 @@ function renderSources() {
   const empty = document.getElementById('empty-sources');
   const count = document.getElementById('src-count');
   count.textContent = `${sources.length} / ${MAX_SOURCES}`;
-  document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES;
+  const total = totalChars();
+  const totalEl = document.getElementById('src-total');
+  totalEl.textContent = `合計 ${total.toLocaleString()} / ${MAX_TOTAL_CHARS.toLocaleString()} 文字`;
+  totalEl.style.color = total > MAX_TOTAL_CHARS ? 'var(--red)' : '';
+  document.getElementById('btn-add-source').disabled = sources.length >= MAX_SOURCES || sourceLimit() === 0;
 
   const items = list.querySelectorAll('.source-item');
   items.forEach(el => el.remove());
@@ -740,7 +786,7 @@ document.getElementById('modal-close').addEventListener('click',  closeModal);
 document.getElementById('modal-cancel').addEventListener('click', closeModal);
 
 function openModal() {
-  if (sources.length >= MAX_SOURCES) return;
+  if (sources.length >= MAX_SOURCES || sourceLimit() === 0) return;
   document.getElementById('nb-source-title').value = '';
   document.getElementById('nb-source-text').value  = '';
   document.getElementById('file-name-display').textContent = '対応形式: .txt .md';
@@ -756,8 +802,9 @@ const confirmBtn  = document.getElementById('modal-confirm');
 
 function updateCharCount() {
   const len = textArea.value.length;
-  charCountEl.textContent = `${len.toLocaleString()} / 8,000`;
-  charCountEl.className = 'modal-char-count' + (len > MAX_SOURCE_CHARS ? ' over' : len > 6000 ? ' warn' : '');
+  const limit = sourceLimit();
+  charCountEl.textContent = `${len.toLocaleString()} / ${limit.toLocaleString()}` + (limit < MAX_SOURCE_CHARS ? '（合計の残り）' : '');
+  charCountEl.className = 'modal-char-count' + (len > limit ? ' over' : len > limit * 0.75 ? ' warn' : '');
   confirmBtn.disabled = len === 0;
 }
 textArea.addEventListener('input', updateCharCount);
@@ -770,7 +817,7 @@ document.getElementById('nb-file-input').addEventListener('change', async (e) =>
   const file = e.target.files[0];
   if (!file) return;
   const text = await file.text();
-  textArea.value = text.slice(0, MAX_SOURCE_CHARS);
+  textArea.value = text.slice(0, sourceLimit());
   document.getElementById('file-name-display').textContent = file.name;
   if (!document.getElementById('nb-source-title').value) {
     document.getElementById('nb-source-title').value = file.name.replace(/\.[^.]+$/, '');
@@ -780,7 +827,7 @@ document.getElementById('nb-file-input').addEventListener('change', async (e) =>
 });
 
 document.getElementById('modal-confirm').addEventListener('click', () => {
-  const text  = textArea.value.trim().slice(0, MAX_SOURCE_CHARS);
+  const text  = textArea.value.trim().slice(0, sourceLimit());
   if (!text) return;
   const title = document.getElementById('nb-source-title').value.trim() || `ソース ${sources.length + 1}`;
   sources.push({ title, text });
@@ -836,6 +883,11 @@ function showLoading(targets) {
 async function generate(mode) {
   if (sources.length === 0) {
     alert('ソースを追加してから生成してください。');
+    return;
+  }
+  // 保存済みの資料が合計の上限を超えているとき（旧版で追加した分など）は、送らずに止める
+  if (totalChars() > MAX_TOTAL_CHARS) {
+    alert(`資料の合計が ${MAX_TOTAL_CHARS.toLocaleString()} 文字を超えています（現在 ${totalChars().toLocaleString()} 文字）。資料を減らしてから生成してください。`);
     return;
   }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * トップの作品カタログ用メタデータ（公開日）を git の履歴から作る。
+ * トップの作品カタログ用メタデータ（公開日・更新日）を git の履歴から作る。
  *
  *   node scripts/gen-catalog-meta.mjs          # data/catalog-meta.json を書き出す
  *   node scripts/gen-catalog-meta.mjs --check  # 書き出さず、全カードに日付があるかだけ見る（無ければ非0）
@@ -55,6 +55,10 @@ if (shallow === 'true') {
   process.exit(2);
 }
 
+const lastUpdate = p => {
+  const stamp = execFileSync('git', ['log', '-1', '--format=%ct', '--', p], { encoding: 'utf8' }).trim();
+  return stamp && new Date((Number(stamp) + 9 * 3600) * 1000).toISOString().slice(0, 10);
+};
 const items = {};
 const missingFiles = [];
 for (const h of targets) {
@@ -66,13 +70,13 @@ for (const h of targets) {
   if (!out.length) out = log(['--diff-filter=A', '--format=%as']);
   if (!out.length) out = log(['--format=%as']);
   const added = out[out.length - 1];
-  if (added) items[h] = { added };
+  if (added) items[h] = { added, updated: lastUpdate(h.endsWith("/") ? decodeURI(h) : p) };
 }
 if (missingFiles.length) console.warn('△ 実体が無いリンク（日付なし）:', missingFiles.join(', '));
 
 const sorted = Object.fromEntries(Object.entries(items).sort(([a], [b]) => a.localeCompare(b)));
 writeFileSync(OUT, JSON.stringify({
-  _note: 'scripts/gen-catalog-meta.mjs が git 履歴から生成（手編集しない）。added = リポジトリへ初めて追加された日。',
+  _note: 'scripts/gen-catalog-meta.mjs が git 履歴から生成（手編集しない）。added = リポジトリへ初めて追加された日。updated = 作品ページの最終変更日（日本時間）。',
   items: sorted,
 }, null, 2) + '\n');
 console.log(`✅ ${OUT}: ${Object.keys(sorted).length} / ${targets.length} 件`);

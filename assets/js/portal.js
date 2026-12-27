@@ -16,13 +16,14 @@
 (function () {
   'use strict';
 
-  const META_URL = 'data/catalog-meta.json?v=20261114';
+  const META_URL = 'data/catalog-meta.json?v=20261225';
   const NEW_DAYS = 45;          // 公開からこの日数以内なら NEW 印
   const SORT_KEY = 'portal-cat-sort';
 
   // ── 辞書（data-pi18n*）。app.js の TRANS とは別に持つ（app.js を膨らませない） ──
   const DICT = {
     ja: {
+      'zr-nav-label': 'ロードマップの年度',
       'nav-zero1': 'ZERO-1', search: '検索', menu: 'メニュー', close: '閉じる',
       'search-open': 'サイト内検索を開く（/ キー）', 'menu-open': 'メニューを開く',
       'search-title': 'サイト内検索',
@@ -44,12 +45,12 @@
       'j-about': '👤 運営者', 'j-local': '🏙️ 地域', 'j-sports': '⚾ スポーツ', 'j-dashboard': '📊 ダッシュボード',
       'shelf-new': '🆕 新着', 'shelf-new-note': 'リポジトリへの追加日順', 'shelf-pick': '⭐ おすすめ', 'shelf-pick-note': '運営者のおすすめ',
       'cat-search-label': 'タイトル・説明で検索', 'cat-search-ph': 'タイトル・説明で絞り込み', 'cat-sort': '並べ替え',
-      'sort-default': 'おすすめ順', 'sort-new': '新着順', 'sort-name': '名前順',
+      'sort-default': 'おすすめ順', 'sort-new': '新着順', 'sort-updated': '更新日が新しい順', 'sort-name': '名前順',
       'g-all': 'すべて', 'g-board': 'ボードゲーム', 'g-puzzle': 'パズル', 'g-action': 'アクション',
       'g-sim': 'シミュレーション', 'g-card': 'カードゲーム', 'g-rpg': 'RPG', 'g-word': 'ことば・タイピング', 'g-ai': 'AI・実験',
       'cat-empty': '条件に合うゲームがありません。', 'cat-reset': '条件をクリア',
       count: (n, t) => `${t}作品中 ${n}作品を表示`,
-      'new-badge': 'NEW', 'mobile-badge': '📱 スマホ対応', added: d => `公開 ${d}`,
+      'new-badge': 'NEW', 'mobile-badge': '📱 スマホ対応', updated: d => `更新 ${d}`, added: d => `公開 ${d}`,
       more: '詳しく ▾', less: '閉じる ▴', 'to-top': 'ページの先頭へ',
       'res-game': 'ゲーム', 'res-tool': 'ツール', 'res-section': 'セクション',
       'res-none': '見つかりませんでした。別のことばで試してください。', 'res-count': n => `${n}件`,
@@ -79,12 +80,12 @@
       'j-about': '👤 About', 'j-local': '🏙️ Local', 'j-sports': '⚾ Sports', 'j-dashboard': '📊 Dashboard',
       'shelf-new': '🆕 New', 'shelf-new-note': 'by date added to the repo', 'shelf-pick': '⭐ Picks', 'shelf-pick-note': "author's picks",
       'cat-search-label': 'Search by title or description', 'cat-search-ph': 'Filter by title or description', 'cat-sort': 'Sort',
-      'sort-default': 'Recommended', 'sort-new': 'Newest', 'sort-name': 'Name',
+      'sort-default': 'Recommended', 'sort-new': 'Newest', 'sort-updated': 'Recently updated', 'sort-name': 'Name',
       'g-all': 'All', 'g-board': 'Board', 'g-puzzle': 'Puzzle', 'g-action': 'Action',
       'g-sim': 'Strategy', 'g-card': 'Cards', 'g-rpg': 'RPG', 'g-word': 'Words & typing', 'g-ai': 'AI & labs',
       'cat-empty': 'No games match these filters.', 'cat-reset': 'Clear filters',
       count: (n, t) => `Showing ${n} of ${t} games`,
-      'new-badge': 'NEW', 'mobile-badge': '📱 Mobile OK', added: d => `Added ${d}`,
+      'new-badge': 'NEW', 'mobile-badge': '📱 Mobile OK', updated: d => `Updated ${d}`, added: d => `Added ${d}`,
       more: 'More ▾', less: 'Less ▴', 'to-top': 'Back to top',
       'res-game': 'Game', 'res-tool': 'Tool', 'res-section': 'Section',
       'res-none': 'Nothing found. Try another word.', 'res-count': n => `${n} results`,
@@ -104,11 +105,125 @@
       'z-p3h': 'AI dev agents', 'z-p3': 'The same plan → build → verify agent team used for this site, on your desk',
       'z-p4h': 'Knowledge search & long-term memory', 'z-p4': 'Remembers notes and decisions and recalls them when needed',
       'z-p5h': 'Smart home', 'z-p5': 'Controlling lights and appliances (future idea)',
-      'z-road-title': 'Roadmap to 2030 (vision)', 'z-road-note': 'Plans change as development goes. Only finished items have a ✅.',
-      'z-r1': '✅ ZERO-1 Mobile released (on-device LLM, voice, tools, Air Touch)',
-      'z-r2': 'Desktop release (local + cloud, voice conversation)',
-      'z-r3': 'Long-term memory, knowledge search, dev agents built in',
-      'z-r4': 'Smart-home control — an assistant for everyday life',
+      'z-road-title': 'ZERO-1 Roadmap to 2030',
+      'z-road-note': 'From safe foundations to a development agent, AI teams, physical AI and a unified household assistant. Explore each year\'s goals.',
+      'zr-plan-note': 'This roadmap describes goals and concepts, not guarantees of completion, release, robot availability or pricing. Each phase depends on safety, quality and cost checks.',
+      'zr-nav-label': 'Roadmap years',
+      'zr-photo-2026': 'Safe development and verification environment (concept)',
+      'zr-photo-2027': 'Human and AI development agent working together (concept)',
+      'zr-photo-2028': 'Specialist AI team and local/cloud computing (concept)',
+      'zr-photo-learning': 'Learning and play support (supervised concept)',
+      'zr-photo-housework': 'Housework assistance — organizing towels (concept)',
+      'zr-photo-2030': 'ZERO-1 connects home, work and smart devices (concept)',
+      'zr-2026-step-0': 'Development request',
+      'zr-2026-step-1': 'Claude Code: implement & test',
+      'zr-2026-step-2': 'Codex: independent review',
+      'zr-2026-step-3': 'Verify evidence, quota and approval',
+      'zr-2026-end-0': 'Verified: run after approval',
+      'zr-2026-end-1': 'Unknown or failed: stop / fix',
+      'zr-2026-h0': 'Hallucination prevention',
+      'zr-2026-d0': 'Avoid invented facts; show evidence and what is unverified.',
+      'zr-2026-h1': 'Verified completion',
+      'zr-2026-d1': 'Report completion only after verifying files and actual results.',
+      'zr-2026-h2': 'CI quota monitoring',
+      'zr-2026-d2': 'Track GitHub Actions and Cloudflare quotas separately; block external CI when uncertain.',
+      'zr-2026-h3': 'Automated tests and dual review',
+      'zr-2026-d3': 'Claude Code implements and reviews first; Codex provides an independent second review.',
+      'zr-2026-h4': 'Windows and LLM stability',
+      'zr-2026-d4': 'Reduce memory pressure and startup failures; verify on real hardware.',
+      'zr-2026-h5': 'Voice quality',
+      'zr-2026-d5': 'Improve microphone-off behavior, recognition, unwanted speech and interruption.',
+      'zr-2026-goal': 'Build an AI that is truthful and safe to use.',
+      'zr-2026-figure': 'How it would work',
+      'zr-2026-gate': 'ZERO-1 Mobile is available. Desktop safety and real-device testing continue; unmet goals carry forward.',
+      'zr-2027-step-0': '“Fix this app”',
+      'zr-2027-step-1': 'Memory & knowledge → design',
+      'zr-2027-step-2': 'Approved isolated build & test',
+      'zr-2027-step-3': 'Independent review & evidence',
+      'zr-2027-end-0': 'Review results on PC or phone',
+      'zr-2027-end-1': 'Voice & family support',
+      'zr-2027-h0': 'AI development agent',
+      'zr-2027-d0': 'Support planning, implementation, testing and review with approval.',
+      'zr-2027-h1': 'Long-term memory',
+      'zr-2027-d1': 'Record past conversations and development experience for safe reuse.',
+      'zr-2027-h2': 'Knowledge Hub',
+      'zr-2027-d2': 'Search documents and technical notes; verify sources before answering.',
+      'zr-2027-h3': 'Natural voice interaction',
+      'zr-2027-d3': 'Support wake-up, interruption and waiting; use local AI for simple tasks and approved cloud AI for harder ones.',
+      'zr-2027-h4': 'Docker containers',
+      'zr-2027-d4': 'Package the runtime for easier migration and recovery on another PC or server.',
+      'zr-2027-h5': 'ZERO-1 Family and specialist AI',
+      'zr-2027-d5': 'Support family schedules, shopping and learning; introduce research and document specialists in stages.',
+      'zr-2027-goal': 'An AI you can delegate development tasks to.',
+      'zr-2027-figure': 'How it would work',
+      'zr-2027-gate': 'Target: at least 90% success in real-model task evaluation, zero false completion or unauthorized changes, evidence for all.',
+      'zr-2028-top': 'ZERO-1 orchestrator',
+      'zr-2028-team-0': 'Research AI',
+      'zr-2028-team-1': 'Development AI',
+      'zr-2028-team-2': 'Review AI',
+      'zr-2028-team-3': 'Documents & memory',
+      'zr-2028-team-4': 'Execution AI',
+      'zr-2028-team-5': 'AI Factory',
+      'zr-2028-bottom': 'Isolated runtime, approved GPU and simulated interfaces',
+      'zr-2028-h0': 'Multi-agent team',
+      'zr-2028-d0': 'Delegate research, development, review, memory and execution; manage permissions and budget.',
+      'zr-2028-h1': 'AI Factory',
+      'zr-2028-d1': 'Configure roles, tools and access; register specialists after approval.',
+      'zr-2028-h2': 'Approved self-improvement Level 4',
+      'zr-2028-d2': 'Analyze failures and test fixes in isolation; require independent review and human approval.',
+      'zr-2028-h3': 'Cloud GPU integration',
+      'zr-2028-d3': 'For heavy tasks, check cost and data transfer before using approved GPUs.',
+      'zr-2028-h4': 'Tiered long-term memory',
+      'zr-2028-d4': 'Organize memories by frequency while preserving retrieval, deletion and recovery.',
+      'zr-2028-h5': 'Robotics and smart-home interface',
+      'zr-2028-d5': 'Explore vendor-neutral APIs and ROS 2, starting with safe simulation.',
+      'zr-2028-goal': 'Specialist agents work together as a team.',
+      'zr-2028-figure': 'How it would work',
+      'zr-2028-gate': 'Verify zero out-of-scope actions, stop, recovery, backup and cost. No self-approval or hazardous physical action.',
+      'zr-2029-step-0': '“Help fold towels”',
+      'zr-2029-step-1': 'ZERO-1: check task and permissions',
+      'zr-2029-step-2': 'Safety gate: people, obstacles, capability',
+      'zr-2029-end-0': 'Safe & approved → limited action',
+      'zr-2029-end-1': 'Unknown or risky → stop and notify',
+      'zr-2029-h0': 'Explore domestic robots',
+      'zr-2029-d0': 'Compare cost, safety, maintenance and API support; trial only if suitable.',
+      'zr-2029-h1': 'Child activity support',
+      'zr-2029-d1': 'Support conversation, word games and reading under parental supervision.',
+      'zr-2029-h2': 'Learning support',
+      'zr-2029-d2': 'Support age-appropriate quizzes and language learning with a guardian.',
+      'zr-2029-h3': 'Laundry and household help',
+      'zr-2029-d3': 'Test low-risk supported tasks first, such as arranging and folding towels.',
+      'zr-2029-h4': 'Physical safety',
+      'zr-2029-d4': 'Limit motion, provide physical stop and safe shutdown on disconnect. Never delegate unsupervised childcare or hazardous tasks.',
+      'zr-2029-goal': 'Support real-world tasks only when safety conditions are met.',
+      'zr-2029-figure': 'How it would work',
+      'zr-2029-gate': 'Use ¥1 million or less as a planning benchmark; confirm price, capability, safety and family agreement. Availability and price are not guaranteed.',
+      'zr-2030-top': 'Family: PC, phone and voice',
+      'zr-2030-mid': 'ZERO-1 orchestrator: memory, permissions, safety',
+      'zr-2030-team-0': 'Development',
+      'zr-2030-team-1': 'Schedules',
+      'zr-2030-team-2': 'Learning & conversation',
+      'zr-2030-team-3': 'Devices & robots',
+      'zr-2030-bottom': 'Results, evidence and alerts → human approval',
+      'zr-2030-h0': 'Personal AI',
+      'zr-2030-d0': 'Understand approved preferences and experience; act as a personal assistant.',
+      'zr-2030-h1': 'AI development agent',
+      'zr-2030-d1': 'Assist across design, code, testing, documentation and review.',
+      'zr-2030-h2': 'Device and robot integration',
+      'zr-2030-d2': 'Connect approved devices through common permissions and supported controls.',
+      'zr-2030-h3': 'Household and family support',
+      'zr-2030-d3': 'Bring together schedules, shopping, learning and low-risk household help.',
+      'zr-2030-h4': 'Cross-device access',
+      'zr-2030-d4': 'Access the same ZERO-1 from PC, phone and voice; share memory with permissions.',
+      'zr-2030-goal': 'One AI supports work, family life and safe household tasks.',
+      'zr-2030-figure': 'How it would work',
+      'zr-2030-gate': 'Measure work and household time, satisfaction, safety, cost and recovery. Full autonomy or AGI is not guaranteed.',
+      'zr-2026-title': 'A safe development foundation',
+      'zr-2027-title': 'A practical AI development agent',
+      'zr-2028-title': 'Multi-agent AI and self-improvement',
+      'zr-2029-title': 'Physical AI integration',
+      'zr-2030-title': 'A unified household ZERO-1',
+      'zr-common': 'Across all years: privacy, scoped permissions, evidence, stop and recovery, cost controls, and final human approval.',
     },
   };
 
@@ -237,16 +352,17 @@
     if (!cat.grid) return;
     cat.cards = $$('.work-card', cat.grid).map((el, i) => ({
       el, i, href: cardHref(el), title: cardTitle(el), genre: el.dataset.category || 'other',
-      text: '', mobile: false, added: '',
+      text: '', mobile: false, added: '', updated: '',
     }));
     cat.cards.forEach(c => {
       c.text = buildIndex(c.el, 'game', c.href);
-      // 「スマホ対応」は作者自身の説明（カード文・案内データ）に書いてあるものだけ
-      c.mobile = /スマホ|スマートフォン|モバイル|タッチ操作|mobile|smartphone|touch/.test(c.text);
+      // 「スマホ対応」は、タッチで開始と基本操作を確かめて案内データに mobile:true を付けた作品だけ。
+      // 説明文の語で判定すると、表示言語で結果が変わり、誤判定も出る（#462）
+      c.mobile = !!(window.AGENT_DATA?.GAMES || []).find(x => x.href === c.href)?.mobile;
     });
 
     const saved = store.get(SORT_KEY);
-    if (saved === 'new' || saved === 'name') cat.sort = saved;
+    if (saved === 'updated' || saved === 'new' || saved === 'name') cat.sort = saved;
     const sortSel = $('#portal-cat-sort');
     if (sortSel) {
       sortSel.value = cat.sort;
@@ -315,6 +431,13 @@
           const b = document.createElement('span'); b.className = 'portal-badge portal-badge-new'; b.textContent = t('new-badge'); meta.appendChild(b);
         }
         const d = document.createElement('span'); d.className = 'portal-badge portal-badge-date'; d.textContent = t('added', c.added); meta.appendChild(d);
+        if (c.updated) {
+          const u = document.createElement('time');
+          u.className = 'portal-badge portal-badge-updated';
+          u.dateTime = c.updated;
+          u.textContent = t('updated', c.updated);
+          meta.appendChild(u);
+        }
       }
       if (c.mobile) {
         const m = document.createElement('span'); m.className = 'portal-badge'; m.textContent = t('mobile-badge'); meta.appendChild(m);
@@ -341,6 +464,7 @@
     });
     const order = cat.cards.slice();
     if (cat.sort === 'new') order.sort((a, b) => (b.added || '').localeCompare(a.added || '') || a.i - b.i);
+    else if (cat.sort === 'updated') order.sort((a, b) => b.updated.localeCompare(a.updated) || a.i - b.i);
     else if (cat.sort === 'name') order.sort((a, b) => a.title.localeCompare(b.title, lang === 'ja' ? 'ja' : lang === 'zh' ? 'zh' : lang === 'ko' ? 'ko' : 'en') || a.i - b.i);
     else order.sort((a, b) => a.i - b.i);
     const frag = document.createDocumentFragment();
@@ -382,7 +506,8 @@
     h.textContent = c.title;
     body.append(k, h);
     if (c.added) {
-      const d = document.createElement('span'); d.className = 'portal-mini-date'; d.textContent = t('added', c.added); body.appendChild(d);
+      const d = document.createElement('span'); d.className = 'portal-mini-date'; d.textContent = t('added', c.added); if (c.updated) d.textContent += ' · ' + t('updated', c.updated);
+      body.appendChild(d);
     }
     a.appendChild(body);
     return a;
@@ -582,11 +707,12 @@
       cat.cards.forEach(c => {
         const a = items[c.href] && items[c.href].added;
         c.added = (typeof a === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a)) ? a : '';
+        const u = items[c.href]?.updated;
+        c.updated = /^\d{4}-\d{2}-\d{2}$/.test(u) ? u : '';
       });
     } catch (e) {
       // 取れなければ日付なし（新着順は既定の並びのまま、NEW も出さない）。偽の日付は作らない
-      const sel = $('#portal-cat-sort option[value="new"]');
-      if (sel) sel.disabled = true;
+      $$('#portal-cat-sort option[value="new"], #portal-cat-sort option[value="updated"]').forEach(option => { option.disabled = true; });
     }
     renderCardMeta();
     renderShelves();
@@ -628,7 +754,7 @@
     if (window.__PORTAL_TEST) {
       window.PORTAL_DEBUG = {
         state: () => ({ q: cat.q, genre: cat.genre, sort: cat.sort, shown: cat.cards.filter(c => !c.el.classList.contains('hidden')).length, total: cat.cards.length }),
-        dates: () => cat.cards.map(c => ({ href: c.href, added: c.added })),
+        dates: () => cat.cards.map(c => ({ href: c.href, added: c.added, updated: c.updated })),
         openSearch: () => search.open && search.open(),
         lang: () => lang,
       };

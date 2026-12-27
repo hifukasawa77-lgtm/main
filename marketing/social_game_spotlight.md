@@ -47,7 +47,7 @@ Free in your browser, no install required.
 ```
 🗡️ ファーレンクエスト
 
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -59,7 +59,7 @@ Canvas APIで作ったトップビューRPG
 ```
 🗡️ FAHREN QUEST
 
-Top-down RPG built with Canvas API
+Seamless-world action RPG with 8 dungeons, combos, dodges, levelling and quests. Mobile friendly
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -70,7 +70,7 @@ Free in your browser, no install required.
 ### game-zelda-bsky-ja
 ```
 🗡️ ファーレンクエスト
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
 #ブラウザゲーム #個人開発 #RPG
@@ -957,7 +957,7 @@ Free in your browser, no install required.
 ```
 🀄 三国志・天下三分
 
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -969,7 +969,7 @@ Free in your browser, no install required.
 ```
 🀄 Sanguo: Three Kingdoms
 
-Three Kingdoms strategy sim: 8 scenarios, 10 factions, hex battles
+Three Kingdoms strategy sim: 8 eras, 49 cities, 23 factions, hex battles
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -980,7 +980,7 @@ Free in your browser, no install required.
 ### game-sanguo-bsky-ja
 ```
 🀄 三国志・天下三分
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
 #ブラウザゲーム #個人開発 #シミュレーションゲーム
@@ -1231,13 +1231,13 @@ Free in your browser, no install required.
 #ブラウザゲーム #個人開発 #ボードゲーム
 ```
 
-## 百鬼演武録 / Hyakki Enburok (`hyakki`)
+## 百鬼演武録 / Hyakki Enburoku (`hyakki`)
 
 ### game-hyakki-x-ja
 ```
 ⚔️ 百鬼演武録
 
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1247,9 +1247,9 @@ Free in your browser, no install required.
 
 ### game-hyakki-x-en
 ```
-⚔️ Hyakki Enburok
+⚔️ Hyakki Enburoku
 
-Japanese-style 2D fighting game — blind swordsman vs demon thief
+Japanese-style 2D fighting game — 8 fighters, arcade, versus and training
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1260,7 +1260,7 @@ Free in your browser, no install required.
 ### game-hyakki-bsky-ja
 ```
 ⚔️ 百鬼演武録
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
 #ブラウザゲーム #個人開発 #アクションゲーム

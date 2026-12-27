@@ -73,19 +73,23 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 
 | 変更したファイル | 必須検査 |
 |---|---|
-| `sengoku.html` | `node scripts/verify-sengoku-boot.mjs` / `node scripts/verify-castle-csv.mjs` / `node scripts/verify-castle-layouts.mjs` / `node scripts/verify-map-assets.mjs` / `node scripts/verify-force-list.mjs` / `node scripts/verify-sengoku-balance.mjs` / `node scripts/verify-known-bug-patterns.mjs` |
-| `sanguo.html` | `node scripts/verify-sanguo-boot.mjs` / `node scripts/verify-known-bug-patterns.mjs` |
-| `taihei.html` | `node scripts/verify-taihei-boot.mjs` / `node scripts/verify-taihei-balance.mjs` |
-| `genpei.html` | `node scripts/verify-genpei-boot.mjs` / `node scripts/verify-genpei-balance.mjs` / `node scripts/verify-genpei-kyoten.mjs` |
-| `bakumatsu.html` / `game.js` / `bakumatsu.css` / `bakumatsu-guide.js` | `node scripts/verify-bakumatsu-map.mjs` ＋ `node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 8`（複数の `--seed` で。無限ループ型の固まりは操作しないと出ない） |
+| `sengoku.html` | `node scripts/verify-sengoku-boot.mjs` / `node scripts/verify-castle-csv.mjs` / `node scripts/verify-castle-layouts.mjs` / `node scripts/verify-map-assets.mjs` / `node scripts/verify-force-list.mjs` / `node scripts/verify-sengoku-balance.mjs` / `node scripts/verify-known-bug-patterns.mjs` / `node scripts/verify-sengoku-affiliation.mjs` / `node scripts/verify-sengoku-presentation.mjs` |
+| `sanguo.html` | `node scripts/verify-sanguo-boot.mjs` / `node scripts/verify-sanguo-plus.mjs` / `node scripts/verify-sanguo-history.mjs` / `node scripts/verify-known-bug-patterns.mjs` |
+| `taihei.html` / `assets/taihei/`（js・css・map） | `node scripts/verify-taihei-boot.mjs`（`--inject` で故障注入）/ `node scripts/verify-taihei-balance.mjs` |
+| `genpei.html`・`assets/genpei/` | `node scripts/verify-genpei-boot.mjs` / `node scripts/verify-genpei-plus.mjs`（`--inject` で故障注入）/ `node scripts/verify-genpei-balance.mjs` / `node scripts/verify-genpei-kyoten.mjs` |
+| `bakumatsu.html` / `assets/bakumatsu/` / `bakumatsu.css` / `bakumatsu-character-*.js` | `node scripts/verify-bakumatsu-map.mjs` / `node scripts/verify-bakumatsu-plus.mjs`（どちらも `--inject` で故障注入）/ `node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs` ＋ `node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 8`（複数の `--seed` で。無限ループ型の固まりは操作しないと出ない） |
 | `index.html` / `assets/css/portal.css` / `assets/js/portal.js` / `assets/css/main.css`（トップページ） | `node scripts/verify-portal.mjs`（`--inject` で故障注入4種）＋ `node scripts/gen-catalog-meta.mjs --check`（カードを足したら引数なしで再生成・**浅いクローンでは拒否**）＋ `python3 scripts/gen-top-thumbs.py --check`（カードの画像を足したら引数なしで軽量版を生成） |
 | `sw.js` | `node scripts/verify-service-worker.mjs` |
 | `assets/js/frame-guard.js` / `scripts/security-baseline.mjs`（全ページのセキュリティ基礎線） | `node scripts/security-baseline.mjs`（`--inject` で故障注入）/ `node scripts/verify-frame-guard.mjs`（実ブラウザ。`--inject` で故障注入） |
 | `cloudflare-worker/request-security.js` / `cloudflare-worker/security-monitor.js` / `cloudflare-worker/gemini-proxy.js` / `cloudflare-worker/notebook-worker.js` | `node --test tests/security.test.mjs`（遮断・シスログ・通知・IP遮断・ページ通報） |
 | `zero-1-mobile.html` / `assets/js/zero1-worker.js` / `assets/js/zero1-tools.js` | `node scripts/verify-zero1-mobile.mjs` / `node scripts/verify-service-worker.mjs` |
 | `assets/js/gesture-pointer.js` | `node scripts/verify-gesture-pointer.mjs` |
+| `fahren_quest.html` / `assets/fahren/**` / `scripts/bake-fahren-art.mjs` | `node scripts/verify-fahren-quest.mjs`（`--inject` で故障注入） |
 | `synth-eq.html` | `node scripts/verify-synth-eq.mjs` |
 | `qr-scanner.html` / `assets/qr-scanner/ui.css`（QR・バーコードの読み取り／作成） | `node scripts/verify-qr-scanner.mjs`（`--inject` で故障注入7種） |
+| `notebook.html`（AI Notebook・貼り付けた本文を外部のAIへ送る） | `node scripts/verify-notebook.mjs`（`--inject` で故障注入12種） |
+| `kotonoha.html` / `kotonoha-lang.js`（ことのは・自作言語の学習環境） | `node scripts/verify-kotonoha.mjs`（`--inject` で故障注入10種／`--core-only` は言語コアのみでブラウザ不要） |
+| `hyakki.html` / `assets/hyakki/`（百鬼演武録） | `node scripts/verify-hyakki.mjs`（`--inject` で故障注入11種） |
 | `receipt-ocr.html` | `node scripts/verify-receipt-ocr.mjs`（OCRの精度に手を入れたら `--ocr` も） |
 | `oshikatsu.html` | `node scripts/verify-oshikatsu.mjs`（見た目を変えたら `--shots DIR` で撮って目視。`--inject` で故障注入） |
 | `health-log.html` / `health-log.webmanifest`（ヘルスログ・PWA） | `node scripts/verify-health-log.mjs`（`--inject` で故障注入6種）＋ `node scripts/verify-service-worker.mjs`（SW事前キャッシュ・通知タップに触れたとき） |

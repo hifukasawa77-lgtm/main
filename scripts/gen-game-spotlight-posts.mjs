@@ -122,6 +122,6 @@ function main() {
 }
 
 // 直接実行されたときだけ生成する（verify-social-posts.mjs から import して buildSpotlights だけ使えるように）
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   main();
 }
