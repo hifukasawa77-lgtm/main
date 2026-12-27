@@ -104,7 +104,7 @@
 | `js/province-shapes.js` | `scripts/genpei-media/bake-provinces.py` の自動生成（手で直さない）。拠点の国・位置を変えたら焼き直す |
 | 日本地図の地形・川・街道 | 戦国風雲記の `assets/sengoku/map/`・`assets/js/sengoku-map-*.js` を共用 |
 
-- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文。変えたら `genpei.html` の `?v=` を上げる
+- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文／`js/saga.js` 因縁と成長（遺児15人の顔は父兄の絵を左右に返して使う）／`js/onshou.js` 恩賞と所領。変えたら `genpei.html` の `?v=` を上げる
 - 名乗りの文は創作。史料の引用ではない
 
 ## 再生成について

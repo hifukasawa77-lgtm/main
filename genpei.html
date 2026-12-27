@@ -124,10 +124,12 @@
 <script src="assets/js/sengoku-map-network.js?v=3"></script>
 <script src="assets/genpei/js/province-shapes.js?v=1"></script>
 <script src="assets/genpei/js/gfx.js?v=1"></script>
-<script src="assets/genpei/js/nanori.js?v=1"></script>
+<script src="assets/genpei/js/nanori.js?v=2"></script>
 <script src="assets/genpei/js/sfx.js?v=1"></script>
 <script src="assets/genpei/js/movies.js?v=1"></script>
-<script src="assets/genpei/js/duel.js?v=1"></script>
+<script src="assets/genpei/js/duel.js?v=2"></script>
+<script src="assets/genpei/js/saga.js?v=1"></script>
+<script src="assets/genpei/js/onshou.js?v=1"></script>
 <script>
 'use strict';
 
@@ -489,9 +491,12 @@ const GENERALS = [
   ['kikuchi_takanao','菊池隆直', 'taira', 62, 60, 60, 52, 46, 50, 1130, 1185],
   ['jo_sukemochi',   '城助職',   'taira', 66, 64, 66, 48, 44, 40, 1150, 1201],
   ['satake_hideyoshi','佐竹秀義','taira', 60, 62, 60, 50, 52, 42, 1151, 1226],
+  // 遺児・兄弟（saga.js）。父兄が一騎打ちで討たれたときだけ世に出る
+  ...GENPEI_SAGA.HEIRS,
 ].map(([id, jp, faction, sotsu, kisha, tachi, chiryaku, kakaku, suiren, born, died]) =>
   ({ id, jp, faction, sotsu, kisha, tachi, chiryaku, kakaku, suiren, born, died }));
 const GEN_BY_ID = Object.fromEntries(GENERALS.map((g) => [g.id, g]));
+for (const h of GENPEI_SAGA.HEIRS) Object.assign(GEN_BY_ID[h[0]], { heirOf: h[11], rel: h[12] });
 
 /* 前史人物（要件 M-42）。1180年より前に世を去っており盤面には出ない。
  * ★武将データを持たせない。列伝の本文でだけ言及し、勢力どうしの因縁を説明する。 */
@@ -760,16 +765,19 @@ const Rule = {
     const hv = RULE.econ.harvest[Rule.seasonOf(state.month)];
     // ★勅許は「ログの飾り」にしない。国府の税率に倍率として効かせる
     const tax = RULE.econ.taxRate * (Rule.hasShugoJito(state, fid) ? RULE.econ.shugoJitoMul : 1);
-    let food = 0, gold = 0, levy = 0, troops = 0;
+    let food = 0, gold = 0, levy = 0, troops = 0, fed = 0;
+    // ★武士団に与えた所領は、収入の3割が団のもの。そのぶん、そこの兵は団が養う
+    const fiefs = ONSHOU.set(state, fid);
     for (const k of Rule.ownedKyoten(state, fid)) {
-      const famine = 1 - Rule.famineCoef(state, k.province);
-      if (k.type === 'shoen' || k.type === 'mura') food += k.scale * hv * famine;
-      if (k.type === 'machi') gold += k.scale * 0.4;
-      if (k.type === 'sekisho') gold += k.scale * 0.02;
-      if (k.type === 'kokufu') { gold += k.scale * tax; levy += k.scale * RULE.econ.levyMul; }
+      const famine = 1 - Rule.famineCoef(state, k.province), fief = fiefs.has(k.id), cut = fief ? 1 - RULE.hoko.shinonShare : 1;
+      if (k.type === 'shoen' || k.type === 'mura') food += k.scale * hv * famine * cut;
+      if (k.type === 'machi') gold += k.scale * 0.4 * cut;
+      if (k.type === 'sekisho') gold += k.scale * 0.02 * cut;
+      if (k.type === 'kokufu') { gold += k.scale * tax * cut; levy += k.scale * RULE.econ.levyMul; }
       troops += state.kyoten[k.id].garrison;
+      if (fief) fed += state.kyoten[k.id].garrison;
     }
-    const upkeep = troops * RULE.econ.foodPerTroop;
+    const upkeep = (troops - fed) * RULE.econ.foodPerTroop;
     return {
       food: Math.round(food), gold: Math.round(gold), levyCap: Math.round(levy),
       upkeep: Math.round(upkeep), net: Math.round(food - upkeep), troops,
@@ -897,6 +905,7 @@ const Rule = {
       ['朝敵', f.choteki ? H.chotekiAdd : 0],
       ['本領が敵手に', homeLost ? H.homeLostAdd : 0],
       ['本領安堵', b.ando ? -H.andoSub : 0],
+      ['所領', ONSHOU.decay(b)],
       ['名分', -(Rule.calcMeibun(state, b.faction) / RULE.meibun.max) * H.meibunSub],
     ].filter((x) => x[1] !== 0);
     return { total: parts.reduce((s2, x) => s2 + x[1], 0), parts };
@@ -1043,12 +1052,14 @@ function migrateState(state) {
   // 一騎打ちで討たれた将（二度と出ない）と、捕らわれて戻れない将（その巡まで出ない）
   if (!state.fallen || typeof state.fallen !== 'object') state.fallen = {};
   if (!state.absent || typeof state.absent !== 'object') state.absent = {};
+  // 因縁・成長（saga.js）と、武士団の所領（onshou.js）
+  SAGA.migrate(state); ONSHOU.migrate(state);
   return state;
 }
 
 /* その将が、いま戦に出られるか */
 function genAvailable(state, g) {
-  if (g.born > state.year || g.died < state.year) return false;
+  if (g.born > state.year || g.died < state.year || !SAGA.born(state, g)) return false;
   if (state.fallen && Object.prototype.hasOwnProperty.call(state.fallen, g.id)) return false;
   return !(state.absent && Object.prototype.hasOwnProperty.call(state.absent, g.id) && state.absent[g.id] > state.turn);
 }
@@ -1058,6 +1069,7 @@ function isLord(state, g) { return !!g && Object.values(state.factions).some((f)
 function applyDuelCampaign(state, r, mySide) {
   if (!r || !r.accepted) return;
   recordDuelResult(state, r.winGenId, r.loseGenId);
+  const settle = () => SAGA.onDuel(state, r);
   const lose = GEN_BY_ID[r.loseGenId], win = GEN_BY_ID[r.winGenId], me = state.faction, mine = r.win === mySide;
   if (!lose) return;
   if (r.death) { state.fallen[lose.id] = { y: state.year, m: state.month, by: win ? win.id : null }; pushLog(state, `${lose.jp}、一騎打ちに斃れる${win ? '。討ったのは' + win.jp : ''}`); }
@@ -1066,6 +1078,7 @@ function applyDuelCampaign(state, r, mySide) {
     if (mine) state.factions[me].gold += RULE.duel.ransom;
     pushLog(state, `${win.jp}、${lose.jp}を生け捕る。身代の金${RULE.duel.ransom}を得た`);
   } else if (r.fate === 'spare' && mine) addRep(state, me, RULE.duel.spareRep, `${win.jp}、${lose.jp}を見逃す。情けを知る武士よと評判になる`);
+  settle();
 }
 
 function pushLog(state, text) {
@@ -1251,9 +1264,9 @@ function grantShinon(state, fid, bandId, kyotenId) {
   const b = state.bands[bandId], st = state.kyoten[kyotenId];
   if (!b || b.faction !== fid) return { ok: false, why: '麾下の武士団ではない' };
   if (!st || st.owner !== fid) return { ok: false, why: '自勢力の拠点ではない' };
-  if (Object.values(state.bands).some((x) => x.shinon === kyotenId)) return { ok: false, why: 'その所領は他の団へ与えている' };
-  b.shinon = kyotenId; b.debt = 0;
-  b.hoko = clamp(b.hoko + RULE.hoko.shinonGain, 0, 100);
+  const gain = ONSHOU.grantGain(b, kyotenId), g = ONSHOU.give(state, fid, bandId, kyotenId);
+  if (!g.ok) return g;
+  b.hoko = clamp(b.hoko + gain, 0, 100);
   pushLog(state, `${b.nameJP}に${DATA.kyotenById[kyotenId].jp}を宛て行った`);
   if (fid === state.faction && typeof checkAchievementsEvent === 'function') checkAchievementsEvent('reward_granted', {});
   return { ok: true };
@@ -1261,7 +1274,7 @@ function grantShinon(state, fid, bandId, kyotenId) {
 function purgeBand(state, fid, bandId) {
   const b = state.bands[bandId];
   if (!b || b.faction !== fid) return { ok: false, why: '麾下の武士団ではない' };
-  b.faction = null; b.hoko = 0; b.debt = 0; b.ando = false; b.shinon = null;
+  b.faction = null; b.hoko = 0; b.debt = 0; b.ando = false; b.shinon = null; b.fiefs = [];   // 誅した団の所領は主へ戻る
   addRep(state, fid, RULE.rep.purge);
   for (const o of Rule.bandsOf(state, fid)) o.hoko = clamp(o.hoko - 5, 0, 100);
   pushLog(state, `${b.nameJP}を誅した——味方の胸に疑いが残る`);
@@ -1277,7 +1290,8 @@ function tryRecruit(state, fid, bandId, gift) {
   if (c.score > RULE.recruit.threshold * (1 + (Math.random() * 2 - 1) * RULE.recruit.jitter)) {
     const from = b.faction;
     b.faction = fid; b.hoko = RULE.hoko.joinHoko; b.debt = b.troops * RULE.debt.onJoin;
-    b.ando = false; b.shinon = null;
+    b.ando = false;
+    if (from) ONSHOU.leave(state, b, from, fid); else { b.fiefs = []; b.shinon = null; }
     f.alive = true;
     // 他家の麾下を剥がすのは京では不義と見られる
     if (from) addRep(state, fid, RULE.recruit.poachRep);
@@ -1452,11 +1466,14 @@ function endTurn(state, audio) {
       const m = Rule.calcMeibun(state, fid);
       if (m > best) { best = m; to = fid; }
     }
-    b.faction = to; b.hoko = to ? 35 : 0; b.ando = false; b.debt = 0; b.shinon = null;
+    b.faction = to; b.hoko = to ? 35 : 0; b.ando = false; b.debt = 0;
     if (was === state.faction || to === state.faction) {
       pushLog(state, to ? `${b.nameJP}が${FACTIONS[to].jp}へ寝返った` : `${b.nameJP}が離反した`);
     }
+    ONSHOU.leave(state, b, was, to);
   }
+  // 7b. 所領の兵が増え、奪われた所領は恨みになる
+  ONSHOU.tick(state);
   // 8. 朝敵の期限切れ
   for (const fid of Object.keys(FACTIONS)) {
     const f = state.factions[fid];
@@ -1505,6 +1522,7 @@ function endTurn(state, audio) {
   state.month++;
   if (state.month > 12) { state.month = 1; state.year++; }
   state.turn++;
+  SAGA.tick(state);   // 遺児が世に出る。恩を受けた将が訪ねてくる
   // 13. 勝敗（★2人対戦ではhumanFactions全員について判定する。checkVictoryはstate.factionを見る
   //     実装のため、一時的に切り替えて呼ぶ——checkVictory自体は改修しない）
   let v;
@@ -1712,7 +1730,7 @@ function loadMap() {
   });
 }
 function loadPortraits() {
-  const ids = [...GENERALS.map((gen) => gen.id), ...Object.values(PREHISTORY_PORTRAIT_IDS)];
+  const ids = [...GENERALS.filter((gen) => !gen.heirOf).map((gen) => gen.id), ...Object.values(PREHISTORY_PORTRAIT_IDS)];
   const jobs = ids.map((id) => new Promise((resolve) => {
     const img = new Image();
     img.onload = () => { ASSETS.portraits[id] = img; resolve(true); };
@@ -1720,6 +1738,8 @@ function loadPortraits() {
     img.src = PORTRAIT_ROOT + id + '.webp';
   }));
   return Promise.all(jobs).then((loaded) => {
+    // 遺児は父兄の面影。左右を返して使う
+    for (const gen of GENERALS) if (gen.heirOf && ASSETS.portraits[gen.heirOf]) ASSETS.portraits[gen.id] = ASSETS.portraits[gen.heirOf];
     ASSETS.portraitsReady = true;
     return loaded.filter(Boolean).length;
   });
@@ -2135,6 +2155,7 @@ function drawPortrait(ctx, gen, x, y, size) {
   if (portrait && portrait.naturalWidth) {
     ctx.save(); ctx.translate(x, y);
     ctx.beginPath(); ctx.roundRect(-size, -size, size * 2, size * 2, size * 0.12); ctx.clip();
+    if (gen.heirOf) ctx.scale(-1, 1);
     ctx.drawImage(portrait, -size, -size, size * 2, size * 2);
     ctx.restore();
     ctx.save(); ctx.translate(x, y);
@@ -2270,6 +2291,13 @@ class Backdrop {
 /* ============================================================================
  * 6. シーン（タイトル〜勢力選択）
  * ========================================================================== */
+/* 因縁と成長・恩賞と所領。規則と画面は assets/genpei/js/{saga,onshou}.js */
+const KIT = { txt, frame, button, hit, portrait: drawPortrait, kamon: drawKamon, sfx: (n, o) => SFX.play(n, o), live: announce };
+const SAGA = GENPEI_SAGA.make({ GEN: GEN_BY_ID, FACTIONS, log: pushLog, isLord, available: genAvailable, rep: addRep, kit: KIT });
+const ONSHOU = GENPEI_ONSHOU.make({
+  DATA, RULE, GEN: GEN_BY_ID, TYPE: KYOTEN_TYPE, Scene: GameKit.Scene, kit: KIT, log: pushLog, rep: addRep, grant: grantShinon, backdrop: () => new Backdrop(),
+  owned: (st, fid) => Rule.ownedKyoten(st, fid), achieve: (n, o) => { if (typeof checkAchievementsEvent === 'function') checkAchievementsEvent(n, o); },
+});
 class BootScene extends GameKit.Scene {
   enter(g) {
     this.msg = 'データを読み込んでいます / Loading';
@@ -2652,6 +2680,14 @@ const HELP_PAGES = [
     '◆ 三の段 組討ち: 針が中央に来た瞬間に押し込む。勝てば、討ち取る・生け捕る・見逃すを選べる',
     '◆ 討った将は二度と現れない。味方も同じ。キーは 1〜4・矢印・Space、Esc でおまかせ',
   ] },
+  { title: '恩賞・因縁・成長', en: 'Rewards, Bonds & Growth', lines: [
+    '◆ 勝ち戦のあとは「恩賞の沙汰」。武士団の手柄に見合う賞（所領・金・感状）を与える。不公平な裁きは恨みを生む',
+    '◆ 所領を与えた武士団は奉公が落ちにくく、兵を養って守る。ただし収入の3割を取り、背けば土地ごと去る',
+    '◆ 「人事」の新恩で土地を選んで与え、召上で取り戻せる（奉公は大きく下がる）',
+    '◆ 将を討つと、その子や兄弟が仇を狙って挑んでくる。見逃した将は、やがて恩を返しに来ることがある',
+    '◆ 将は合戦で武功を積み、よく使った腕が伸びる。「列伝」で因縁を見て、先に出陣する寵将を3人まで選べる',
+    '◆ 主従や兄弟など、絆のある将の隊を隣り合わせると、攻めが1割強まる',
+  ] },
   { title: '難易度', en: 'Difficulty', lines: [
     '◆ 新規開始時にAIの難易度を選べる（易しい・標準・難しい）',
     '◆ 難しいほどAIは名分・兵力を早く伸ばし、より積極的に出兵してくる',
@@ -2813,7 +2849,7 @@ class MapScene extends GameKit.Scene {
     this.sel = mine.length ? mine[0].id : null;
     this.listScroll = 0;
     this.notice = null; this.noticeT = 0;
-    this.panel = null; this.panelScroll = 0; this.panelButtons = [];
+    this.tale = null; this.panel = null; this.panelScroll = 0; this.panelButtons = [];
     this.cmdButtons = this._layoutCommands();
     this.helpBtn = { id: 'help', x: L.bar.x + L.bar.w - 26, y: L.bar.y + 1, w: 24, h: 24, jp: '？', font: '600 13px "Hiragino Mincho ProN", serif', radius: 4 };
     this.bgmBtn = { id: 'bgm', x: L.bar.x + L.bar.w - 54, y: L.bar.y + 1, w: 24, h: 24, jp: BGM.enabled ? '♪' : '🔇', font: '600 13px sans-serif', radius: 4 };
@@ -3158,6 +3194,9 @@ class MapScene extends GameKit.Scene {
       this.provCam.cy = this.provPan.cy - (p.y - this.provPan.y) / (s * mapAspect());
       this._clampProvCam();
     }
+    // 因縁や成長の場面。地図に重ねて一枚ずつ
+    if (this.tale) { this.tale.update(dt, g.input); if (this.tale.done) this.tale = null; return; }
+    if (!this.help.open && !this.panel && !this.state.result && (this.tale = SAGA.next(this.state))) return;
     if (this._suppressClick) { this._suppressClick = false; return; }
     if (this._touchPinch || this._provTouchPinch || performance.now() < (this._touchSuppressUntil || 0)) return;
 
@@ -3297,6 +3336,7 @@ class MapScene extends GameKit.Scene {
     }
     if (this.panel) this._drawPanel(ctx, g);
     if (this.state.result) this._drawResult(ctx);
+    if (this.tale) this.tale.draw(ctx, g.input);
     if (this.help.open) drawHelpOverlay(ctx, this.help);
   }
 
@@ -3588,12 +3628,15 @@ class MapScene extends GameKit.Scene {
     // ★プレイヤーの出兵はヘックス合戦へ。AI 同士は applyActions の自動解決のまま
     st.achieveStats.armyMarchedCount++;
     if (typeof checkAchievementsEvent === 'function') checkAchievementsEvent('army_marched', { fid: me });
-    g.changeScene(new BattleScene(st, { fid: me, from: src.id, to: k.id, troops }, (res) => {
+    const field = new BattleScene(st, { fid: me, from: src.id, to: k.id, troops }, (res) => {
+      SAGA.afterBattle(st, field.b, res);
+      let claims = [];
       st.kyoten[src.id].garrison = Math.max(0, st.kyoten[src.id].garrison - troops);
       if (res.winner === 'atk') {
         // ★占領は captureKyoten を通す。恩賞の約束・寺社領接収の名分・ログがここに集まっている
         captureKyoten(st, me, k.id, Math.max(1, res.atkLeft || Math.round(troops * 0.5)));
         addRep(st, me, RULE.rep.greatVictory);
+        claims = ONSHOU.claims(st, field.b);
       } else {
         // 敗れた寄手の生き残りは本領へ引き揚げる。守りも削れた分だけ減る
         st.kyoten[src.id].garrison += Math.max(0, Math.round((res.atkLeft || 0) * 0.6));
@@ -3601,8 +3644,12 @@ class MapScene extends GameKit.Scene {
         st.kyoten[k.id].garrison = Math.max(0, Math.round(res.defLeft || 0) - k.defense * 4);
         pushLog(st, `${k.jp}を攻めあぐねた`);
       }
-      game.changeScene(new MapScene(st));
-    }));
+      const back = () => game.changeScene(new MapScene(st));
+      // 勝ち戦のあとは、評定の場で手柄を裁く
+      if (claims.length) game.changeScene(new ONSHOU.Court({ st, claims, first: k.id, title: `恩賞の沙汰　${k.jp}の戦`, back }));
+      else back();
+    });
+    g.changeScene(field);
   }
 
   /* 攻め手になれる自勢力の拠点（隣接かつ兵の多い順の先頭） */
@@ -3710,7 +3757,8 @@ class MapScene extends GameKit.Scene {
       case 'close':   this.panel = null; return;
       case 'levy':    r = levy(st, me, b.arg, 500); this._notice(r.ok ? `${DATA.kyotenById[b.arg].jp} で ${r.n} 名を徴発した` : `徴兵できない — ${r.why}`); break;
       case 'ando':    r = grantAndo(st, me, b.arg); this._notice(r.ok ? `${st.bands[b.arg].nameJP}の本領を安堵した` : `安堵できない — ${r.why}`); break;
-      case 'shinon':  r = grantShinon(st, me, b.arg, b.arg2); this._notice(r.ok ? '新恩を宛て行った' : `与えられない — ${r.why}`); break;
+      case 'shinon':  this.panel = null; g.changeScene(new ONSHOU.Court({ st, grant: true, claims: [{ band: b.arg, gen: null, merit: 0, m: 0, say: [], gold: 0 }], title: '新恩を与える', back: () => { const m = new MapScene(st); g.changeScene(m); m.panel = 'jinji'; } })); return;
+      case 'recall':  r = ONSHOU.recall(st, me, b.arg); this._notice(r.ok ? `${DATA.kyotenById[r.kid].jp}を召し上げた` : `できない — ${r.why}`); break;
       case 'purge':   r = purgeBand(st, me, b.arg); this._notice(r.ok ? '誅した' : `できない — ${r.why}`); break;
       case 'donate':  r = donateCourt(st, me); this._notice(r.ok ? `院へ献納した（朝廷支持 ${Math.round(st.factions[me].courtInfluence)}）` : `献納できない — ${r.why}`); break;
       case 'choteki': r = declareChoteki(st, me, b.arg); this._notice(r.ok ? (r.done ? `${FACTIONS[b.arg].jp}を朝敵に落とした` : '奏請は容れられなかった') : `奏請できない — ${r.why}`); break;
@@ -3789,17 +3837,17 @@ class MapScene extends GameKit.Scene {
     } else if (this.panel === 'jinji') {
       const debt = Rule.totalDebt(st, me);
       note = `麾下の武士団 ${Rule.bandsOf(st, me).length}　恩賞の未払い ${Math.round(debt)}　`
-           + '※奉公度が20を切ると離反する。安堵は名分を、新恩は所領を要する';
-      head = ['武士団', '本領', '兵', '奉公', '未払', ''];
+           + '※奉公度が20を切ると離反し、与えた所領ごと去る。所領の収入は3割が団のもの';
+      head = ['武士団', '本領', '兵', '奉公', '未払', '所領'];
       for (const b of Rule.bandsOf(st, me).sort((a, b2) => a.hoko - b2.hoko)) {
-        const free = Rule.ownedKyoten(st, me).find((k) => !Object.values(st.bands).some((x) => x.shinon === k.id));
         rows.push({
           cells: [b.nameJP + (b.ando ? '（安堵）' : ''), DATA.kyotenById[b.home] ? DATA.kyotenById[b.home].jp : '—',
-                  String(b.troops), String(Math.round(b.hoko)), String(Math.round(b.debt))],
+                  String(b.troops), String(Math.round(b.hoko)), String(Math.round(b.debt)), fitText(ctx, b.fiefs.map((k) => DATA.kyotenById[k].jp).join('・') || '—', 205, '13px "Hiragino Mincho ProN", serif')],
           hot: b.hoko < RULE.hoko.defectBelow + 10,
           buttons: [
             { jp: '安堵', act: 'ando', arg: b.id, w: 52, off: b.ando },
-            { jp: '新恩', act: 'shinon', arg: b.id, arg2: free && free.id, w: 52, off: !free || !!b.shinon },
+            { jp: '新恩', act: 'shinon', arg: b.id, w: 52, off: b.fiefs.length >= ONSHOU.R.maxFiefs },
+            { jp: '召上', act: 'recall', arg: b.id, w: 52, off: !b.fiefs.length },
             { jp: '誅殺', act: 'purge', arg: b.id, w: 52 },
           ],
         });
@@ -3850,7 +3898,7 @@ class MapScene extends GameKit.Scene {
     txt(ctx, note, r.x + 14, r.y + 34, { font: '12px "Hiragino Mincho ProN", serif', color: '#c8b78c' });
     if (this.panel === 'gaiko' && this._meibunBd) this._drawMeibunBar(ctx, r);
     const top = r.y + (this.panel === 'gaiko' ? 152 : 62);
-    const cols = [14, 260, 400, 470, 545];
+    const cols = [14, 260, 400, 470, 545, 625];
     head.forEach((h, i) => h && txt(ctx, h, r.x + cols[i], top, { font: '10px "Hiragino Mincho ProN", serif', color: '#8a7a58' }));
     const rowH = 26, visible = Math.floor((r.y + r.h - 46 - top - 16) / rowH);
     this.panelScroll = clamp(this.panelScroll, 0, Math.max(0, rows.length - visible));
@@ -4158,8 +4206,8 @@ function initBattle(state, spec) {
     }
   }
   applyBattleTerrainProfile(terrain, artId, mode);
-  const mk = (fid, troops, side) => {
-    const gens = GENERALS.filter((g) => g.faction === fid && genAvailable(state, g));
+  const mk = (fid, troops, side, foeFid) => {
+    const gens = SAGA.muster(state, fid, GENERALS.filter((g) => SAGA.side(state, g) === fid && genAvailable(state, g)), foeFid);
     const mix = mode === 'naval' ? ['kako', 'yumi', 'kisha', 'kako', 'yumi']
       : mode === 'siege' && side === 'def' ? ['yumi', 'tate', 'roto', 'kisha']
       : ['kisha', 'kisha', 'roto', 'yumi', 'tate'];
@@ -4167,7 +4215,7 @@ function initBattle(state, spec) {
     const units = [];
     for (let i = 0; i < n; i++) {
       const type = mix[i % mix.length];
-      const g = gens.length ? gens[(i * 3 + state.turn) % gens.length] : null;
+      const g = gens[i] || null;          // ★同じ将が二つの隊を率いることはない
       units.push({
         id: `${side}${i}`, side, faction: fid, type,
         troops: Math.round(troops / n), max: Math.round(troops / n), morale: 100,
@@ -4184,7 +4232,10 @@ function initBattle(state, spec) {
   // 検査やデバッグから直接呼ばれたときに同士討ちの画面が出ると紛らわしい）
   let defFid = state.kyoten[spec.to].owner || 'goshirakawa';
   if (defFid === spec.fid) defFid = 'goshirakawa';
-  const units = [...mk(spec.fid, spec.troops, 'atk'), ...mk(defFid, defTroops, 'def')];
+  const units = [...mk(spec.fid, spec.troops, 'atk', defFid), ...mk(defFid, defTroops, 'def', spec.fid)];
+  SAGA.confront(state, units);
+  ONSHOU.enlist(state, spec.fid, units, from);
+  for (const u of units) { u.gen0 = u.gen; const gr = u.gen && SAGA.grown(state, u.gen); u.grow = gr ? { ...gr.add } : null; }
   // 配置地点だけは必ず足場にする。絵の構図や地形プロファイルが変わっても初期駒を埋めない。
   for (const u of units) terrain[u.hy][u.hx] = mode === 'naval' ? 'shore' : 'plain';
   return {
@@ -4204,7 +4255,7 @@ const Battle = {
   gen(u) { return u.gen ? GEN_BY_ID[u.gen] : null; },
   stat(u, key) {
     const g = Battle.gen(u);
-    const v = g ? g[key] : 55;
+    const v = g ? Math.min(99, g[key] + ((u.grow && u.grow[key]) || 0) + (key === 'tachi' ? u.edge || 0 : 0)) : 55;
     return u.injured > 0 ? Math.round(v * (1 - RULE.duel.injurePenalty)) : v;
   },
 
@@ -4288,14 +4339,21 @@ const Battle = {
     const shield = TROOP_TYPES[def.type].shield && d > 1 ? (1 - TROOP_TYPES[def.type].shield) : 1;
     const siege = b.mode === 'siege' && def.side === 'def' ? (1 - RULE.siege.defBonus) : 1;
     const jitter = 1 - B.jitter / 2 + b.rng() * B.jitter;
+    const tie = Battle.tied(b, atk) ? SAGA.R.tieMul : 1;      // 絆のある将と隣り合えば、攻めが強まる
     // 海戦では水練が命中を左右し、順潮なら押し込める
     const naval = b.mode === 'naval'
       ? (0.75 + Battle.stat(atk, 'suiren') / RULE.naval.suirenDiv) * (Battle.withTide(b, atk) > 0 ? 1.15 : 0.92)
       : 1;
-    return Math.max(1, Math.round(T.power * (atk.troops / 100) * sotsu * skill * dist * terr * shield * siege * naval * jitter));
+    return Math.max(1, Math.round(T.power * (atk.troops / 100) * sotsu * skill * dist * terr * shield * siege * naval * jitter * tie));
   },
+  /* 隣り合う味方のうち、絆のある将の隊 */
+  tied(b, u) { return u.gen ? b.units.find((o) => o !== u && o.side === u.side && o.troops > 0 && o.gen && SAGA.tie(u.gen, o.gen) && hexDistance(u, o) === 1) || null : null; },
 
   applyHit(b, atk, def, dmg) {
+    const ft = SAGA.feat(atk);
+    ft[hexDistance(atk, def) > 1 ? 'far' : 'near'] += Math.min(dmg, def.troops);
+    if (!b.firstHit) { b.firstHit = atk.id; ft.first = true; }
+    if (dmg >= def.troops) ft.kills++;
     def.troops = Math.max(0, def.troops - dmg);
     def.morale = clamp(def.morale - (dmg / Math.max(1, def.max)) * RULE.battle.moraleHitMul, 0, 100);
     if (def.troops <= 0) {
@@ -4350,6 +4408,7 @@ const Battle = {
   /* 一騎討ちの決着を盤面へ。fate: kill=討死 wound=手負い capture=生け捕り spare=見逃す */
   settleDuel(b, win, lose, fate, score) {
     const B = RULE.battle, death = fate === 'kill', gone = death || fate === 'capture', winGen = Battle.gen(win), lostGen = Battle.gen(lose);
+    SAGA.feat(win).duel++;
     if (gone) { lose.troops = Math.max(0, Math.round(lose.troops * (death ? 0.4 : 0.6))); lose.gen = null; }
     else lose.injured = RULE.duel.injureTurns;
     for (const u of b.units) {
@@ -4594,11 +4653,12 @@ class BattleScene extends GameKit.Scene {
   }
   /* mine=こちらの隊 foe=敵の隊 caller=名乗りを上げた側 */
   _startDuel(mine, foe) {
-    const b = this.b, st = this.state, U = { me: mine, foe }, spare = (gen) => isLord(st, gen);
+    const b = this.b, st = this.state, U = { me: mine, foe }, spare = (gen) => isLord(st, gen), edge = SAGA.edge(st, Battle.gen(mine), Battle.gen(foe));
+    mine.edge = edge.a; foe.edge = edge.b;
     const bg = ASSETS.hexBattleBg[b.artId] || ASSETS.eventArt[b.mode === 'naval' ? 'dannoura' : b.mode === 'siege' ? 'nanto-shoutou' : 'ichinotani'];
     this._se('horagai', { vol: 0.5 });
     this.duel = new DUEL.Duel({
-      me: Battle.gen(mine), foe: Battle.gen(foe), rng: b.rng, canKill: !isLord(st, Battle.gen(foe)),
+      tie: edge.say, me: Battle.gen(mine), foe: Battle.gen(foe), rng: b.rng, canKill: !isLord(st, Battle.gen(foe)),
       stat: (side, key) => Battle.stat(U[side], key),
       kit: { txt, button, hit, drawPortrait, sfx: (n, o) => this._se(n, o), voice: (id) => SFX.voice(id), hush: () => SFX.hush(), live: announce, bg: () => bg, portrait: (id) => { const i = ASSETS.portraits[id]; return i && i.naturalWidth ? i : null; }, color: (gen) => (FACTIONS[gen.faction] ? FACTIONS[gen.faction].color : '#d8b26a') },
       onEnd: (o) => {
@@ -4606,6 +4666,7 @@ class BattleScene extends GameKit.Scene {
         if (o.auto) r = Battle.autoDuel(b, mine, foe, spare);
         else if (o.win === 'me') r = Battle.settleDuel(b, mine, foe, o.fate === 'spare' && isLord(st, Battle.gen(foe)) ? 'wound' : o.fate);
         else r = Battle.settleDuel(b, foe, mine, !spare(Battle.gen(mine)) && b.rng() < RULE.duel.deathRate ? 'kill' : 'wound');
+        mine.edge = foe.edge = 0;
         this._duelDone(r);
       },
     });
@@ -4624,9 +4685,11 @@ class BattleScene extends GameKit.Scene {
   /* 敵将から挑んでくる。1合戦に1度まで */
   _maybeChallenge(u) {
     const b = this.b; if (this.challenged || !Battle.gen(u) || u.injured > 0) return false;
-    const mine = hexNeighbors(u.hx, u.hy).map((n) => Battle.at(b, n.hx, n.hy)).find((x) => x && x.side === 'atk' && Battle.canDuel(b, u, x).ok && !(x.injured > 0));
+    const mine = hexNeighbors(u.hx, u.hy).map((n) => Battle.at(b, n.hx, n.hy)).filter((x) => x && x.side === 'atk' && Battle.canDuel(b, u, x).ok && !(x.injured > 0))
+      .sort((x, y) => (SAGA.find(this.state, 'ada', u.gen, y.gen) ? 1 : 0) - (SAGA.find(this.state, 'ada', u.gen, x.gen) ? 1 : 0))[0];
     if (!mine) return false;
-    if (b.rng() > clamp(RULE.duel.challengeBase + (Battle.stat(u, 'tachi') - Battle.stat(mine, 'tachi')) / 160, 0.05, 0.4)) return false;
+    // 仇を前にした将は、必ず挑んでくる
+    if (!SAGA.find(this.state, 'ada', u.gen, mine.gen) && b.rng() > clamp(RULE.duel.challengeBase + (Battle.stat(u, 'tachi') - Battle.stat(mine, 'tachi')) / 160, 0.05, 0.4)) return false;
     this.challenged = true; u.acted = true; this.ask = { u, mine, focus: 0 }; this._se('taiko', { vol: 0.9 }); SFX.voice(u.gen);
     announce(`${Battle.gen(u).jp}が${Battle.gen(mine).jp}に一騎打ちを挑んできた`); return true;
   }
@@ -4840,8 +4903,9 @@ class BattleScene extends GameKit.Scene {
     const A = this.ask, f = Battle.gen(A.u), m = Battle.gen(A.mine), F = '"Hiragino Mincho ProN", serif'; ctx.fillStyle = 'rgba(5,6,9,0.74)'; ctx.fillRect(0, 0, W, H); frame(ctx, W / 2 - 390, 190, 780, 370);
     drawPortrait(ctx, f, W / 2 - 280, 310, 86); drawPortrait(ctx, m, W / 2 + 280, 310, 86);
     txt(ctx, '敵将、名乗りを上げる / A Challenge', W / 2, 212, { font: `600 24px ${F}`, color: '#ffe7ae', align: 'center' });
-    const say = window.GENPEI_NANORI && window.GENPEI_NANORI.lines[f.id]; if (say) wrapText(ctx, `「${say}」`, W / 2 - 170, 262, 340, 26, { font: `17px ${F}`, color: '#fff3d3' });
-    txt(ctx, `太刀 ${Battle.stat(A.u, 'tachi')}　対　${Battle.stat(A.mine, 'tachi')}`, W / 2, 378, { font: `600 18px ${F}`, color: '#e8d3a0', align: 'center' });
+    const say = window.GENPEI_NANORI && window.GENPEI_NANORI.lines[f.id]; if (say) wrapText(ctx, `「${say}」`, W / 2 - 178, 262, 358, 26, { font: `17px ${F}`, color: '#fff3d3' });
+    const eg = SAGA.edge(this.state, f, m), tie = eg.say, cut = (u, e) => Math.min(99, Battle.stat(u, 'tachi') + e); if (tie) txt(ctx, tie, W / 2, 352, { font: `600 14px ${F}`, color: '#ffb09a', align: 'center' });
+    txt(ctx, `太刀 ${cut(A.u, eg.a)}　対　${cut(A.mine, eg.b)}`, W / 2, 378, { font: `600 18px ${F}`, color: '#e8d3a0', align: 'center' });
     txt(ctx, f.jp, W / 2 - 280, 406, { font: `600 18px ${F}`, color: '#fff3d3', align: 'center' }); txt(ctx, m.jp, W / 2 + 280, 406, { font: `600 18px ${F}`, color: '#fff3d3', align: 'center' });
     txt(ctx, `断れば味方の士気 −${RULE.duel.refusedMoraleGain}　　声 VOICEVOX:青山龍星`, W / 2, 438, { font: `12px ${F}`, color: '#c8b78c', align: 'center' });
     this._askButtons().forEach((x, i) => { button(ctx, x, hit(x, g.input.pointer)); if (i === A.focus) { ctx.strokeStyle = '#ffd977'; ctx.lineWidth = 2; ctx.strokeRect(x.x - 3, x.y - 3, x.w + 6, x.h + 6); } });
@@ -4898,7 +4962,8 @@ class BattleScene extends GameKit.Scene {
         const t = Battle.withTide(this.b, u);
         row('潮', t > 0 ? '順潮' : t < 0 ? '逆潮' : '—', t > 0 ? '#4dd0e1' : t < 0 ? '#fca5a5' : null);
       }
-      if (g) { row('統率', g.sotsu); row('騎射', g.kisha); row('太刀', g.tachi); row('家格', g.kakaku); }
+      if (g) { for (const [k, l] of [['sotsu', '統率'], ['kisha', '騎射'], ['tachi', '太刀'], ['kakaku', '家格']]) row(l, Battle.stat(u, k), u.grow && u.grow[k] ? '#8fe3c4' : null);
+        const td = Battle.tied(this.b, u); if (td) row('絆', `${Battle.gen(td).jp} 攻め+10%`, '#ffd977'); }
       if (u.injured > 0) row('手負い', `あと${u.injured}合`, '#fca5a5');
       y += 8;
       if (u.type === 'kisha') {
@@ -4948,12 +5013,13 @@ class RetsudenScene extends GameKit.Scene {
     this.bd = new Backdrop();
     this.tab = 'living';
     this.sel = 0; this.scroll = 0;
-    this.list = this._build();
+    this.list = this._build(); this.living = this.list.length;
   }
   _build() {
     const y = this.state ? this.state.year : 1180;
     if (this.tab === 'living') {
-      return GENERALS.filter((g) => g.born <= y && g.died >= y && !(this.state && this.state.fallen && this.state.fallen[g.id]))
+      return GENERALS.filter((g) => g.born <= y && g.died >= y && SAGA.born(this.state, g) && !(this.state && this.state.fallen && this.state.fallen[g.id]))
+        .map((g) => { const side = SAGA.side(this.state, g); return side === g.faction ? g : { ...g, faction: side }; })
         .sort((a, b) => (a.faction < b.faction ? -1 : a.faction > b.faction ? 1 : b.kakaku - a.kakaku));
     }
     return PREHISTORY.map(([jp, died, note]) => ({ id: PREHISTORY_PORTRAIT_IDS[jp] || 'pre_' + jp, jp, died, note, pre: true }));
@@ -4967,7 +5033,8 @@ class RetsudenScene extends GameKit.Scene {
       if (b.id === 'back') { g.changeScene(this.back()); return; }
       if (b.id === 'tab') { this.tab = b.arg; this.sel = 0; this.scroll = 0; this.list = this._build(); return; }
       if (b.id === 'scroll') { this.scroll = Math.max(0, this.scroll + b.arg); return; }
-      if (b.id === 'pick') { this.sel = b.arg; return; }
+      if (b.id === 'pick') { this.sel = b.arg; this.msg = ''; return; }
+      if (b.id === 'favor') { const r = SAGA.toggleFavor(this.state, this.state.faction, b.arg); this.msg = r.ok ? '' : r.why; SFX.play('ui_click'); return; }
     }
   }
   draw(ctx, g) {
@@ -4976,7 +5043,7 @@ class RetsudenScene extends GameKit.Scene {
     txt(ctx, 'Chronicles', 60, 80, { font: '11px "Segoe UI", sans-serif', color: '#8a7a58' });
     this._buttons = [
       { id: 'back', x: W - 180, y: 34, w: 120, h: 34, jp: '戻る', font: '600 14px "Hiragino Mincho ProN", serif', radius: 4 },
-      { id: 'tab', arg: 'living', x: 240, y: 36, w: 160, h: 30, jp: `存命の武将 ${GENERALS.filter((x) => x.born <= (this.state ? this.state.year : 1180) && x.died >= (this.state ? this.state.year : 1180)).length}`,
+      { id: 'tab', arg: 'living', x: 240, y: 36, w: 160, h: 30, jp: `存命の武将 ${this.living}`,
         font: '600 13px "Hiragino Mincho ProN", serif', radius: 4 },
       { id: 'tab', arg: 'pre', x: 408, y: 36, w: 160, h: 30, jp: `前史の人々 ${PREHISTORY.length}`,
         font: '600 13px "Hiragino Mincho ProN", serif', radius: 4 },
@@ -5022,8 +5089,10 @@ class RetsudenScene extends GameKit.Scene {
         txt(ctx, String(v), dx + dw - 20, sy - 1, { font: '600 12px "Segoe UI", sans-serif', color: '#e8eef5', align: 'right' });
         sy += 22;
       };
-      bar('統率', gen.sotsu); bar('騎射', gen.kisha); bar('太刀', gen.tachi);
-      bar('知略', gen.chiryaku); bar('家格', gen.kakaku); bar('水練', gen.suiren);
+      for (const [l, k] of [['統率', 'sotsu'], ['騎射', 'kisha'], ['太刀', 'tachi'], ['知略', 'chiryaku'], ['家格', 'kakaku'], ['水練', 'suiren']]) {
+        const v = this.state ? SAGA.stat(this.state, gen, k) : gen[k]; bar(l, v);
+        if (v > gen[k]) txt(ctx, `+${v - gen[k]}`, dx + dw - 50, sy - 23, { font: '600 11px "Segoe UI", sans-serif', color: '#8fe3c4', align: 'right' });
+      }
       sy += 6;
       // 一騎討ち戦績（Could C-01）。討死記録が無い（一度も名乗っていない）武将は表示自体を省く
       const rec = this.state && this.state.duelRecord ? this.state.duelRecord[gen.id] : null;
@@ -5033,7 +5102,20 @@ class RetsudenScene extends GameKit.Scene {
         sy += 22;
       }
       sy += 8;
-      const note = GEN_NOTE[gen.id] || `${FACTIONS[gen.faction] ? FACTIONS[gen.faction].jp : ''}に属する武者。`;
+      if (this.state && this.state.growth) {       // 武名・因縁・寵将
+        const gr = SAGA.grown(this.state, gen.id), lv = gr ? gr.lv : 0, ti = SAGA.title(this.state, gen.id), nx = SAGA.LV[lv];
+        txt(ctx, `武名 ${'★'.repeat(lv)}${'☆'.repeat(SAGA.LV.length - lv)}${ti ? '　' + ti : ''}　武功 ${gr ? gr.xp : 0}${nx ? ' / ' + nx : ''}`, dx + 30, sy, { font: '600 15px "Hiragino Mincho ProN", serif', color: '#ffd977' }); sy += 28;
+        for (const t of SAGA.boundText(this.state, gen.id).slice(0, 4)) { txt(ctx, t.s, dx + 30, sy, { font: '14px "Hiragino Mincho ProN", serif', color: t.c }); sy += 22; }
+        const tie = SAGA.TIES.filter((t) => t[0] === gen.id || t[1] === gen.id).map((t) => `${GEN_BY_ID[t[0] === gen.id ? t[1] : t[0]].jp}（${t[2]}）`);
+        if (tie.length) { txt(ctx, `絆　${tie.join('・')}　隣り合えば攻め +10%`, dx + 30, sy, { font: '14px "Hiragino Mincho ProN", serif', color: '#d9c9a4' }); sy += 24; }
+        sy += 6;
+        if (gen.faction === this.state.faction) {
+          const on = (this.state.favor[gen.faction] || []).includes(gen.id);
+          this._buttons.push({ id: 'favor', arg: gen.id, x: dx + dw - 330, y: ly + lh - 56, w: 300, h: 38, jp: on ? '寵将から外す / Unpin' : `寵将にする（先に出陣） / Pin to lead`, font: '600 14px "Hiragino Mincho ProN", serif', radius: 4 });
+          txt(ctx, this.msg || `寵将 ${(this.state.favor[gen.faction] || []).length} / ${SAGA.R.favorMax}`, dx + dw - 350, ly + lh - 46, { font: '14px "Hiragino Mincho ProN", serif', color: this.msg ? '#ffb09a' : '#c8b78c', align: 'right' });
+        }
+      }
+      const note = (GENPEI_SAGA.HEIRS.find((h) => h[0] === gen.id) || [])[13] || GEN_NOTE[gen.id] || `${FACTIONS[gen.faction] ? FACTIONS[gen.faction].jp : ''}に属する武者。`;
       wrapText(ctx, note, dx + 30, sy, dw - 60, 26, { font: '15px "Hiragino Mincho ProN", serif', color: '#dbe4ee' });
     } else if (gen) {
       drawPortrait(ctx, gen, dx + 110, ly + 130, 84);
@@ -5060,7 +5142,7 @@ window.GENPEI_DEBUG = {
   MapScene, KYOTO_KOKUFU, COMMANDS, OPEN_COMMANDS,
   tryBloodlessOpen, declareChoteki, donateCourt, grantAndo, grantShinon, purgeBand, tryRecruit, aiPolitics, buildBands,
   pillage, donateJisha, PILLAGE_TYPES, hexLine, strHash,
-  GFX, SFX, MOVIES, DUEL, playMovie, genAvailable, isLord, applyDuelCampaign, siteThumb, FACTION_COLORS,
+  SAGA, ONSHOU, GEN_BY_ID, addRep, GFX, SFX, MOVIES, DUEL, playMovie, genAvailable, isLord, applyDuelCampaign, siteThumb, FACTION_COLORS,
   GENERALS, TROOP_TYPES, TERRAIN, HEX, Battle, initBattle, hexDistance, BattleScene, SUIGUN, islandOf,
   ASSETS, HEX_BATTLE_BG_FILES, HEX_BATTLE_TOKEN_FILES, hexBattleBgFor, hexTokenKind, hexTokenKey, applyBattleTerrainProfile,
   PREHISTORY, GEN_NOTE, RetsudenScene, OpeningScene, drawPortrait, drawKamon,

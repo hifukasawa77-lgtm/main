@@ -14,6 +14,8 @@
     takeda_nobuyoshi: '甲斐源氏の棟梁、武田信義。推して参る。', ichijo_tadayori: '甲斐の一条次郎忠頼。相手に、不足なし。', yasuda_yoshisada: '遠江守、安田義定。いざ、勝負。',
     fujiwara_hidehira: '奥州の主、藤原秀衡。みちのくの力、思い知れ。', fujiwara_yasuhira: '奥州藤原の四代、泰衡である。', fujiwara_kunihira: '西木戸太郎、国衡。北の荒馬、止めてみよ。', sato_tsugunobu: '奥州の住人、佐藤三郎継信。この身、盾とならん。', sato_tadanobu: '佐藤四郎兵衛、忠信。兄の分まで、戦わん。',
     minamoto_yukiie: '新宮十郎、源行家。令旨を、伝えに参った。', saito_sanemori: '思うところあって、名は名乗らぬ。いざ。', kono_michinobu: '伊予の国の住人、河野通信。水軍の太刀、見せようぞ。', ogata_koreyoshi: '豊後の国の住人、緒方惟栄。大蛇の、末裔なり。', kikuchi_takanao: '肥後の国の住人、菊池隆直。九国の、意地を見よ。', jo_sukemochi: '越後の住人、城助職。越後の雪は、重いぞ。', satake_hideyoshi: '常陸の国の住人、佐竹秀義。いざ、参れ。',
+    /* 遺児・兄弟（saga.js） */
+    kumagai_naoie: '熊谷直実が子、小次郎直家。父の仇、覚悟。', wada_tsunemori: '和田義盛が嫡子、常盛。父に代わって、参る。', miura_yoshimura: '三浦義村。父の借りは、ここで返す。', chiba_tanemasa: '千葉常胤が嫡男、胤正。父の無念、晴らしに参った。', kazusa_yoshitsune: '上総広常が子、能常。父の仇、逃がさぬ。', doi_tohira: '土肥実平が子、遠平。いざ、勝負。', kajiwara_kagesue: '梶原源太、景季。先陣は、譲らぬぞ。', sasaki_moritsuna: '佐々木三郎盛綱。弟の仇、討たせてもらう。', taira_tomoakira: '新中納言が子、武蔵守知章。父の仇、ここにて。', ito_kagekiyo: '悪七兵衛、景清なるぞ。逃げるな、組め。', etchu_moritsugi: '越中次郎兵衛、盛嗣。父の首、返してもらおう。', taguchi_noriyoshi: '阿波の田口教能。父の仇、海に沈めてくれる。', takeda_nobumitsu: '甲斐の武田信光。兄の無念、この太刀で晴らす。', tate_chikatada: '木曽の楯、親忠。父の仇、いざ尋常に。', saito_sanesada: '斎藤五、実貞。父の名を、辱めはせぬ。',
   };
   root.GENPEI_NANORI = { lines: L, silent: new Set(['tomoe_gozen']), credit: 'VOICEVOX:青山龍星' };
 })(typeof window === 'undefined' ? globalThis : window);

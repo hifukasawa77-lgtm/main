@@ -284,16 +284,18 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
-node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色（約40秒。--only=組名／--inject で故障注入12種、--part=1/3、--fault=名前の一部）
+node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁（約60秒。--only=組名／--inject で故障注入18種、--part=1/4、--fault=名前の一部）
 node scripts/verify-genpei-balance.mjs  # 長期進行
 node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
 ```
 
-- 部品は `assets/genpei/js/`（gfx＝描画／sfx＝音／movies＝絵巻／duel＝一騎打ち）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
+- 部品は `assets/genpei/js/`（gfx＝描画／sfx＝音／movies＝絵巻／duel＝一騎打ち／saga＝因縁と成長／onshou＝恩賞と所領）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
 - **キャンバスの画素数は画面で変わる（1〜2倍）**。座標は必ず `W`・`H`（1440×810）で考え、`canvas.width` を使わない（等倍の検査だけでは気づかない。検査は2倍の画面で押す）
 - **合戦の絵は規則の地形（`b.terrain`）から描く**。地形を足したら `gfx.js` の `LOOK` にも足す
 - **敵の番は `_beginEnemy`（ひと隊ずつ見せる）→ `_endRound`（締め）**。`_endRound` は同期のまま保つ（検査が直接呼ぶ）
 - **討たれた将は `state.fallen`、捕らわれた将は `state.absent`**。将を選ぶときは必ず `genAvailable()` を通す。当主は討てない（`isLord`）
+- **将の所属は `g.faction` ではなく `SAGA.side(state, g)`**（恩に報いて移る将がいる）。能力は `Battle.stat` か `SAGA.stat` を通す（成長ぶんが乗る）。遺児は `GENERALS` に居るが、父兄が一騎打ちで討たれるまで `genAvailable()` が偽
+- **所領は `band.fiefs`（`shinon` は先頭の写し）**。武士団の主を変えるときは `ONSHOU.leave()` を必ず通す（通さないと、背いた団の土地が主に残る）
 - 一騎打ちの強さを変えたら `--only=duel` で勝率を見る（最初の版は、正しく読んでも21%しか勝てなかった）
 - 声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
 

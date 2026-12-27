@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* 源平争乱記の追加部分（絵巻・効果音・一騎打ち・高精細の地図と盤面）の検査。約40秒
+/* 源平争乱記の追加部分（絵巻・効果音・一騎打ち・高精細の地図と盤面）の検査。約60秒
  *   node scripts/verify-genpei-plus.mjs            全部
- *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle duel movie）
+ *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle duel movie saga）
  *   node scripts/verify-genpei-plus.mjs --inject   故障を仕込み、狙った検査が ✗ になるか（--part=1/3 で分割、--fault=名前の一部）
  * 例外が出ないまま壊れるものを見る: 音が無音／動画が欠けている／釦が押せない／討った将がまた出る／敵の番で合が2つ進む */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -60,7 +60,7 @@ const GROUPS = {
   },
   /* 一騎打ち: 鍵盤だけで名乗りから決着まで */
   async duel(p, ok) {
-    const start = (o) => p.evaluate((o) => { const G = GENPEI_DEBUG; G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const s = G.game.scene, a = G.Battle.alive(s.b, 'atk').find((u) => u.gen), d = G.Battle.alive(s.b, 'def').find((u) => u.gen); s.challenged = !o.ask; a.hx = d.hx - 1; a.hy = d.hy; s.b.terrain[a.hy][a.hx] = 'plain'; s.sel = a; if (o.accept) G.Battle.acceptChance = () => 1; window.__d = { a: a.gen, d: d.gen, m: G.Battle.alive(s.b, 'def').map((u) => u.morale) }; return window.__d; }, o);
+    const start = (o) => p.evaluate((o) => { const G = GENPEI_DEBUG; G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const s = G.game.scene, a = G.Battle.alive(s.b, 'atk').find((u) => u.gen), d = G.Battle.alive(s.b, 'def').find((u) => u.gen); a.gen = 'minamoto_yoshitsune'; d.gen = 'taira_koremori'; s.challenged = !o.ask; a.hx = d.hx - 1; a.hy = d.hy; s.b.terrain[a.hy][a.hx] = 'plain'; s.sel = a; if (o.accept) G.Battle.acceptChance = () => 1; window.__d = { a: a.gen, d: d.gen, m: G.Battle.alive(s.b, 'def').map((u) => u.morale) }; return window.__d; }, o);
     const st = () => p.evaluate(() => { const d = GENPEI_DEBUG.game.scene.duel; return d ? { ph: d.phase, wait: d.wait, next: d.next, ki: d.ki.me, win: d.win, hp: { ...d.hp } } : null; });
     await start({ accept: true }); await p.waitForTimeout(150); await p.keyboard.press('d'); await p.waitForTimeout(200); const seen = new Set(); let s = await st(); ok('D で名乗ると一騎打ちが始まる', !!s && s.ph === 'call', JSON.stringify(s));
     const beat = { kiri: '2', nagashi: '3', sasoi: '1', ougi: '2' };
@@ -77,6 +77,41 @@ const GROUPS = {
     // 釣り合い: 画面を使わず、決まった乱数で多数回
     const W = await p.evaluate(() => { const G = GENPEI_DEBUG, gen = (tachi, chi) => ({ id: 'x', jp: 'x', faction: 'taira', tachi, kisha: 70, chiryaku: chi, kakaku: 60 }), run = (me, foe, how, seed) => { let x = seed * 7919 + 13; const rng = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; let res = null; const d = new GENPEI_DUEL.Duel({ me, foe, rng, canKill: true, stat: (s, k) => (s === 'me' ? me : foe)[k], kit: {}, onEnd: (o) => { res = o; } }), I = { pointer: {}, justPressed: () => false }; d.fx.add = () => {}; d.go('bow'); for (let i = 0; i < 6000 && d.phase !== 'end'; i++) { d.update(0.03, I); if (d.wait > 0) continue; if (d.phase === 'bow' && d.t > 0.3 + rng()) d.loose(); else if (d.phase === 'grapple' && d.t > 0.3 + rng()) d.shove(); else if (d.phase === 'sword') { const c = { kiri: 'nagashi', nagashi: 'sasoi', sasoi: 'kiri', ougi: 'nagashi' }; d.pick(d.ki.me >= 100 ? 'ougi' : how === 'read' ? c[d.seen] : how === 'mash' ? 'kiri' : ['kiri', 'nagashi', 'sasoi'][rng() * 3 | 0]); } } return d.phase === 'end' ? (d.win === 'me' ? 1 : 0) : NaN; }, rate = (a, b, h) => { let n = 0; for (let i = 1; i <= 160; i++) n += run(a, b, h, i); return Math.round(n / 160 * 100); }; const E = gen(75, 70); return { 読む: rate(gen(75, 70), E, 'read'), 乱: rate(gen(75, 70), E, 'rand'), 連打: rate(gen(75, 70), E, 'mash'), 格下: rate(gen(50, 50), gen(95, 80), 'read'), 格上: rate(gen(95, 80), gen(50, 50), 'rand') }; });
     ok('読む手が、でたらめや同じ手の連打より強い', W.読む > W.乱 + 8 && W.読む > W.連打 + 8 && W.読む < 97, JSON.stringify(W)); ok('腕の差が効くが、覆せないほどではない', W.格上 > W.乱 + 10 && W.格下 >= 5 && W.格下 < W.読む, JSON.stringify(W));
+  },
+  /* 恩賞と所領・因縁と成長 */
+  async saga(p, ok) {
+    const A = await p.evaluate(() => {
+      const G = GENPEI_DEBUG, O = G.ONSHOU, S = G.SAGA, R = G.Rule, me = 'kamakura', mk = () => G.buildState('s1180', me), duel = (st, w, l, f) => G.applyDuelCampaign(st, { accepted: true, win: 'atk', winGenId: w, loseGenId: l, fate: f, death: f === 'kill' }, 'atk'), out = {};
+      { const st = mk(), b = R.bandsOf(st, me)[0], inc = R.income(st, me).gold, k = O.sites(st, me).find((x) => x.type === 'kokufu'), h = b.hoko, g = G.grantShinon(st, me, b.id, k.id); out.give = g.ok && b.hoko > h && R.income(st, me).gold < inc && !G.grantShinon(st, me, R.bandsOf(st, me)[1].id, k.id).ok;
+        const gar = st.kyoten[k.id].garrison = 10, d0 = R.hokoDecay(st, b.id).parts.some((x) => x[0] === '所領' && x[1] < 0); O.tick(st); out.guard = st.kyoten[k.id].garrison > gar && d0;
+        st.kyoten[k.id].owner = 'taira'; const h2 = b.hoko; O.tick(st); out.lost = b.fiefs.length === 0 && b.hoko < h2; }
+      { const st = mk(), b = R.bandsOf(st, me)[0], k = O.sites(st, me)[0]; G.grantShinon(st, me, b.id, k.id); b.hoko = 0; const r = Math.random; Math.random = () => 0; try { G.endTurn(st, null); } finally { Math.random = r; } out.leave = b.faction !== me && st.kyoten[k.id].owner !== me; }
+      { const st = mk(), bs = R.bandsOf(st, me).slice(0, 3), cl = bs.map((b, i) => ({ band: b.id, merit: [100, 60, 20][i], m: [1, .6, .2][i], gold: [160, 110, 60][i], say: [] })); st.factions[me].gold = 1000; const J = (c) => O.judge(st, cl, c).map((x) => x.d), none = J([0, 0, 0].map(() => ({ kind: 'none' }))), auto = O.auto(st, me, cl), fair = J(auto), rev = O.judge(st, cl, [{ kind: 'none' }, { kind: 'none' }, { kind: 'land', site: O.sites(st, me)[0].id }]);
+        out.judge = none.every((d) => d < 0) && none[0] < none[2] && fair[0] > 0 && rev[0].envy && rev[0].d < none[0] && !rev[2].envy; const h = bs.map((b) => b.hoko), a = O.apply(st, me, cl, auto); out.same = a.ok && bs.every((b, i) => Math.round(b.hoko - h[i]) === fair[i]) && st.factions[me].gold < 1000 && bs[0].fiefs.length === 1; out.detail = JSON.stringify([none, fair, rev.map((x) => x.d)]);
+        st.factions[me].gold = 0; out.poor = !O.apply(st, me, cl, cl.map(() => ({ kind: 'gold' }))).ok; }
+      { const st = mk(), H = G.GEN_BY_ID; out.hidden = !G.genAvailable(st, H.ito_kagekiyo); duel(st, 'kumagai_naozane', 'ito_tadakiyo', 'kill'); const early = G.genAvailable(st, H.ito_kagekiyo); st.turn += 3; S.tick(st); out.heir = !early && G.genAvailable(st, H.ito_kagekiyo) && st.tales.some((t) => t.type === 'heir') && S.edge(st, H.kumagai_naozane, H.ito_kagekiyo).b === 8;
+        const f = G.DATA.kyoten.find((k) => st.kyoten[k.id].owner === 'taira' && k.type === 'kokufu').id, us = G.initBattle(st, { fid: me, from: 'kokufu_izu', to: f, troops: 3500 }).units, ids = us.map((u) => u.gen).filter(Boolean); out.meet = ids.includes('ito_kagekiyo') && ids.includes('kumagai_naozane') && new Set(ids).size === ids.length;
+        duel(st, 'ito_kagekiyo', 'kumagai_naozane', 'kill'); out.done = st.tales.some((t) => t.type === 'done') && !S.vows(st, 'ito_kagekiyo').length && !!S.vows(st, 'kumagai_naoie').length; }
+      { const st = mk(); duel(st, 'kumagai_naozane', 'taira_shigehira', 'spare'); st.turn += 3; const r = Math.random; Math.random = () => 0; try { S.tick(st); } finally { Math.random = r; } out.debt = st.tales.some((t) => t.type === 'join' && t.gen === 'taira_shigehira'); S.join(st, 'taira_shigehira', me); st.favor[me] = ['taira_shigehira'];
+        const us = G.initBattle(st, { fid: me, from: 'kokufu_izu', to: 'kokufu_suruga', troops: 3000 }).units; out.join = us[0].side === 'atk' && us[0].gen === 'taira_shigehira' && !us.some((u) => u.side === 'def' && u.gen === 'taira_shigehira'); }
+      { const st = mk(); let n = 0; for (; n < 12; n++) { const b = G.initBattle(st, { fid: me, from: 'kokufu_izu', to: 'kokufu_suruga', troops: 3000 }), u = b.units[0]; u.gen = 'kumagai_naozane'; S.feat(u).far = 900; S.afterBattle(st, b, { winner: 'atk' }); } const g = st.growth.kumagai_naozane; out.grow = g.lv === 5 && Object.values(g.add).every((v) => v <= 9) && !!S.title(st, 'kumagai_naozane'); st.favor[me] = ['kumagai_naozane']; const b = G.initBattle(st, { fid: me, from: 'kokufu_izu', to: 'kokufu_suruga', troops: 3000 }); out.stat = G.Battle.stat(b.units[0], 'kisha') > 78; }
+      { const st = mk(), b = G.initBattle(st, { fid: me, from: 'kokufu_izu', to: 'kokufu_suruga', troops: 3000 }), [x, y] = b.units; b.rng = () => .5; x.gen = 'minamoto_yoshitsune'; y.gen = 'musashibo_benkei'; x.hx = 4; x.hy = 4; y.hx = 5; y.hy = 4; const t = b.units.find((u) => u.side === 'def'), d1 = G.Battle.damage(b, x, t); y.hx = 9; out.tie = d1 > G.Battle.damage(b, x, t); }
+      { const st = JSON.parse(JSON.stringify(mk())), b = Object.values(st.bands)[0]; for (const k of ['bonds', 'tales', 'growth', 'favor', 'sworn', 'heirs']) delete st[k]; for (const x of Object.values(st.bands)) { delete x.fiefs; delete x.letters; } b.shinon = b.home; G.migrateState(st); G.endTurn(st, null); out.old = Array.isArray(st.bonds) && Object.values(st.bands).every((x) => Array.isArray(x.fiefs)); }
+      return out;
+    });
+    ok('所領を与えると奉公が上がり、収入が減り、二重には与えられない', A.give); ok('所領の兵が増え、奉公が落ちにくい', A.guard); ok('奪われた所領は恨みになる', A.lost); ok('背いた団は所領ごと去る', A.leave);
+    ok('手柄に見合う賞は喜ばれ、逆の裁きは恨まれる', A.judge, A.detail); ok('見込みと実際の増減が同じ', A.same, A.detail); ok('金が足りなければ裁きは通らない', A.poor);
+    ok('遺児は父が討たれるまで出ない', A.hidden); ok('喪が明けると遺児が仇を狙う', A.heir); ok('仇どうしが同じ戦場に出る。同じ将は二隊を率いない', A.meet); ok('仇を討てば果たされ、次の恨みが生まれる', A.done);
+    ok('見逃した将が恩を返しに来る', A.debt); ok('迎えた将は味方として出陣する', A.join); ok('武功で腕が伸び、上限を超えない', A.grow); ok('伸びた腕が合戦に効く', A.stat); ok('絆のある将と隣り合うと攻めが強い', A.tie); ok('前の版の保存が、そのまま続けられる', A.old);
+    /* 画面: 出兵 → 勝ち → 評定 → 盤面、までを釦だけで */
+    const at = (f) => p.evaluate(f).then(async (b) => { const c = await p.evaluate((b) => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (b.x + b.w / 2) / 1440 * r.width, r.top + (b.y + b.h / 2) / 810 * r.height]; }, b); await p.mouse.click(...c); await p.waitForTimeout(350); });
+    await p.evaluate(() => { const G = GENPEI_DEBUG; G.gotoMap('s1180', 'kamakura'); }); await p.waitForTimeout(300);
+    await p.evaluate(() => { const G = GENPEI_DEBUG, s = G.game.scene, st = s.state; st.factions.kamakura.gold = 999; for (const k of G.Rule.ownedKyoten(st, 'kamakura')) st.kyoten[k.id].garrison = 4000; s._launchAttack(G.DATA.kyoten.find((k) => st.kyoten[k.id].owner !== 'kamakura' && s._attackSource(k) && !G.Rule.canCrossSea(st, 'kamakura', s._attackSource(k).id, k.id).sea), G.game); }); await p.waitForTimeout(300);
+    await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; for (const u of s.b.units) if (u.side === 'def') u.troops = 0; s._endRound(GENPEI_DEBUG.game); }); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+    const c = await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; return { n: s.constructor.name, k: s.claims && s.claims.length }; }); ok('勝ち戦のあと、恩賞の沙汰が開く', c.n === 'Court' && c.k > 0, JSON.stringify(c));
+    if (c.n === 'Court') { await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.k === 'land')); ok('所領の釦で土地が決まる', await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; window.__site = s.choices[0].site; window.__band = s.claims[0].band; return !!window.__site; })); await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.id === 'go')); ok('沙汰を下すと盤面へ戻り、土地が渡っている', await p.evaluate(() => GENPEI_DEBUG.scene() === 'MapScene' && GENPEI_DEBUG.state().bands[window.__band].fiefs.includes(window.__site))); }
+    await p.evaluate(() => { const st = GENPEI_DEBUG.state(); st.tales = []; GENPEI_DEBUG.game.scene.tale = null; GENPEI_DEBUG.SAGA.tell(st, 'kamakura', { type: 'join', gen: 'taira_shigehira', foe: 'kumagai_naozane' }); }); await p.waitForTimeout(500);
+    await at(() => GENPEI_DEBUG.game.scene.tale.buttons()[0]); ok('恩返しの場面で迎えると、陣に加わって場面が閉じる', await p.evaluate(() => GENPEI_DEBUG.state().sworn.taira_shigehira === 'kamakura' && !GENPEI_DEBUG.game.scene.tale));
   },
   /* 絵巻: 出来事で流れ、飛ばせて、盤面へ戻る */
   async movie(p, ok) {
@@ -100,7 +135,7 @@ async function run(names) {
 }
 const D = 'assets/genpei/js/', FAULTS = [
   { name: '討った将を記録しない', g: 'duel', want: '次の戦に出てこない', file: 'genpei.html', from: "state.fallen[lose.id] = {", to: "({})[lose.id] = {" },
-  { name: '出陣の名簿が、討たれた将を見ない', g: 'duel', want: '次の戦に出てこない', file: 'genpei.html', from: 'g.faction === fid && genAvailable(state, g)', to: 'g.faction === fid && g.born <= state.year && g.died >= state.year' },
+  { name: '出陣の名簿が、討たれた将を見ない', g: 'duel', want: '次の戦に出てこない', file: 'genpei.html', from: 'SAGA.side(state, g) === fid && genAvailable(state, g)', to: 'SAGA.side(state, g) === fid && g.born <= state.year && g.died >= state.year' },
   { name: '当主も討てる', g: 'duel', want: '当主は討ち取れない', file: 'genpei.html', from: 'canKill: !isLord(st, Battle.gen(foe))', to: 'canKill: true' },
   { name: '数字の鍵が効かない', g: 'duel', want: '決着まで進む', file: D + 'duel.js', from: "input.justPressed('Digit' + (i + 1))", to: "input.justPressed('Dgit' + (i + 1))" },
   { name: '三すくみが逆', g: 'duel', want: '読みを全部当てれば勝つ', file: D + 'duel.js', from: 'else if (me.beats === e) {', to: 'else if (fo.beats === k) {' },
@@ -110,6 +145,12 @@ const D = 'assets/genpei/js/', FAULTS = [
   { name: '敵の番で合が2つ進む', g: 'battle', want: '1合だけ進む', file: 'genpei.html', from: '{ this.queue = null; this._endRound(g); return; }', to: '{ this.queue = null; this._endRound(g); this._endRound(g); return; }' },
   { name: '版図の色を塗り直さない', g: 'map', want: '地図の色も変わる', file: D + 'gfx.js', from: "!!o.fallback, own].join('|')", to: "!!o.fallback].join('|')" },
   { name: '画面の座標が画素の数で計算される', g: 'map', want: 'その国が選ばれる', file: D + 'gfx.js', from: 'canvas.dataset.logicalWidth = W;', to: '' },
+  { name: '背いた団が土地を置いていく', g: 'saga', want: '所領ごと去る', file: 'genpei.html', from: 'ONSHOU.leave(state, b, was, to);', to: '' },
+  { name: '所領の取り分を引かない', g: 'saga', want: '収入が減り', file: 'genpei.html', from: 'fief ? 1 - RULE.hoko.shinonShare : 1', to: '1' },
+  { name: '不公平でも恨まれない', g: 'saga', want: '逆の裁きは恨まれる', file: D + 'onshou.js', from: '(envy[i] ? R.envy : 0)', to: '0' },
+  { name: '伸びた腕を合戦が見ない', g: 'saga', want: '合戦に効く', file: 'genpei.html', from: '(u.grow && u.grow[key]) || 0', to: '0' },
+  { name: '一騎打ちが因縁を残さない', g: 'saga', want: '遺児が仇を狙う', file: 'genpei.html', from: '  settle();', to: '' },
+  { name: '勝っても評定が開かない', g: 'saga', want: '恩賞の沙汰が開く', file: 'genpei.html', from: 'if (claims.length) game.changeScene', to: 'if (false) game.changeScene' },
   { name: '絵巻のあと盤面が止まったまま', g: 'movie', want: '盤面が続く', file: 'genpei.html', from: 'game.isPaused = false; return how;', to: 'return how;' },
 ];
 let bad = 0;
