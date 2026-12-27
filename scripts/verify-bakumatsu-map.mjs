@@ -21,7 +21,7 @@ const FAULTS = [
   { name: '城が海の上', want: 1, file: DATA, from: "'津軽', 3405, 530,", to: "'津軽', 3205, 530," },
   { name: '城が隣の国', want: 1, file: DATA, from: "'南部', 3443, 810,", to: "'南部', 3242, 760," },
   { name: '箱館が津軽の海', want: 2, file: DATA, from: "'蝦夷地', 3586, 267,", to: "'蝦夷地', 3480, 385," },
-  { name: '山の城に港', want: 3, file: DATA, from: "['nagoya', 'hikone'],", to: "['nagoya', 'hikone', 1]," },
+  { name: '山の城に港', want: 3, file: DATA, from: "['hikone', 'fukui'],", to: "['hikone', 'fukui', 1]," },
   { name: '街道が海を渡る', want: 4, file: DATA, from: "['wakayama', 'tokushima', 1]", to: "['wakayama', 'tokushima']" },
   { name: '押した所と拠点がずれる', want: 6, file: MAP, from: 'const [x, y] = this.toMap(px, py); let best = null;', to: 'px += 60; const [x, y] = this.toMap(px, py); let best = null;' },
   { name: '端の拠点が、帳面や帯の下に隠れたまま出てこない', want: 6, file: MAP, from: 'const lo = half - p0 / v.s, hi = size - half + p1 / v.s;', to: 'const lo = half + 500, hi = size - half - 500;' },
@@ -37,7 +37,7 @@ async function check(fault) {
   const prov = Object.fromEntries(Object.entries(GEO.provinces).map(([k, v]) => [k, v.p.map((p) => { const r = []; let x = 0, y = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; r.push([x, y]); } return r; })])), of = (x, y) => Object.keys(prov).filter((k) => prov[k].some((r) => inside(r, x, y)));
   /* 1. 国の中 */
   /* 国境の線は間引いてあり、国と国の間に 10 ほどの隙間がある（大坂がちょうど載る）。8 だけ緩める */
-  const w1 = S.filter((s) => s.provs.length && ![[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([i, j]) => of(s.x + i, s.y + j).some((k) => s.provs.includes(k)))); ok(1, `拠点${S.length}件が、自分の国の中にある`, S.length >= 30 && !w1.length, w1.map((s) => `${s.name} は ${of(s.x, s.y).join('/') || '海'}（治める国 ${s.provs}）`).join('、')); ok(1, '国境の無い拠点は箱館だけ', S.filter((s) => !s.provs.length).map((s) => s.id).join() === 'ezo');
+  const w1 = S.filter((s) => s.provs.length && ![[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([i, j]) => of(s.x + i, s.y + j).some((k) => s.provs.includes(k)))); ok(1, `拠点${S.length}件が、自分の国の中にある`, S.length >= 30 && !w1.length, w1.map((s) => `${s.name} は ${of(s.x, s.y).join('/') || '海'}（治める国 ${s.provs}）`).join('、')); ok(1, '国境の無い拠点は、国の外にある箱館・松前・対馬だけ', S.filter((s) => !s.provs.length).map((s) => s.id).join() === 'ezo,matsumae,tsushima');
   /* 2. 絵の画素。幅1024に縮めて、まわり3×3の多数決で見る。海は青が緑に並ぶ（陸は緑が勝つ。箱館・新潟の砂地で差 12〜21、津軽海峡の浅瀬で −3） */
   await open(); if (!l0) { const p = await browser.newPage(), d = 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'assets/taihei/map/l0.webp')).toString('base64'); l0 = await p.evaluate(async (d) => { const i = new Image(); i.src = d; await i.decode(); const c = document.createElement('canvas'), w = c.width = 1024, h = c.height = 576, g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, w, h); const D = g.getImageData(0, 0, w, h).data; let o = ''; for (let k = 0; k < D.length; k += 4) o += D[k + 2] > D[k + 1] - 10 ? '~' : '#'; return { w, h, o }; }, d); await p.close(); }
   const sea = (x, y) => { const k = l0.w / GEO.w, a = Math.round(x * k), b = Math.round(y * k); let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (l0.o[(b + j) * l0.w + a + i] !== '#') n++; return n > 4; };

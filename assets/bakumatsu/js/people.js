@@ -1,4 +1,4 @@
-/* 幕末風雲記 — 志士の名簿（既存64人は data.js の GAME_DATA.people。ここは追加の291人）。
+/* 幕末風雲記 — 志士の名簿（既存64人は data.js の GAME_DATA.people。ここは追加の335人）。
  * 1行1人: id|名|藩|役|統率,軍略,武勇,政治|志|開国度|没年|登場年|持ち味。能力はゲーム用の目安で、史実の評価ではない。
  * 肖像は PORTRAITS に id を足したぶんだけ使う（無い人物は家紋の札）。足し方は assets/bakumatsu/README.md */
 (function (root) {
@@ -297,10 +297,54 @@ todo-takayuki|藤堂 高猷|津藩|津藩主|64,54,46,72|公武合体|46|||山�
 saito-setsudo|斎藤 拙堂|津藩|儒者|26,64,20,84|公議政体|80|1865||種痘と洋学を藩に広めた名文家の儒者
 hotta-masamoto|堀田 正倫|佐倉藩|佐倉藩主|48,50,40,70|佐幕 60|86||1866|父・正睦の蘭学の都・佐倉を継いだ
 sato-taizen|佐藤 泰然|佐倉藩|蘭医|26,62,20,82|雄藩|96|||順天堂を開いた名医。松本良順の父
+matsumae-norihiro|松前 徳広|松前藩|松前藩主|40,46,38,54|尊攘 54|40|1868|1860|学問を好み、揺れる藩論と病に苦しんだ藩主
+ando-nobutake|安藤 信勇|磐城平藩|磐城平藩主|46,48,44,60|公武合体|62||1863|京に上って恭順の道を探った、若き平の藩主
+kamisaka-sukedayu|上坂 助太夫|磐城平藩|磐城平藩家老|74,64,72,62|佐幕 62|44|||雨の平城に最後まで残り、兵をまとめた家老
+toda-tadatomo|戸田 忠友|宇都宮藩|宇都宮藩主|56,54,48,70|公武合体|60||1865|大津で足止めされながらも、恭順を貫いた藩主
+okochi-teruna|大河内 輝声|高崎藩|高崎藩主|64,62,58,74|佐幕 52|82||1862|仏式の兵を育て、後に清の文人と筆談を楽しんだ藩主
+uchimura-yoshiyuki|内村 宜之|高崎藩|儒者|34,62,28,76|雄藩|60||1854|藩に仕えた儒学の士。内村鑑三の父
+nishimura-shigeki|西村 茂樹|佐倉藩|佐倉藩士|44,74,30,88|雄藩|90|||堀田正睦の外交を筆で支え、後に教育に力を注いだ
+okubo-tadanori|大久保 忠礼|小田原藩|小田原藩主|52,46,46,62|佐幕 58|44||1859|箱根の関で、佐幕と恭順のあいだを揺れた藩主
+nakagaki-itsuki|中垣 斎宮|小田原藩|小田原藩士|58,68,52,80|公武合体|58|||江戸から駆け戻り、藩論を恭順へ引き戻した
+watanabe-ryoso|渡辺 了叟|小田原藩|小田原藩家老|64,58,54,72|佐幕 60|42|1868||藩の揺れの責めを、一身に負った家老
+ninomiya-sontoku|二宮 尊徳|小田原藩|農政家|44,62,40,97|雄藩|50|1856||小田原の農家に生まれ、報徳の教えで荒れた村々を立て直した
+sanada-yukinori|真田 幸教|松代藩|松代藩主|46,48,44,62|公武合体|60||1853|横浜の応接所の警備を担った、真田の藩主
+sanada-ozan|真田 桜山|松代藩|松代藩家老|72,68,60,80|尊攘 62|54|||藩をまとめて勤王へ舵を切った、真田一門の家老
+hasegawa-shodo|長谷川 昭道|松代藩|儒者|38,72,30,86|尊攘 66|48|||学問で藩論を勤王へ導いた儒者
+sakakibara-masataka|榊原 政敬|高田藩|高田藩主|58,54,52,66|佐幕 46|50||1861|徳川四天王の家を継ぎ、苦しい恭順を選んだ藩主
+kuraishi-doka|倉石 侗窩|高田藩|儒者|28,60,22,82|雄藩|56|||高田の城下で多くの弟子を育てた儒者
+sakai-tadaaki|酒井 忠義|小浜藩|京都所司代|56,62,44,84|佐幕 84|66|||二度の京都所司代。和宮の降嫁をまとめた
+sakai-tadauji|酒井 忠氏|小浜藩|小浜藩主|50,50,48,60|佐幕 66|52||1862|若狭の兵を率いて、鳥羽伏見の戦に臨んだ藩主
+todo-uneme|藤堂 采女|津藩|伊賀上野城代|72,74,58,70|公武合体|50||1856|山崎の関門を預かり、勅命を受けて砲口を転じた
+sakai-tadashige|酒井 忠績|姫路藩|大老|66,58,60,80|佐幕 84|50||1857|京の守りから大老へ。幕府最後の大老となった
+kawai-heizan|河合 屏山|姫路藩|姫路藩家老|60,72,46,88|尊攘 62|52|||佐幕の藩で勤王を説き続けた、改革の家老
+kawai-sobei|河合 惣兵衛|姫路藩|姫路藩士|54,58,66,56|尊攘 84|26|1864||尊攘の志に生きた、姫路勤王党の士
+abe-masakata|阿部 正方|福山藩|福山藩主|54,50,50,60|佐幕 62|62|1867|1861|石州口へ兵を進めた、若き藩主
+sekito-toin|関藤 藤陰|福山藩|儒者|46,72,38,86|公議政体|72|||蝦夷を踏査し、談判で城下を戦火から救った儒者
+egi-gakusui|江木 鰐水|福山藩|儒者|42,76,34,78|雄藩|84|||兵学と洋学に通じ、藩の軍制を改めた儒者
+matsudaira-takeakira|松平 武聰|浜田藩|浜田藩主|44,42,44,60|佐幕 70|36||1857|水戸の斉昭の子。病の床から石州の戦に臨んだ藩主
+ozeki-hayato|尾関 隼人|浜田藩|浜田藩家老|68,56,64,62|佐幕 76|32|1866||藩主を逃がし、城の最後を見届けた家老
+kishi-shizue|岸 静江|浜田藩|浜田藩士|66,52,84,38|佐幕 74|30|1866|1855|扇原の関門を、最後まで守り抜いた士
+okuni-takamasa|大国 隆正|津和野藩|国学者|24,66,18,82|尊攘 78|52|||津和野の学問を、新しい国の政へつなげた国学者
+obu-hyogo|小夫 兵庫|高松藩|高松藩家老|62,52,64,56|佐幕 74|34|1868||鳥羽伏見で兵を指揮し、その責めを負った家老
+date-munee|伊達 宗徳|宇和島藩|宇和島藩主|54,52,50,68|雄藩|72|||宗城の後を継いだ、宇和島最後の藩主
+matsune-tosho|松根 図書|宇和島藩|宇和島藩家老|68,72,54,88|雄藩|84|||宗城の右腕として英国公使を迎え、藩の富を育てた家老
+maebara-kozan|前原 巧山|宇和島藩|細工職人|22,74,24,58|雄藩|90|||城下の提灯張り。見よう見まねで蒸気船を動かした
+so-yoshiaki|宗 義達|対馬藩|対馬藩主|52,50,48,66|尊攘 62|50||1863|朝鮮との窓口を守った、対馬最後の藩主
+hirata-oe|平田 大江|対馬藩|対馬藩家老|64,60,64,58|尊攘 80|34|1865||長州と結び、勤王の兵を挙げた家老
+okudaira-masamoto|奥平 昌服|中津藩|中津藩主|50,48,46,64|佐幕 44|72|||洋学の藩風を受け継いだ、譜代の藩主
+shimazu-yutaro|島津 祐太郎|中津藩|中津藩重臣|52,64,42,82|公武合体|76|||藩をまとめて恭順へ導き、若い洋学者を助けた重臣
+naito-masayoshi|内藤 政義|延岡藩|延岡藩主|48,46,44,66|佐幕 52|56|||井伊直弼の実の弟。延岡へ養子に入った藩主
+naito-masataka|内藤 政挙|延岡藩|延岡藩主|52,52,48,76|公議政体|66||1864|学校を開き、後に延岡の町を興した殿様
+hara-tokiyuki|原 時行|延岡藩|延岡藩士|50,68,44,78|公武合体|60|||京と大坂を走り、藩の恭順をまとめた
+kumada-ataka|熊田 恰|備中松山藩|備中松山藩家老|72,60,82,60|佐幕 70|40|1868|1863|百五十の兵を連れ帰り、玉島の町と部下を守って世を去った
+mishima-chushu|三島 中洲|備中松山藩|儒者|36,74,34,88|公議政体|62|||方谷の弟子。藩を恭順でまとめ、後に二松学舎を開いた
+toda-ujitaka|戸田 氏共|大垣藩|大垣藩主|54,54,50,72|雄藩|74||1867|若くして家を継ぎ、鉄心とともに藩を新政府へ導いた藩主
+iinuma-yokusai|飯沼 慾斎|大垣藩|本草学者|16,70,14,92|雄藩|88|1865||日本で初めて西洋の分類で草木を調べ上げた、大垣の蘭方医
 `.trim().split('\n');
   B.PEOPLE = ROWS.map((l) => { const [id, name, faction, role, st, aim, open, died, from, trait] = l.split('|'); if (died) B.DEATH[id] = +died; if (from) B.BIRTH[id] = +from; return { id, name, faction, role, stats: st.split(',').map(Number), ideology: `${aim} / ${+open >= 50 ? '開国' : '攘夷'} ${open}`, trait, portrait: B.PORTRAITS.includes(id) ? `assets/portraits/${id}.webp` : null }; });
-  /* 藩の名 → 地図の勢力。ここに無い藩（松代・津和野・二本松・新発田など、地図に城の無い藩）と草莽の人物は、どの藩でも招ける */
-  Object.assign(B.HOME, { 朝廷: 'neutral', 弘前藩: 'tsugaru', 盛岡藩: 'nanbu', 久保田藩: 'akita', 仙台藩: 'sendai', 米沢藩: 'yonezawa', 庄内藩: 'shonai', 加賀藩: 'kaga', 尾張藩: 'owari', 彦根藩: 'hikone', 紀州藩: 'kishu', 鳥取藩: 'tottori', 岡山藩: 'okayama', 備中松山藩: 'okayama', 松江藩: 'matsue', 広島藩: 'aki', 徳島藩: 'tokushima', 高松藩: 'tokushima', 松山藩: 'matsuyama', 宇和島藩: 'matsuyama', 小倉藩: 'kokura', 福岡藩: 'fukuoka', 久留米藩: 'fukuoka', 柳川藩: 'fukuoka', 熊本藩: 'kumamoto', 請西藩: 'bakufu' });
+  /* 藩の名 → 地図の勢力。ここに無い藩（新発田など、地図に城の無い藩）と草莽の人物は、どの藩でも招ける */
+  Object.assign(B.HOME, { 朝廷: 'neutral', 弘前藩: 'tsugaru', 盛岡藩: 'nanbu', 久保田藩: 'akita', 仙台藩: 'sendai', 米沢藩: 'yonezawa', 庄内藩: 'shonai', 加賀藩: 'kaga', 尾張藩: 'owari', 彦根藩: 'hikone', 紀州藩: 'kishu', 鳥取藩: 'tottori', 岡山藩: 'okayama', 備中松山藩: 'bmatsuyama', 大垣藩: 'ogaki', 松江藩: 'matsue', 広島藩: 'aki', 徳島藩: 'tokushima', 高松藩: 'takamatsu', 松山藩: 'matsuyama', 宇和島藩: 'uwajima', 小倉藩: 'kokura', 福岡藩: 'fukuoka', 久留米藩: 'fukuoka', 柳川藩: 'fukuoka', 熊本藩: 'kumamoto', 請西藩: 'bakufu', 松前藩: 'matsumae', 二本松藩: 'nihonmatsu', 三春藩: 'nihonmatsu', 磐城平藩: 'iwakitaira', 宇都宮藩: 'utsunomiya', 高崎藩: 'takasaki', 佐倉藩: 'sakura', 小田原藩: 'odawara', 松代藩: 'matsushiro', 高田藩: 'takada', 小浜藩: 'obama', 津藩: 'tsu', 姫路藩: 'himeji', 福山藩: 'fukuyama', 浜田藩: 'hamada', 津和野藩: 'tsuwano', 対馬藩: 'tsushima', 中津藩: 'nakatsu', 延岡藩: 'nobeoka' });
   /* 藩主・世子・公卿・皇族・老中。よその藩は登用できない */
-  B.LORDS.push('yamauchi-yodo', 'mori-takachika', 'shimazu-tadayoshi', 'tokugawa-nariaki', 'nakayama-tadamitsu', 'sanjo-sanetomi', 'anegakoji-kintomo', 'nabeshima-naohiro', 'matsudaira-mochiaki', 'hotta-masayoshi', 'ando-nobumasa', 'itakura-katsukiyo', 'ogasawara-nagamichi', 'tokugawa-yoshiatsu', 'tokugawa-akitake', 'sakai-tadazumi', 'date-yoshikuni', 'uesugi-narinori', 'date-munenari', 'nakayama-tadayasu', 'nakagawa-no-miya', 'konoe-tadahiro', 'niwa-nagakuni', 'mizoguchi-naomasa', 'tokugawa-yoshikatsu', 'asano-nagakoto', 'maeda-yoshiyasu', 'tokugawa-mochitsugu', 'satake-yoshitaka', 'tsugaru-tsuguakira', 'nanbu-toshihisa', 'kamei-koremi', 'ikeda-yoshinori', 'matsudaira-sadayasu', 'hachisuka-narihiro', 'ii-naonori', 'matsudaira-katsushige', 'kuroda-nagahiro', 'hosokawa-morihisa', 'ikeda-mochimasa', 'arima-yorishige', 'matsumae-takahiro', 'matsudaira-yoritoshi', 'tachibana-akitomo', 'todo-takayuki', 'hotta-masamoto');
+  B.LORDS.push('yamauchi-yodo', 'mori-takachika', 'shimazu-tadayoshi', 'tokugawa-nariaki', 'nakayama-tadamitsu', 'sanjo-sanetomi', 'anegakoji-kintomo', 'nabeshima-naohiro', 'matsudaira-mochiaki', 'hotta-masayoshi', 'ando-nobumasa', 'itakura-katsukiyo', 'ogasawara-nagamichi', 'tokugawa-yoshiatsu', 'tokugawa-akitake', 'sakai-tadazumi', 'date-yoshikuni', 'uesugi-narinori', 'date-munenari', 'nakayama-tadayasu', 'nakagawa-no-miya', 'konoe-tadahiro', 'niwa-nagakuni', 'mizoguchi-naomasa', 'tokugawa-yoshikatsu', 'asano-nagakoto', 'maeda-yoshiyasu', 'tokugawa-mochitsugu', 'satake-yoshitaka', 'tsugaru-tsuguakira', 'nanbu-toshihisa', 'kamei-koremi', 'ikeda-yoshinori', 'matsudaira-sadayasu', 'hachisuka-narihiro', 'ii-naonori', 'matsudaira-katsushige', 'kuroda-nagahiro', 'hosokawa-morihisa', 'ikeda-mochimasa', 'arima-yorishige', 'matsumae-takahiro', 'matsudaira-yoritoshi', 'tachibana-akitomo', 'todo-takayuki', 'hotta-masamoto', 'matsumae-norihiro', 'ando-nobutake', 'toda-tadatomo', 'okochi-teruna', 'okubo-tadanori', 'sanada-yukinori', 'sakakibara-masataka', 'sakai-tadaaki', 'sakai-tadauji', 'sakai-tadashige', 'abe-masakata', 'matsudaira-takeakira', 'date-munee', 'so-yoshiaki', 'okudaira-masamoto', 'naito-masayoshi', 'naito-masataka', 'toda-ujitaka');
 })(typeof window !== 'undefined' ? window : globalThis);
