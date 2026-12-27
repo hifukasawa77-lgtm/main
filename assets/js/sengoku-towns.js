@@ -50,7 +50,8 @@ const SITES={}; [
 ].forEach(a=>{ SITES[a[0]]={jp:a[1],en:a[2],x:a[3],y:a[4]}; });
 const KIND={
   castle:{jp:'城下町',en:'Castle town',col:'#ffd99a',good:'金と、城下開発'}, jinai:{jp:'寺内町',en:'Temple-enclosed town',col:'#d9c2f2',good:'金と、加勢の兵'},
-  monzen:{jp:'門前町',en:'Pilgrimage town',col:'#f5b7a8',good:'金と、民忠'}, port:{jp:'港町',en:'Port town',col:'#a9dcf0',good:'金と、兵糧'}
+  monzen:{jp:'門前町',en:'Pilgrimage town',col:'#f5b7a8',good:'金と、民忠'}, port:{jp:'港町',en:'Port town',col:'#a9dcf0',good:'金と、兵糧'},
+  market:{jp:'市町',en:'Market town',col:'#ffe08a',good:'多くの金'} /* 街づくり（SengokuBuild）だけでできる町 */
 };
 const EVERY=3, GATE_COST=150, TOLL=12, LOCK=3, FLOW_CASTLE=.92, FLOW_TOWN=.6, FLOW_NEAR=.9;
 const byId=Object.fromEntries(TOWNS.map(t=>[t.id,t])), covered=new Set(TOWNS.map(t=>t.covers).filter(Boolean)), covers=id=>covered.has(id);
@@ -81,7 +82,7 @@ const sneak=(st,pid)=>gateAt(st,pid)?.55:besideGate(st,pid)?.8:1;
 const townFlow=(st,t)=>Math.max(.4,(gateAt(st,t.pid)?FLOW_TOWN:1)*(besideGate(st,t.pid)?FLOW_NEAR:1));
 function yieldOf(st,t){
   const f=townFlow(st,t), g=[0,90,140,200][t.rank];
-  return t.kind==='castle'?{gold:Math.round(g*f),dev:1}:t.kind==='jinai'?{gold:Math.round(g*.8*f),men:Math.round(60*t.rank*f)}:t.kind==='monzen'?{gold:Math.round(g*.7*f),minchu:2+t.rank}:{gold:Math.round(g*1.2*f),rice:Math.round(t.rank*f*10)/10};
+  return t.kind==='market'?{gold:Math.round(g*1.4*f)}:t.kind==='castle'?{gold:Math.round(g*f),dev:1}:t.kind==='jinai'?{gold:Math.round(g*.8*f),men:Math.round(60*t.rank*f)}:t.kind==='monzen'?{gold:Math.round(g*.7*f),minchu:2+t.rank}:{gold:Math.round(g*1.2*f),rice:Math.round(t.rank*f*10)/10};
 }
 const yieldText=y=>[y.gold&&'金+'+y.gold+'貫',y.dev&&'開発+'+y.dev,y.men&&'兵+'+y.men,y.minchu&&'民忠+'+y.minchu,y.rice&&'兵糧+'+y.rice+'千石'].filter(Boolean).join('・');
 function monthly(st,isFoe){
@@ -118,7 +119,7 @@ function spies(st,isFoe){
 const artOf=t=>t.kind==='castle'?'castle:'+t.id:t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
 /* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは名札だけを出す。
    地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
-const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
+const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',market:'market',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
 function photo(key,w){
   let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'; } if (!p.im.complete||!p.im.naturalWidth) return null;
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
