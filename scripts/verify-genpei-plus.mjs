@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 源平争乱記の追加部分（絵巻・効果音・一騎打ち・高精細の地図と盤面）の検査。約60秒
  *   node scripts/verify-genpei-plus.mjs            全部
- *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle duel movie saga）
+ *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle duel movie saga guide）
  *   node scripts/verify-genpei-plus.mjs --inject   故障を仕込み、狙った検査が ✗ になるか（--part=1/3 で分割、--fault=名前の一部）
  * 例外が出ないまま壊れるものを見る: 音が無音／動画が欠けている／釦が押せない／討った将がまた出る／敵の番で合が2つ進む */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -104,12 +104,12 @@ const GROUPS = {
     ok('遺児は父が討たれるまで出ない', A.hidden); ok('喪が明けると遺児が仇を狙う', A.heir); ok('仇どうしが同じ戦場に出る。同じ将は二隊を率いない', A.meet); ok('仇を討てば果たされ、次の恨みが生まれる', A.done);
     ok('見逃した将が恩を返しに来る', A.debt); ok('迎えた将は味方として出陣する', A.join); ok('武功で腕が伸び、上限を超えない', A.grow); ok('伸びた腕が合戦に効く', A.stat); ok('絆のある将と隣り合うと攻めが強い', A.tie); ok('前の版の保存が、そのまま続けられる', A.old);
     /* 画面: 出兵 → 勝ち → 評定 → 盤面、までを釦だけで */
-    const at = (f) => p.evaluate(f).then(async (b) => { const c = await p.evaluate((b) => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (b.x + b.w / 2) / 1440 * r.width, r.top + (b.y + b.h / 2) / 810 * r.height]; }, b); await p.mouse.click(...c); await p.waitForTimeout(350); });
+    const at = (f) => p.evaluate(f).then(async (b) => { const c = await p.evaluate((b) => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (b.x + b.w / 2) / 1440 * r.width, r.top + (b.y + b.h / 2) / 810 * r.height]; }, b); await p.mouse.click(...c); await p.waitForTimeout(350); }), until = (f) => p.waitForFunction(f, null, { timeout: 6000 }).then(() => true, () => false);
     await p.evaluate(() => { const G = GENPEI_DEBUG; G.gotoMap('s1180', 'kamakura'); }); await p.waitForTimeout(300);
     await p.evaluate(() => { const G = GENPEI_DEBUG, s = G.game.scene, st = s.state; st.factions.kamakura.gold = 999; for (const k of G.Rule.ownedKyoten(st, 'kamakura')) st.kyoten[k.id].garrison = 4000; s._launchAttack(G.DATA.kyoten.find((k) => st.kyoten[k.id].owner !== 'kamakura' && s._attackSource(k) && !G.Rule.canCrossSea(st, 'kamakura', s._attackSource(k).id, k.id).sea), G.game); }); await p.waitForTimeout(300);
     await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; for (const u of s.b.units) if (u.side === 'def') u.troops = 0; s._endRound(GENPEI_DEBUG.game); }); await p.waitForTimeout(200); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
     const c = await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; return { n: s.constructor.name, k: s.claims && s.claims.length }; }); ok('勝ち戦のあと、恩賞の沙汰が開く', c.n === 'Court' && c.k > 0, JSON.stringify(c));
-    if (c.n === 'Court') { await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.k === 'land')); ok('所領の釦で土地が決まる', await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; window.__site = s.choices[0].site; window.__band = s.claims[0].band; return !!window.__site; })); await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.id === 'go')); ok('沙汰を下すと盤面へ戻り、土地が渡っている', await p.evaluate(() => GENPEI_DEBUG.scene() === 'MapScene' && GENPEI_DEBUG.state().bands[window.__band].fiefs.includes(window.__site))); }
+    if (c.n === 'Court') { await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.k === 'land')); ok('所領の釦で土地が決まる', await p.evaluate(() => { const s = GENPEI_DEBUG.game.scene; window.__site = s.choices[0].site; window.__band = s.claims[0].band; return !!window.__site; })); await at(() => GENPEI_DEBUG.game.scene.buttons().find((b) => b.id === 'go')); await until(() => GENPEI_DEBUG.scene() === 'MapScene'); ok('沙汰を下すと盤面へ戻り、土地が渡っている', await p.evaluate(() => GENPEI_DEBUG.scene() === 'MapScene' && GENPEI_DEBUG.state().bands[window.__band].fiefs.includes(window.__site))); }
     await p.evaluate(() => { const st = GENPEI_DEBUG.state(); st.tales = []; GENPEI_DEBUG.game.scene.tale = null; GENPEI_DEBUG.SAGA.tell(st, 'kamakura', { type: 'join', gen: 'taira_shigehira', foe: 'kumagai_naozane' }); }); await p.waitForTimeout(500);
     await at(() => GENPEI_DEBUG.game.scene.tale.buttons()[0]); ok('恩返しの場面で迎えると、陣に加わって場面が閉じる', await p.evaluate(() => GENPEI_DEBUG.state().sworn.taira_shigehira === 'kamakura' && !GENPEI_DEBUG.game.scene.tale));
   },
@@ -120,6 +120,37 @@ const GROUPS = {
     const a = await p.evaluate(() => { const v = document.querySelector('dialog.gmv video'); return { open: GENPEI_MOVIES.isOpen(), paused: GENPEI_DEBUG.game.isPaused, t: v ? v.currentTime : -1, cred: /VOICEVOX:青山龍星/.test((document.querySelector('dialog.gmv') || {}).textContent || '') }; }); ok('史実の月を終えると、絵巻が流れる', ev > 0 && !!a.open && a.paused && a.t > 0.1 && a.cred, JSON.stringify(a));
     await p.keyboard.press('Escape'); await p.waitForTimeout(400); ok('Esc で飛ばすと、盤面が続く', await p.evaluate(() => !document.querySelector('dialog.gmv[open]') && !GENPEI_DEBUG.game.isPaused && GENPEI_DEBUG.game.scene.state.month !== window.__t[1]), '');
     await p.evaluate(() => GENPEI_DEBUG.gotoTitle()); await p.waitForTimeout(300); const c = await p.evaluate(() => { const b = GENPEI_DEBUG.game.scene.scrollBtn, r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (b.x + 30) / 1440 * r.width, r.top + (b.y + 20) / 810 * r.height]; }); await p.mouse.click(...c); await p.waitForTimeout(500); const g = await p.evaluate(() => { const d = document.querySelector('dialog.gmv[open]'); if (!d) return null; const r = d.getBoundingClientRect(); return { n: d.querySelectorAll('button img, button[data-id], li button, .gmv-card').length, mid: Math.abs(r.left + r.width / 2 - innerWidth / 2) }; }); ok('題字の釦から絵巻の一覧が開き、中央に出る', !!g && g.n >= 15 && g.mid < 12, JSON.stringify(g));
+  },
+  /* 手引き: 光る場所を押していくだけで、出兵から月送りまで進める。字と釦の大きさもここで見る */
+  async guide(p, ok) {
+    const st = () => p.evaluate(() => { const G = GENPEI_DEBUG, r = document.querySelector('.gd-ring'), b = r && !r.hidden && r.getBoundingClientRect(), x = document.querySelector('.gd-box'), q = x && !x.hidden && x.getBoundingClientRect(), d = G.game.scene.duel; return { i: G.GUIDE.step(), n: G.scene(), on: !!q, inside: !!q && q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight, over: b && q ? Math.max(0, Math.min(b.right, q.right) - Math.max(b.left, q.left)) * Math.max(0, Math.min(b.bottom, q.bottom) - Math.max(b.top, q.top)) / (b.width * b.height) : 0, ring: b ? [b.left + b.width / 2, b.top + b.height / 2] : null, main: !!(x && x.querySelector('.gd-main')), d: d && { ph: d.phase, wait: d.wait, next: d.next, ki: d.ki.me } }; });
+    const at = async (f) => { const c = await p.evaluate(f); if (!c) return; const q = await p.evaluate((b) => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + (b.x + b.w / 2) / 1440 * r.width, r.top + (b.y + b.h / 2) / 810 * r.height]; }, c); await p.mouse.click(...q); };
+    await p.evaluate(() => { const G = GENPEI_DEBUG; G.gotoMap('s1180', 'kamakura'); G.save && G.save.set('autosave', { mark: 7 }); G.gotoTitle(); }); await p.waitForTimeout(300); await at(() => GENPEI_DEBUG.game.scene.buttons.find((b) => b.id === 'guide')); await p.waitForTimeout(400);
+    let s = await st(), duel = 0; const seen = [], hidden = [], out = [], beat = { kiri: '2', nagashi: '3', sasoi: '1', ougi: '2' }, until = Date.now() + 70000; ok('題字の釦から手引きが始まる', s.i === 0 && s.on && s.main, JSON.stringify(s));
+    while (s.i >= 0 && s.i < 15 && Date.now() < until) {
+      if (!seen.includes(s.i)) seen.push(s.i); if (s.on && !s.inside) out.push(s.i); if (s.over > 0.35) hidden.push(s.i);
+      if (s.d) { duel++; if (s.d.ph === 'sword') { if (s.d.wait <= 0) await p.keyboard.press(s.d.ki >= 100 ? '4' : beat[s.d.next]); } else if (s.d.ph === 'end') await p.keyboard.press('1'); else if (s.d.wait <= 0) await p.keyboard.press('Space'); await p.waitForTimeout(80); }
+      else if (s.i === 12) { await at(() => { const c = GENPEI_DEBUG.game.scene; return c.buttons && c.buttons().find((b) => b.id === 'auto'); }); await p.waitForTimeout(200); await at(() => { const c = GENPEI_DEBUG.game.scene; return c.buttons && c.buttons().find((b) => b.id === 'go'); }); await p.waitForTimeout(400); }
+      else if (s.i === 11) { await p.evaluate(() => { const c = GENPEI_DEBUG.game.scene; if (c.b && !c.result) { for (const u of c.b.units) if (u.side === 'def') u.troops = 0; c._endRound(GENPEI_DEBUG.game); } }); await p.waitForTimeout(200); await p.mouse.click(300, 300); await p.waitForTimeout(400); }
+      else if (await p.evaluate(() => !!GENPEI_DEBUG.game.scene.tale)) { await at(() => GENPEI_DEBUG.game.scene.tale.buttons()[0]); await p.waitForTimeout(300); }
+      else if (s.i === 9 && !s.ring) { await p.keyboard.press('e'); await p.waitForTimeout(500); }
+      else if (s.on && s.main) { await p.click('.gd-main'); await p.waitForTimeout(200); }
+      else if (s.on && s.ring) { await p.mouse.click(...s.ring); await p.waitForTimeout(350); }
+      else await p.waitForTimeout(200);
+      if (await p.evaluate(() => GENPEI_MOVIES.isOpen())) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+      s = await st();
+    }
+    ok('光る場所を押すだけで、終わりまで進む', s.i === 15 && duel > 0 && [2, 3, 4, 5, 6, 7, 8, 12, 13].every((i) => seen.includes(i)), JSON.stringify([s, seen])); ok('案内の札が画面に収まり、光る場所を隠さない', !out.length && !hidden.length, JSON.stringify([out, hidden]));
+    ok('手引きのあいだ、前の保存を上書きしない', await p.evaluate(() => { const G = GENPEI_DEBUG; return !G.save || G.save.get('autosave', {}).mark === 7; })); await p.waitForTimeout(200); await p.click('.gd-main'); await p.waitForTimeout(200); ok('終えると札が消え、そのまま遊べる', await p.evaluate(() => !GENPEI_DEBUG.GUIDE.active() && document.querySelector('.gd-box').hidden && GENPEI_DEBUG.scene() === 'MapScene' && !GENPEI_DEBUG.state().tutorial));
+    /* おすすめを押した先で、そのことができる */
+    const A = await p.evaluate(() => { const G = GENPEI_DEBUG; G.gotoMap('s1180', 'kamakura'); const s = G.game.scene, a = s._advice(); s._takeAdvice(G.game); const o = { a, sel: s.sel }; s._adKey = null; const f = s.state.factions.kamakura; f.food = 0; for (const k of G.Rule.ownedKyoten(s.state, 'kamakura')) s.state.kyoten[k.id].garrison = 9000; o.food = s._advice().id; return o; }); await p.waitForTimeout(200);
+    ok('おすすめを押すと、攻めどきの地が選ばれ、出兵の釦がある', A.a.id === 'attack' && A.sel === A.a.site && await p.evaluate(() => GENPEI_DEBUG.game.scene.actionButtons.some((b) => b.id === 'attack')), JSON.stringify(A)); ok('兵糧が危ないときは、まずそれを知らせる', A.food === 'food', A.food);
+    /* 字は13px以上、押す場所は高さ34以上 */
+    const Z = await p.evaluate(async () => { const G = GENPEI_DEBUG, P = CanvasRenderingContext2D.prototype, f0 = P.fillText, small = new Set(), low = new Set(), rest = () => new Promise((o) => setTimeout(o, 160)); let where = ''; P.fillText = function (t, ...a) { const m = /([\d.]+)px/.exec(this.font); if (m && +m[1] < 12.9 && String(t).trim() && this.canvas.id === 'game') small.add(`${where}:${t}:${m[1]}`); return f0.call(this, t, ...a); };
+      const look = async (n, bs) => { where = n; await rest(); for (const b of bs()) if (b && b.h < 34) low.add(`${n}:${b.id || b.act}:${b.h}`); };
+      G.gotoTitle(); await look('題字', () => G.game.scene.buttons); G.gotoMap('s1180', 'kamakura'); const s = G.game.scene; await look('地図', () => [...s.cmdButtons, ...s.actionButtons, s.adviceBtn, s.helpBtn, s.bgmBtn, s.seBtn]); for (const id of ['gunji', 'naisei', 'jinji', 'gaiko', 'keiryaku', 'joho']) { s.panel = id; await look(id, () => s.panelButtons); }
+      G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const b = G.game.scene; await look('合戦', () => b.buttons); b.sel = b.b.units[0]; await look('合戦2', () => b.buttons); P.fillText = f0; return { small: [...small], low: [...low] }; });
+    ok('字が13px以上', !Z.small.length, Z.small.slice(0, 6).join(' ')); ok('釦の高さが34以上', !Z.low.length, Z.low.slice(0, 6).join(' '));
   },
 };
 async function run(names) {
@@ -150,7 +181,12 @@ const D = 'assets/genpei/js/', FAULTS = [
   { name: '不公平でも恨まれない', g: 'saga', want: '逆の裁きは恨まれる', file: D + 'onshou.js', from: '(envy[i] ? R.envy : 0)', to: '0' },
   { name: '伸びた腕を合戦が見ない', g: 'saga', want: '合戦に効く', file: 'genpei.html', from: '(u.grow && u.grow[key]) || 0', to: '0' },
   { name: '一騎打ちが因縁を残さない', g: 'saga', want: '遺児が仇を狙う', file: 'genpei.html', from: '  settle();', to: '' },
+  { name: '実績の札がクリックを奪う', g: 'saga', want: '沙汰を下すと盤面へ戻り', file: 'achievements/genpei.js', from: "'top:76px', 'right:20px', 'pointer-events:none',", to: "'bottom:20px', 'right:20px'," },
   { name: '勝っても評定が開かない', g: 'saga', want: '恩賞の沙汰が開く', file: 'genpei.html', from: 'if (claims.length) game.changeScene', to: 'if (false) game.changeScene' },
+  { name: '手引きが敵のとなりへ導かない', g: 'guide', want: '終わりまで進む', file: D + 'guide.js', from: 'p = s._pos({ hx: 4, hy: 4 })', to: 'p = s._pos({ hx: 11, hy: 8 })' },
+  { name: '手引きが前の保存を消す', g: 'guide', want: '前の保存', file: 'genpei.html', from: "if (!state.tutorial) save.set('autosave', state);", to: "save.set('autosave', state);" },
+  { name: '小さい字に戻る', g: 'guide', want: '字が13px以上', file: 'genpei.html', from: 'const MIN_FONT = 13;', to: 'const MIN_FONT = 8;' },
+  { name: 'おすすめが場所を選ばない', g: 'guide', want: '攻めどきの地', file: 'genpei.html', from: 'this.provCam = null; this.sel = a.site;', to: '' },
   { name: '絵巻のあと盤面が止まったまま', g: 'movie', want: '盤面が続く', file: 'genpei.html', from: 'game.isPaused = false; return how;', to: 'return how;' },
 ];
 let bad = 0;

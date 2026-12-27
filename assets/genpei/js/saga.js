@@ -159,9 +159,9 @@
       }
       draw(ctx, input) {
         const K = D.kit, t = this.t, grow = t.type === 'grow', x = W / 2 - 430, w = 860; ctx.fillStyle = 'rgba(5,6,9,.76)'; ctx.fillRect(0, 0, W, H); K.frame(ctx, x, 170, w, 470);
-        const [jp, en] = this.head(); K.txt(ctx, jp, W / 2, 192, { font: `600 32px ${F}`, color: '#ffe7ae', align: 'center' }); K.txt(ctx, en, W / 2, 234, { font: '12px "Segoe UI", sans-serif', color: '#b9a478', align: 'center' });
+        const [jp, en] = this.head(); K.txt(ctx, jp, W / 2, 192, { font: `600 32px ${F}`, color: '#ffe7ae', align: 'center' }); K.txt(ctx, en, W / 2, 234, { font: '15px "Segoe UI", sans-serif', color: '#b9a478', align: 'center' });
         if (grow) {
-          t.list.slice(0, 5).forEach((r, i) => { const y = 262 + i * 58, g = GEN[r.id]; ctx.fillStyle = 'rgba(255,240,208,.05)'; ctx.fillRect(x + 30, y, w - 60, 52); K.portrait(ctx, g, x + 62, y + 26, 22); K.txt(ctx, g.jp, x + 100, y + 8, { font: `600 18px ${F}`, color: '#fff3d3' }); K.txt(ctx, `武名 ${'★'.repeat(r.lv)}${'☆'.repeat(LV.length - r.lv)}${r.title ? '　' + r.title : ''}`, x + 100, y + 32, { font: `12px ${F}`, color: '#ffd977' });
+          t.list.slice(0, 5).forEach((r, i) => { const y = 262 + i * 58, g = GEN[r.id]; ctx.fillStyle = 'rgba(255,240,208,.05)'; ctx.fillRect(x + 30, y, w - 60, 52); K.portrait(ctx, g, x + 62, y + 26, 22); K.txt(ctx, g.jp, x + 100, y + 8, { font: `600 18px ${F}`, color: '#fff3d3' }); K.txt(ctx, `武名 ${'★'.repeat(r.lv)}${'☆'.repeat(LV.length - r.lv)}${r.title ? '　' + r.title : ''}`, x + 100, y + 32, { font: `15px ${F}`, color: '#ffd977' });
             K.txt(ctx, r.ups.map(([k, a, b]) => `${STAT[k]} ${a} → ${b}`).join('　'), x + w - 50, y + 16, { font: `600 18px ${F}`, color: '#8fe3c4', align: 'right' }); });
         } else {
           const g = GEN[t.gen], f = GEN[t.foe], two = !!f; K.portrait(ctx, g, two ? W / 2 - 290 : W / 2, 340, 78); K.txt(ctx, g.jp, two ? W / 2 - 290 : W / 2, 428, { font: `600 19px ${F}`, color: '#fff3d3', align: 'center' });

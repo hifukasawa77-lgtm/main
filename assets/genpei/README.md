@@ -112,3 +112,11 @@
 構図を調整する場合は `assets/genpei/_gen/scenes.py` の該当関数を編集し、
 `python3 assets/genpei/_gen/scenes.py` で再生成できる（出力先は環境変数 `GENPEI_OUT` で指定。
 既定はスクリプト内の `out/` — 本番運用時は `battles/` `events/` へ手動でコピーし直すこと）。
+
+## 画面と手引き（初心者向け）
+
+- 字は `MIN_FONT`（13px）より小さくならない。釦の高さは34px以上。`verify-genpei-plus.mjs --only=guide` が見張る
+- 盤面は「日本地図 → 国の図 → 選んだ拠点」の3つだけ。出来事・勢力・これからの史実・勝ち方は「情報」へ
+- 「おすすめ」は `GUIDE.advice`。兵糧 → 離反 → 攻めどき → 徴兵 → 勧誘 → 月を進める、の順に一つだけ出す
+- 手引きは `js/guide.js` の `STEPS`。本物の盤面の上に札と光る枠を重ねる。次へ進む条件は画面の状態だけで見る。最中は `state.tutorial` が立ち、自動保存をしない
+- 実績の札（`achievements/genpei.js`）は `pointer-events:none`。外すと、下にある釦が押せなくなる

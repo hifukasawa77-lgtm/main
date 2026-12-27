@@ -284,7 +284,7 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
-node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁（約60秒。--only=組名／--inject で故障注入18種、--part=1/4、--fault=名前の一部）
+node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁・手引きと字の大きさ（約80秒。--only=組名／--inject で故障注入23種、--part=1/4、--fault=名前の一部）
 node scripts/verify-genpei-balance.mjs  # 長期進行
 node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
 ```

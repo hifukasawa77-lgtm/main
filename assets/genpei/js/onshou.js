@@ -112,7 +112,7 @@
         const B = [], f = `600 14px ${F}`; this.claims.forEach((c, i) => { if (this.grant) return; const y = 116 + i * 122; KINDS.forEach(([k, jp, en], j) => B.push({ id: 'kind', i, k, x: 420 + j * 100, y: y + 70, w: 94, h: 36, jp: k === 'gold' ? `金${c.gold} / ${en}` : `${jp} / ${en}`, font: f, disabled: !this.can(i, k), on: this.choices[i].kind === k })); });
         B.push({ id: 'go', x: W - 330, y: 738, w: 290, h: 50, jp: this.grant ? 'この地を与える' : '沙汰を下す', en: this.grant ? 'Grant' : 'Give Judgment', font: `600 18px ${F}`, disabled: this.grant && !this.choices[0].site });
         B.push({ id: this.grant ? 'cancel' : 'auto', x: W - 500, y: 738, w: 160, h: 50, jp: this.grant ? '戻る' : 'おまかせ', en: this.grant ? 'Back' : 'Suggest', font: `600 16px ${F}` });
-        if (this.list.length > 18) B.push({ id: 'up', x: W - 118, y: 684, w: 36, h: 28, jp: '▲', font: '12px sans-serif' }, { id: 'dn', x: W - 76, y: 684, w: 36, h: 28, jp: '▼', font: '12px sans-serif' }); return B;
+        if (this.list.length > 18) B.push({ id: 'up', x: W - 130, y: 680, w: 44, h: 34, jp: '▲', font: '15px sans-serif' }, { id: 'dn', x: W - 82, y: 680, w: 44, h: 34, jp: '▼', font: '15px sans-serif' }); return B;
       }
       act(b) {
         if (b.disabled) { if (b.id === 'kind') this.choose(b.i, b.k); return; }
@@ -131,21 +131,21 @@
       }
       draw(ctx, g) {
         const K = D.kit, st = this.st, J = this.preview(), p = g.input.pointer, T = (s, x, y, z, c, o) => K.txt(ctx, s, x, y, { font: `${z} ${F}`, color: c, ...o }); this.bd.draw(ctx);
-        T(this.title, 40, 24, '600 32px', '#ffe7ae'); K.txt(ctx, this.grant ? 'Grant of New Land' : 'Award of Merit', 44, 68, { font: '12px "Segoe UI", sans-serif', color: '#b9a478' }); T(this.grant ? '右の一覧から土地を選ぶ' : '団を選び、賞を決める。手柄に見合わぬ裁きは恨みを生む', 180, 65, '15px', '#d9c9a4'); T(`金 ${this.gold()}`, W - 40, 36, '600 22px', '#ffd977', { align: 'right' });
+        T(this.title, 40, 24, '600 32px', '#ffe7ae'); K.txt(ctx, this.grant ? 'Grant of New Land' : 'Award of Merit', 44, 68, { font: '15px "Segoe UI", sans-serif', color: '#b9a478' }); T(this.grant ? '右の一覧から土地を選ぶ' : '団を選び、賞を決める。手柄に見合わぬ裁きは恨みを生む', 180, 65, '15px', '#d9c9a4'); T(`金 ${this.gold()}`, W - 40, 36, '600 22px', '#ffd977', { align: 'right' });
         this.claims.forEach((c, i) => {
           const y = 116 + i * 122, b = st.bands[c.band], gen = c.gen && D.GEN[c.gen], ch = this.choices[i], h = Math.round(b.hoko), to = clamp(h + J[i].d, 0, 100), on = i === this.focus;
           K.frame(ctx, 40, y, 800, 114, on ? { fill: 'rgba(58,42,22,.95)', stroke: '#ffd977' } : { fill: 'rgba(12,14,19,.92)' }); if (gen) K.portrait(ctx, gen, 98, y + 57, 44); else K.kamon(ctx, this.fid, 98, y + 57, 30);
-          T(b.nameJP, 158, y + 12, '600 21px', '#fff3d3'); T(gen ? `率いたのは ${gen.jp}` : '', 158, y + 42, '13px', '#c8b78c'); if (!this.grant) { T(`手柄 ${c.merit}`, 158, y + 64, '600 15px', '#ffd977'); T(c.say.slice(0, 3).join('・'), 158, y + 87, '13px', '#d9c9a4'); T(c.wish, 420, y + 16, '15px', '#cfe6ff'); }
-          else T(`いまの所領　${b.fiefs.map((k) => DATA.kyotenById[k].jp).join('・') || 'なし'}`, 158, y + 74, '14px', '#d9c9a4');
-          T(`奉公 ${h} → ${to}`, 822, y + 14, '600 17px', J[i].d >= 0 ? '#8fe3c4' : '#ff9d8a', { align: 'right' }); if (J[i].envy) T('手柄の劣る者が厚く賞されたと不満', 822, y + 42, '12px', '#ff9d8a', { align: 'right' }); if (ch.kind === 'land' && ch.site) T(`賜う地　${DATA.kyotenById[ch.site].jp}`, 420, y + 42, '600 14px', '#ffe7ae');
+          T(b.nameJP, 158, y + 12, '600 21px', '#fff3d3'); T(gen ? `率いたのは ${gen.jp}` : '', 158, y + 42, '15px', '#c8b78c'); if (!this.grant) { T(`手柄 ${c.merit}`, 158, y + 64, '600 15px', '#ffd977'); T(c.say.slice(0, 3).join('・'), 158, y + 87, '15px', '#d9c9a4'); T(c.wish, 420, y + 16, '15px', '#cfe6ff'); }
+          else T(`いまの所領　${b.fiefs.map((k) => DATA.kyotenById[k].jp).join('・') || 'なし'}`, 158, y + 74, '16px', '#d9c9a4');
+          T(`奉公 ${h} → ${to}`, 822, y + 14, '600 17px', J[i].d >= 0 ? '#8fe3c4' : '#ff9d8a', { align: 'right' }); if (J[i].envy) T('手柄の劣る者が厚く賞されたと不満', 822, y + 42, '15px', '#ff9d8a', { align: 'right' }); if (ch.kind === 'land' && ch.site) T(`賜う地　${DATA.kyotenById[ch.site].jp}`, 420, y + 42, '600 16px', '#ffe7ae');
         });
-        K.frame(ctx, 850, 100, 560, 620); T('与えられる土地 / Available Land', 866, 110, '600 15px', '#ffe7ae'); T('◀ ▶ でも選べる', 1396, 112, '12px', '#b9a478', { align: 'right' }); const mine = this.choices[this.focus], tk = this.taken(this.focus), fb = st.bands[this.claims[this.focus].band];
+        K.frame(ctx, 850, 100, 560, 620); T('与えられる土地 / Available Land', 866, 110, '600 15px', '#ffe7ae'); T('◀ ▶ でも選べる', 1396, 112, '15px', '#b9a478', { align: 'right' }); const mine = this.choices[this.focus], tk = this.taken(this.focus), fb = st.bands[this.claims[this.focus].band];
         for (let i = 0; i < 18; i++) {
           const k = this.list[i + this.top]; if (!k) break; const y = 142 + i * 30, on = mine.kind === 'land' && mine.site === k.id, used = tk.has(k.id), hov = K.hit({ x: 860, y, w: 540, h: 28 }, p), own = fb.home === k.id, near = DATA.kyotenById[fb.home].province === k.province, riv = O.homeOf(st, this.fid, k.id, fb.id), pr = DATA.provById[k.province];
-          if (on || hov) { ctx.fillStyle = on ? 'rgba(216,178,106,.34)' : 'rgba(255,240,208,.09)'; ctx.fillRect(860, y, 540, 28); } const c = used ? '#77705f' : '#f0e6d0'; T(k.jp, 872, y + 6, '600 14px', c); T(`${pr ? pr.nameJP : ''}・${D.TYPE[k.type].jp}`, 1040, y + 7, '13px', used ? '#77705f' : '#c8b78c'); T(`兵${st.kyoten[k.id].garrison}`, 1230, y + 7, '13px', used ? '#77705f' : '#c8b78c', { align: 'right' });
-          const [s, col] = used ? ['決定済み', '#77705f'] : own ? ['本領', '#8fe3c4'] : riv ? ['他団の本領', '#ff9d8a'] : k.id === this.first ? ['いま取った地', '#ffd977'] : near ? ['本領と同じ国', '#8fe3c4'] : ['', '']; if (s) T(s, 1390, y + 7, '12px', col, { align: 'right' });
+          if (on || hov) { ctx.fillStyle = on ? 'rgba(216,178,106,.34)' : 'rgba(255,240,208,.09)'; ctx.fillRect(860, y, 540, 28); } const c = used ? '#77705f' : '#f0e6d0'; T(k.jp, 872, y + 6, '600 16px', c); T(`${pr ? pr.nameJP : ''}・${D.TYPE[k.type].jp}`, 1040, y + 7, '15px', used ? '#77705f' : '#c8b78c'); T(`兵${st.kyoten[k.id].garrison}`, 1230, y + 7, '15px', used ? '#77705f' : '#c8b78c', { align: 'right' });
+          const [s, col] = used ? ['決定済み', '#77705f'] : own ? ['本領', '#8fe3c4'] : riv ? ['他団の本領', '#ff9d8a'] : k.id === this.first ? ['いま取った地', '#ffd977'] : near ? ['本領と同じ国', '#8fe3c4'] : ['', '']; if (s) T(s, 1390, y + 7, '15px', col, { align: 'right' });
         }
-        if (!this.list.length) T('与えられる土地がない', 872, 150, '14px', '#c8b78c'); else T(`${this.top + 1}〜${Math.min(this.list.length, this.top + 18)} / ${this.list.length}`, 866, 692, '12px', '#b9a478');
+        if (!this.list.length) T('与えられる土地がない', 872, 150, '16px', '#c8b78c'); else T(`${this.top + 1}〜${Math.min(this.list.length, this.top + 18)} / ${this.list.length}`, 866, 692, '15px', '#b9a478');
         T(this.msg || `所領の収入は${Math.round(RULE.hoko.shinonShare * 100)}%を団が取り、兵を養って守る。`, 44, 742, '15px', this.msg ? '#ffd0a0' : '#d9c9a4'); if (!this.msg) T('団が背けば、土地ごと失う。', 44, 766, '15px', '#d9c9a4');
         for (const b of this.buttons()) { K.button(ctx, b, K.hit(b, p) && !b.disabled); if (b.on) { ctx.strokeStyle = '#ffd977'; ctx.lineWidth = 2; ctx.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2); } }
       }
