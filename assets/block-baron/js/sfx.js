@@ -1,0 +1,26 @@
+/* 街区王 — 音。音声ファイルは使わず、その場で合成する */
+(function (root) {
+  'use strict';
+  var ac = null, out, an, bgm, on = true, music = true, timer = 0, bar = 0, next = 0, noiseBuf = null;
+  function init() { if (ac) { if (ac.state === 'suspended') ac.resume(); return; } var C = root.AudioContext || root.webkitAudioContext; if (!C) return; try { ac = new C(); } catch (_) { return; }
+    out = ac.createGain(); out.gain.value = on ? .55 : 0; var c = ac.createDynamicsCompressor(); an = ac.createAnalyser(); out.connect(c); c.connect(an); an.connect(ac.destination); bgm = ac.createGain(); bgm.gain.value = music ? .32 : 0; bgm.connect(out);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; next = ac.currentTime + .3; timer = setInterval(sched, 250); }
+  function tone(f, t, d, v, type, to, dst) { var o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(dst || out); o.start(t); o.stop(t + d + .02); }
+  function hiss(t, d, v, f, q, type, dst) { var s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; b.type = type || 'bandpass'; b.frequency.value = f; b.Q.value = q || 1; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(b); b.connect(g); g.connect(dst || out); s.start(t, Math.random() * .5, d + .05); }
+  var bell = function (f, t, v) { tone(f, t, .9, v, 'sine'); tone(f * 2.76, t, .35, v * .35, 'sine'); tone(f * 5.4, t, .12, v * .15, 'sine'); };
+  var SOUNDS = {
+    dice: function (t) { for (var i = 0; i < 9; i++) { var k = t + i * .075 + Math.pow(i / 9, 2) * .12; hiss(k, .045, .5 - i * .03, 1800 + (i % 3) * 500, 3); tone(420 + (i % 4) * 90, k, .04, .16, 'triangle'); } },
+    step: function (t) { tone(520, t, .07, .22, 'triangle', 380); hiss(t, .025, .12, 2600, 2); }, coin: function (t) { bell(1318, t, .16); bell(1760, t + .07, .2); },
+    pay: function (t) { bell(880, t, .16); bell(659, t + .09, .16); hiss(t, .12, .08, 5000, 1); }, buy: function (t) { hiss(t, .1, .5, 300, 1, 'lowpass'); tone(110, t, .22, .5, 'sine', 60); bell(988, t + .12, .16); bell(1318, t + .2, .16); },
+    build: function (t) { for (var i = 0; i < 3; i++) { hiss(t + i * .13, .08, .45, 900, 1.5); tone(170, t + i * .13, .12, .4, 'triangle', 90); } bell(1175, t + .42, .15); }, card: function (t) { hiss(t, .16, .22, 3200, .8); tone(700, t + .05, .1, .1, 'sine', 1100); },
+    fanfare: function (t) { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, t + i * .12, .5, .17, 'triangle'); tone(f * 1.005, t + i * .12, .5, .1, 'sawtooth'); }); [523, 659, 784].forEach(function (f) { tone(f, t + .5, 1.1, .11, 'triangle'); }); },
+    gavel: function (t) { hiss(t, .06, .7, 700, 1.4); tone(230, t, .14, .5, 'triangle', 120); hiss(t + .2, .06, .6, 700, 1.4); tone(230, t + .2, .16, .45, 'triangle', 120); }, news: function (t) { bell(784, t, .13); bell(988, t + .16, .13); bell(784, t + .32, .13); },
+    bad: function (t) { tone(330, t, .3, .2, 'triangle', 247); tone(247, t + .22, .5, .2, 'triangle', 165); }, turn: function (t) { bell(659, t, .12); bell(988, t + .1, .12); }, fly: function (t) { hiss(t, .9, .2, 900, .7); tone(200, t, .9, .1, 'sawtooth', 620); }, tap: function (t) { tone(900, t, .035, .09, 'sine', 700); }
+  };
+  function play(n) { if (!ac || !on || ac.state !== 'running' || !Object.prototype.hasOwnProperty.call(SOUNDS, n)) return; try { SOUNDS[n](ac.currentTime + .01); } catch (_) {} }
+  // 静かな街の曲: 4小節の和音に、低音と控えめな旋律
+  var CH = [[57, 60, 64, 67], [50, 57, 60, 65], [55, 59, 62, 65], [48, 55, 59, 64], [53, 57, 60, 64], [52, 56, 59, 62], [57, 60, 64, 71], [50, 54, 57, 60]], hz = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  function sched() { if (!ac || ac.state !== 'running') return; if (next < ac.currentTime) next = ac.currentTime + .1; while (next < ac.currentTime + .7) { if (music && on) { var c = CH[bar % 8], t = next, b = .62; tone(hz(c[0] - 12), t, 1.3, .22, 'sine', 0, bgm); tone(hz(c[0] - 5), t + b * 2.5, .7, .14, 'sine', 0, bgm); [0, 1.5, 3].forEach(function (k, j) { c.slice(1).forEach(function (m, i) { tone(hz(m), t + k * b + i * .012, 1.1 - j * .2, .055, 'triangle', 0, bgm); }); }); for (var k = 0; k < 4; k++) hiss(t + (k + .5) * b, .05, .035, 7000, 1, 'highpass', bgm); if (bar % 2) [0, 1, 2].forEach(function (i) { tone(hz(c[(i * 2 + bar) % 4] + 12), t + (1 + i * .75) * b, .6, .05, 'sine', 0, bgm); }); } bar++; next += .62 * 4; } }
+  root.BB_SFX = { init: init, play: play, names: Object.keys(SOUNDS), set: function (s, m) { on = s; music = m; if (ac) { out.gain.setTargetAtTime(s ? .55 : 0, ac.currentTime, .02); bgm.gain.setTargetAtTime(m ? .32 : 0, ac.currentTime, .05); } }, peak: function () { if (!an) return 0; var a = new Uint8Array(an.fftSize); an.getByteTimeDomainData(a); var m = 0; a.forEach(function (v) { m = Math.max(m, Math.abs(v - 128)); }); return m; } };
+  document.addEventListener('visibilitychange', function () { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+})(self);

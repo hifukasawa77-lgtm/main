@@ -13,7 +13,7 @@
  *   fight  合戦の画面。枠の本数がマスの数と一致するか、入れないマスを押しても動かないか、決着まで進むか
  *   play   390px で、ボタンだけを押して題字から結末まで進めるか
  *   sound  曲3本と効果音の全部が、実際に鳴るか（無音でも例外は出ない）
- *   chara  志士編。支度→旅立ち→数か月→一騎打ちと合戦
+ *   chara  志士編。支度→旅立ち→数か月／charaguide 「つぎの一手」の釦だけで大願まで進めるか／charaduel 斬り合いの絵と操作
  *
  * 使い方: node scripts/verify-bakumatsu-plus.mjs [--only=field,battle,…] [--inject] [--shots=フォルダ]
  *   組ごとに別の処理で並べて動かす（全部で1〜2分）。--inject は故障を仕込み、狙った組が ✗ になるかを見る（--fault=名前の一部 で絞れる）
@@ -21,7 +21,7 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 const SELF = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(SELF), '..'), JS = 'assets/bakumatsu/js/', read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), has = (f) => fs.existsSync(path.join(ROOT, f));
 const arg = (k) => { const a = process.argv.find((x) => x === '--' + k || x.startsWith(`--${k}=`)); return a === undefined ? null : a.split('=')[1] || true; };
-const ALL = ['field', 'battle', 'camp', 'data', 'save', 'movie', 'ui', 'fight', 'war', 'play', 'sound', 'chara'], ONLY = arg('only') ? String(arg('only')).split(',') : null, SHOTS = arg('shots');
+const ALL = ['field', 'battle', 'camp', 'data', 'save', 'movie', 'ui', 'fight', 'war', 'play', 'sound', 'chara', 'charaguide', 'charaduel'], ONLY = arg('only') ? String(arg('only')).split(',') : null, SHOTS = arg('shots');
 
 /* ---- 故障の一覧。from を to に差し替えたものを読ませ、sec の組が ✗ になれば検査が生きている ---- */
 const FAULTS = [
@@ -51,6 +51,10 @@ const FAULTS = [
   { name: '月を進めても進まない', sec: 'play', file: JS + 'app.js', from: 'const rep = R.endMonth(S);', to: 'const rep = { lines: [], news: [], budget: null };' },
   { name: '効果音がつながらない', sec: 'sound', file: JS + 'audio.js', from: null, to: '\nBAKU.audio.play=()=>{};' },
   { name: '志士編が旅立てない', sec: 'chara', file: 'bakumatsu-character-ui.js', from: null, to: "\ndocument.addEventListener('submit',e=>{e.stopImmediatePropagation();e.preventDefault()},true);" },
+  { name: '「つぎの一手」の釦が効かない', sec: 'charaguide', file: 'bakumatsu-character-ui.js', from: "querySelector('#char-next')?.addEventListener", to: "querySelector('#char-nextt')?.addEventListener" },
+  { name: '夜の襲撃のあと、先へ進めない', sec: 'charaduel', file: 'bakumatsu-character-ui.js', from: "go.onclick=()=>{", to: "go.onclick=()=>{return;" },
+  { name: '斬り合いの人物が描かれない', sec: 'charaduel', file: 'bakumatsu-duel-view.js', from: "if (this.me && this.foe) {", to: "if (0) {" },
+  { name: '八重が若い年代でも選べてしまう', sec: 'chara', file: 'bakumatsu-character-ui.js', from: "o.disabled=!!h.absent?.[o.value]", to: "o.disabled=false" },
 ];
 const FAULT = process.env.BAKU_FAULT ? FAULTS[+process.env.BAKU_FAULT] : null;
 const source = (f) => { let s = read(f); if (FAULT && FAULT.file === f) { if (FAULT.from && !s.includes(FAULT.from)) throw Error('故障を仕込む場所が見つからない: ' + FAULT.name); s = FAULT.from ? s.replace(FAULT.from, () => FAULT.to) : s + FAULT.to; } return s; };
@@ -225,9 +229,40 @@ const SEC = {
   },
 
   async chara() {
-    const w = await web({ W: 390, H: 844 }), { page: p } = w; await boot(p); await p.click('#step-title .end-turn:not(#title-start)'); await p.waitForTimeout(200); const o = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), ov = [await o()]; if (SHOTS) await p.screenshot({ path: `${SHOTS}/chara-setup.png` }); const who = await p.evaluate(async () => { const e = document.querySelector('#character-setup input[value=hijikata]'), i = e && e.closest('label').querySelector('img'); if (i) await i.decode().catch(() => {}); return [document.querySelectorAll('#character-setup input[name=hero]').length, i ? i.naturalWidth : 0]; }); ok('主人公が6人いて、土方歳三の肖像が出る', who[0] === 6 && who[1] > 100, who); await p.selectOption('#character-setup select[name=scenario]', 'boshin'); await p.locator('#character-setup input[value=hijikata]').check({ force: true }); await p.locator('#character-setup button[type=submit]').first().click(); await p.waitForTimeout(500); const vis = await p.evaluate(() => { const e = document.getElementById('character-game'); return !!e && !e.hidden && e.innerText.length > 80; }); ok('志士編が、支度から旅立てる', vis); ok('土方歳三を選ぶと、1868年の京から始まる', await p.evaluate(() => /土方歳三/.test(document.querySelector('#character-game h1').textContent) && /京都/.test(document.querySelector('#character-game h1').textContent))); ov.push(await o()); if (SHOTS) await p.screenshot({ path: `${SHOTS}/chara.png` });
+    const w = await web({ W: 390, H: 844 }), { page: p } = w; await boot(p); await p.click('#step-title .end-turn:not(#title-start)'); await p.waitForTimeout(200); const o = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), ov = [await o()]; if (SHOTS) await p.screenshot({ path: `${SHOTS}/chara-setup.png` }); const who = await p.evaluate(async () => { const e = document.querySelector('#character-setup input[value=hijikata]'), i = e && e.closest('label').querySelector('img'); if (i) await i.decode().catch(() => {}); return [document.querySelectorAll('#character-setup input[name=hero]').length, i ? i.naturalWidth : 0]; }); ok('主人公が11人いて、土方歳三の肖像が出る', who[0] === 11 && who[1] > 100, who);
+    const yae = await p.evaluate(() => { const f = document.getElementById('character-setup'), pick = (v) => { f.querySelector(`input[value=${v}]`).click(); }; const era = f.elements.scenario; era.value = 'bunkyu'; era.dispatchEvent(new Event('change', { bubbles: true })); pick('yae'); const a = [era.value, era.querySelector('[value=bunkyu]').disabled, document.getElementById('char-era-note').textContent, document.getElementById('char-hero-info').textContent]; pick('kusaka'); return [...a, era.value]; }); ok('山本八重を選ぶと、年代が1868年へ移り、理由と紹介が出る（ほかの人へ戻すと年代も戻る）', yae[0] === 'boshin' && yae[1] && /戊辰/.test(yae[2]) && /八重/.test(yae[3]) && yae[4] === 'bunkyu', yae); await p.selectOption('#character-setup select[name=scenario]', 'boshin'); await p.locator('#character-setup input[value=hijikata]').check({ force: true }); await p.locator('#character-setup button[type=submit]').first().click(); await p.waitForTimeout(500); ok('旅立つと、目的と進め方の手引きが出る', await p.evaluate(() => /迷ったら/.test(document.getElementById('character-dialog').textContent) && document.querySelectorAll('.char-flow li').length === 4)); await p.click('#character-dialog [data-close]'); await p.waitForTimeout(150); const vis = await p.evaluate(() => { const e = document.getElementById('character-game'); return !!e && !e.hidden && e.innerText.length > 80; }); ok('志士編が、支度から旅立てる', vis); ok('土方歳三を選ぶと、1868年の京から始まる', await p.evaluate(() => /土方歳三/.test(document.querySelector('#character-game h1').textContent) && /京都/.test(document.querySelector('#character-game h1').textContent))); ov.push(await o()); if (SHOTS) await p.screenshot({ path: `${SHOTS}/chara.png` });
     const acts = []; for (let i = 0; i < 34 && vis; i++) { const l = p.locator('#character-game button:visible:not(:disabled), dialog[open] button:visible:not(:disabled)'), n = await l.count(); if (!n) break; const t = await p.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(); const b = [...(d || document.getElementById('character-game')).querySelectorAll('button:not(:disabled)')].filter((x) => x.offsetParent && !/終了|題字|やめ|戻る|最初から|削除|Quit|保存|記録/.test(x.textContent)); if (!b.length) return ''; window.__n = ((window.__n || 7) * 31 + 11) % 9973; const x = b[window.__n % b.length]; x.click(); return x.textContent.trim().slice(0, 14); }); acts.push(t); await p.waitForTimeout(90); ov.push(await o()); }
     ok('命令を30回以上押して、例外・404が無い', acts.length >= 30 && !w.err.length, acts.join(',') + ' | ' + w.err.join(' | ')); ok('どの場面でも横へはみ出さない', ov.every((v) => v <= 0), ov.join()); await w.close();
+  },
+
+  /* 志士編を、画面のボタンだけで大願まで進める。釦が1つでも効かなくなると、ここで止まる */
+  async charaguide() {
+    for (const [hero, era, W, H] of [['ryoma', 'bunkyu', 390, 844], ['yae', 'boshin', 1280, 800]]) {
+      const w = await web({ W, H }), { page: p } = w; await p.emulateMedia({ reducedMotion: 'reduce' }); await boot(p); await p.click('#step-title .end-turn:not(#title-start)');
+      await p.evaluate(([h, e]) => { const f = document.getElementById('character-setup'); f.querySelector(`input[value=${h}]`).click(); f.elements.scenario.value = e; f.elements.scenario.dispatchEvent(new Event('change', { bubbles: true })); f.requestSubmit(); }, [hero, era]);
+      const seen = new Set(), trail = []; let last = '', n = 0, end = '', over = 0, stuck = 0, prev = ''; const T0 = Date.now();
+      for (; n < 700 && !end; n++) {
+        const r = await p.evaluate(() => {
+          const d = document.querySelector('#character-dialog[open]'), q = (s) => d && d.querySelector(s), hit = (e, k) => { if (!e || e.disabled) return ''; e.click(); return k; }, wide = document.documentElement.scrollWidth - innerWidth; let k = '';
+          if (q('#char-ending-title')) return { end: d.querySelector('h2').textContent, wide }; if (q('#duel-end')) k = hit(q('#duel-end'), '決着'); else if (q('#char-duel-canvas')) { if (q('[data-strike=slash]').disabled) return { wait: 1, wide }; const t = q('#duel-sign').textContent, m = /斬って/.test(t) ? 'parry' : /突いて/.test(t) ? 'slash' : /受け流す/.test(t) ? 'thrust' : 'focus'; k = hit(q('[data-strike=art]'), '奥義') || hit(q(`[data-strike=${m}]`), '斬り合い'); }
+          else if (d) k = hit(q('[data-counter=leave]'), '逆説得') || hit(q('#char-confirm'), '実行') || hit(q('[data-battle-auto=all]'), '合戦') || (d.classList.contains('char-battle-dialog') ? hit(q('.char-primary'), '合戦の釦') : hit(q('.best [data-long]'), '一日語る') || hit(q('.best [data-method]'), '語る') || hit(q('#char-meet-rest'), '休む') || hit(q('[data-close]'), '閉じる'));
+          else k = hit(document.getElementById('char-next'), 'つぎの一手'); return { k, wide, s: (document.getElementById('character-game').innerText + (d ? d.innerText : '')).slice(0, 4000) };
+        }); over = Math.max(over, r.wide); if (r.end) { end = r.end; break; } if (r.wait) { n--; if (Date.now() - T0 > 90000) { stuck = 2; break; } await p.waitForTimeout(60); continue; } last = r.s; trail.push(r.k); if (!r.k) { stuck = 1; break; } seen.add(r.k); if (/語る$/.test(r.k)) await p.evaluate(() => document.getElementById('char-charge-skip')?.click()); await p.waitForTimeout(5);
+      }
+      const err = await p.evaluate(() => BakumatsuDuelView.errors); ok(`${hero}（${era}・${W}px）：「つぎの一手」に従うだけで大願まで進む（${n}手・${Math.round((Date.now() - T0) / 1000)}秒）`, /統一|成|維新/.test(end) && !/途絶/.test(end) && !stuck, `結末「${end}」 釦 ${[...seen]} 最後 ${trail.slice(-8)} ${last.replace(/\s+/g, ' ').slice(0, 900)}`); ok(`${hero}：途中で横へはみ出さず、例外・404が無い`, over <= 0 && !w.err.length && !err.length, [over, ...w.err, ...err].join(' | ')); await w.close();
+    }
+  },
+
+  /* 斬り合いの絵：背景・二人・太刀筋が本当に描かれ、押したとおりに体力が減る */
+  async charaduel() {
+    const w = await web({ W: 1280, H: 800 }), { page: p } = w; await boot(p); await p.click('#step-title .end-turn:not(#title-start)'); await p.click('#character-setup [type=submit]'); await p.click('#char-guide-duel'); await p.waitForTimeout(900);
+    const look = () => p.evaluate(() => { const c = document.getElementById('char-duel-canvas'), g = c.getContext('2d'), z = (x, y, a, b) => { const d = g.getImageData(c.width * x, c.height * y, c.width * a, c.height * b).data; let s = 0, m = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; s += l; m += l * l; } return Math.sqrt(Math.max(0, m / n - (s / n) ** 2)); }; const dark = (x, y, a, b) => { const d = g.getImageData(c.width * x, c.height * y, c.width * a, c.height * b).data; let k = 0; for (let i = 0; i < d.length; i += 4) k += d[i] + d[i + 1] + d[i + 2] < 110; return +(k / d.length * 4).toFixed(3); }; return { w: c.width, bg: z(0.02, 0.1, 0.2, 0.5), me: dark(0.27, 0.55, 0.14, 0.3), foe: dark(0.58, 0.55, 0.14, 0.3), url: c.toDataURL('image/webp', 0.3).length }; });
+    const a = await look(); ok('背景と二人の絵が描かれている', a.w > 600 && a.bg > 15 && a.me > 0.2 && a.foe > 0.2, a);   // 袴の暗い画素の割合（背景だけなら 0.1 未満）
+    const parts = await p.evaluate(async () => { const o = []; for (const f of ['me', 'foe', 'yoru', 'chikurin', 'yugure']) { const i = new Image(); i.src = `assets/bakumatsu/duel/${f}.webp`; await i.decode(); o.push(i.naturalWidth + 'x' + i.naturalHeight); } return o.join(); }); ok('斬り合いの絵5枚の大きさが、切り出しの前提と合う', parts === '4040x700,4040x700,1600x800,1600x800,1600x800', parts);
+    const st = () => p.evaluate(() => [...document.querySelectorAll('#duel-me-n,#duel-foe-n')].map((e) => +/\d+/.exec(e.textContent)[0])), dis = () => p.evaluate(() => document.querySelector('[data-strike=slash]').disabled); let moved = 0, locked = 0, keys = 0; const h0 = await st();
+    for (let i = 0; i < 30 && !(await p.$('#duel-end')); i++) { const k = 1 + (i % 3); if (i % 2) await p.keyboard.press(String(k)); else await p.locator('[data-strike]').nth(k - 1).click(); locked += await dis(); if (i % 2) keys++; await p.waitForTimeout(520); if (i < 2) { const b = await look(); moved += Math.abs(b.url - a.url) > 200 ? 1 : 0; if (SHOTS) await p.screenshot({ path: `${SHOTS}/duel-${i}.png` }); } for (let j = 0; j < 60 && !(await p.$('#duel-end')) && (await dis()); j++) await p.waitForTimeout(50); }
+    const h1 = await st(); ok('数字キーでもボタンでも手が出て、動いているあいだは二度押せない', keys > 0 && locked > 1 && moved > 0, [keys, locked, moved]); ok('斬り合いが決着し、どちらかの体力が0になる', !!(await p.$('#duel-end')) && Math.min(...h1) === 0 && Math.max(...h0) > 0, [h0, h1]); await p.click('#duel-end'); await p.waitForTimeout(150); ok('決着のあと、元の画面へ戻って結果が出る', await p.evaluate(() => !document.querySelector('#character-dialog[open]') && /稽古/.test(document.getElementById('char-notice').textContent)));
+    ok('描画の例外・404が無い', !w.err.length && !(await p.evaluate(() => BakumatsuDuelView.errors.length)), w.err.join(' | ')); await w.close();
   },
 };
 const int = Math.round;

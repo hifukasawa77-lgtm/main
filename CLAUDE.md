@@ -9,6 +9,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
+- `estate-tycoon.html` — 街区王 東京23区編（不動産すごろく。立体の盤は Blender で焼いた自作。中身は `assets/block-baron/js/`、詳細は `assets/block-baron/README.md`）
 - `shogi.html` — 将棋パズル
 - `mahjong.html` — AI麻雀（ルール `assets/js/mahjong/core.js`／打ち手 `ai.js`／描画 `view.js`／進行 `game.js`／役一覧 `guide.js`。絵は `assets/mahjong-table/`）
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
@@ -21,7 +22,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `assets/js/zero1-tools.js` — ZERO-1 Mobile の端末内ツール層（時計・タイマー・メモ・単位換算・計算・サイト内検索）と、サイト知識の取り出し（ローカルRAG）。純粋ロジックのみで作用を持たない
 - `assets/css/portal.css` / `assets/js/portal.js` — トップページ刷新（2026-11）の追加部品のレイアウトと機能（メニュー・サイト内検索・作品カタログ）。設計: `docs/portal-redesign/`
 - `sw.js` — サイト全体の Service Worker。**別オリジンの通信には触らない**（触ると失敗の理由が消える）
-- `frontline-zero/` — Unity 6 製チームFPS「フロントライン・ゼロ」のWebGLビルド出力（ソース・再ビルド手順・落とし穴は `unity-frontline/README.md`。**ビルド出力は手編集しない**。「ビルドツール不使用」の例外はここだけ）
+- `frontline-zero/` — フロントライン・ゼロ（Three.js の3D戦場FPS。作戦6章「偽りの命令」＋占領戦・チーム戦・防衛戦。中身は `assets/frontline/js/`、詳細は `assets/frontline/README.md`）。2026-12 に Unity 製の旧版から置き換えた。旧版のソースは `unity-frontline/` に残してあるが、**そこからビルドすると新版を上書きする**
 - `claudechord-vault/` — Obsidian メモリ層（全成果物・KPI・テンプレートの正本。`obsidian-vault/`（第二の脳）とは別物。使い分けは「Obsidian メモリ層（Claudechord Vault）」節の早見表を参照。詳細: `claudechord-vault/README.md`）
 
 ## デザイン・スタイルのルール
@@ -285,16 +286,18 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 
 ```bash
 node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
-node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色（約40秒。--only=組名／--inject で故障注入12種、--part=1/3、--fault=名前の一部）
+node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁・手引きと字の大きさ・盤面の絵（約90秒。--only=組名／--inject で故障注入29種、--part=1/4、--fault=名前の一部）
 node scripts/verify-genpei-balance.mjs  # 長期進行
 node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
 ```
 
-- 部品は `assets/genpei/js/`（gfx＝描画／sfx＝音／movies＝絵巻／duel＝一騎打ち）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
+- 部品は `assets/genpei/js/`（gfx＝描画／field＝合戦の盤面／sfx＝音／movies＝絵巻／duel＝一騎打ち／saga＝因縁と成長／onshou＝恩賞と所領）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
 - **キャンバスの画素数は画面で変わる（1〜2倍）**。座標は必ず `W`・`H`（1440×810）で考え、`canvas.width` を使わない（等倍の検査だけでは気づかない。検査は2倍の画面で押す）
-- **合戦の絵は規則の地形（`b.terrain`）から描く**。地形を足したら `gfx.js` の `LOOK` にも足す
+- **合戦の絵は規則の地形（`b.terrain`）から描く**。地形を足したら `field.js` の `K`（高精細）と `gfx.js` の `LOOK`（素材や WebGL2 が無いときの代わり）の両方に足す。素材（`assets/genpei/field/`）は `scripts/genpei-media/bake-field.py` で焼く
 - **敵の番は `_beginEnemy`（ひと隊ずつ見せる）→ `_endRound`（締め）**。`_endRound` は同期のまま保つ（検査が直接呼ぶ）
 - **討たれた将は `state.fallen`、捕らわれた将は `state.absent`**。将を選ぶときは必ず `genAvailable()` を通す。当主は討てない（`isLord`）
+- **将の所属は `g.faction` ではなく `SAGA.side(state, g)`**（恩に報いて移る将がいる）。能力は `Battle.stat` か `SAGA.stat` を通す（成長ぶんが乗る）。遺児は `GENERALS` に居るが、父兄が一騎打ちで討たれるまで `genAvailable()` が偽
+- **所領は `band.fiefs`（`shinon` は先頭の写し）**。武士団の主を変えるときは `ONSHOU.leave()` を必ず通す（通さないと、背いた団の土地が主に残る）
 - 一騎打ちの強さを変えたら `--only=duel` で勝率を見る（最初の版は、正しく読んでも21%しか勝てなかった）
 - 声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
 
@@ -302,7 +305,7 @@ node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校�
 
 ```bash
 node scripts/verify-bakumatsu-map.mjs    # 拠点62件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（約60秒。--only=組名／--inject で故障注入26種、--fault=名前の一部）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（つぎの一手だけで完走・斬り合い）（約60秒。--only=組名／--inject で故障注入30種、--fault=名前の一部）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```
@@ -321,7 +324,12 @@ node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為
   道が海をまたぐときは `EDGES` の4つめ（曲げ方）で直す（2026-12-27: 鶴岡–新潟が海の上を通っていた）
 - **絵巻は `movies.js` の `READY`、語りの表記は `NARRATED`**。動画を足す・語りを入れたら一覧も直す（一覧に無いものは取りに行かない＝404を出さない）。
   語りは VOICEVOX:青山龍星。**表記は利用条件なので消さない**。動画を差し替えたら `movies.js` の `V` を上げる。読みは漢字のまま渡し、間違えた語だけ `READ` に載せる
-- **志士編の主人公は6人**（`bakumatsu-character-data.js` の `heroes`。`at` は年代ごとの居場所と身分）。人物を足すと古い記録の人数が合わなくなるので、`validate()` が足りない主人公を補う
+- **志士編の主人公は11人**（`bakumatsu-character-data.js` の `heroes`。`at` は年代ごとの居場所と身分、`absent` は選べない年代と理由、`lost` は史実では没後＝「もし生きていたら」と画面に出す）。
+  人物を足すと古い記録の人数が合わなくなるので、`validate()` が足りない主人公を補う。山本八重は1868年だけ（それより前は十代。子どもを戦わせない）
+- **志士編の「つぎの一手」は `E.advice()`**。`command` はそのまま `E.act()` へ渡せる。命令・条件・費用を変えたら、案内だけで大願まで届くか（単体試験＝全主人公×全年代、`--only=charaguide`＝実画面のボタンだけ）を必ず見る。
+  案内が実行できない命令を出しても例外は出ず、同じ札が出続けるだけになる
+- **斬り合いの規則は `bakumatsu-duel.js`、絵は `bakumatsu-duel-view.js`**（手＝斬る＞突く＞受け流す＞斬る、見切る、奥義）。人物の型は `assets/bakumatsu/duel/{me,foe}.webp`（1型1010×700・横4つ。`python3 scripts/bakumatsu-media/duel-fighters.py`）。
+  着物の色は `heroes[].robe` で塗り替える。血は描かない。**暦は1970年より前なので、日数を数えると負になる**——「まだ無い」を0で表すと夜の襲撃が永久に起きなかった（2026-12-27。例外は出ない）
 - **二本松少年隊・白虎隊を、戦わせる隊に入れない・絵にしない**（会津の隊は朱雀隊。検査が見張る）
 - 題字の `start-dialog` は、対局が無いのに閉じると自分で開き直す。検査で合戦だけを開くときは先に `BAKU.app.S` を入れる（入れないと題字を撮る）
 - **`MutationObserver` の中で、観測している DOM を書き換えるときは「変わるときだけ」書く**。
@@ -718,6 +726,32 @@ node scripts/verify-notebook.mjs --inject  # 故障を12種仕込んで ❌ が�
 - `notebook-proxy` は `ai-proxy` とは別の Worker で、既存のデプロイでは反映されない（`cloudflare-worker/wrangler-notebook.toml`）。この検査は Worker 側の動作は見ない
 - ブラウザ: `CHROMIUM_PATH` があればそれ、無ければ同梱 Chromium → システムの Chrome → Edge。`playwright` が解決できない環境では `/opt/node-tools/node_modules/playwright` を解決させる（`--import` で hook を渡す）
 - CI は `.github/workflows/verify-pages.yml`（notebook.html・検査スクリプトに触れたときだけ動く。`--inject` は手動実行のときだけ）。新しい対象ファイルを足したら `paths` を push / pull_request の**両方**に足す
+
+## フロントライン・ゼロの必須チェック（frontline-zero/ / assets/frontline/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-frontline.mjs --only=boot,ui,mode   # 描画・音の実音・壊れた保存・スマホ操作・自由戦3種（約2分）
+node scripts/verify-frontline.mjs --only=ch             # 6章を自動操縦で最後まで（約2分）
+node scripts/verify-frontline.mjs --inject              # 故障注入7種
+```
+
+- **「起動して例外0件」では進行の詰みが分からない**。調べる物が屋根の上・山の中にある、残骸で護衛車が止まる、は例外が出ない。段階・座標・地形を触ったら必ず章を通す
+- 自動操縦（`scripts/frontline/bot.js`）は不死身で通す。**難しさの検査ではない**
+- js/css を変えたら版を上げる: `frontline-zero/index.html` の `?v=` と `assets/frontline/js/tex.js` の `VER`（sw.js は cache-first）
+- 保存データは必ず `core.js` の `sanitize()` を通す（部品名が `__proto__` の記録で装備画面が落ちた）
+- three.js は CDN の版固定＋importmap の integrity。版を変えたら npm の配布物から測り直す（検査が照合する）
+
+## 街区王（estate-tycoon.html）の必須チェック（estate-tycoon.html / assets/block-baron/ / scripts/estate-media/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-estate-tycoon.mjs            # 規則（自動対戦240試合・資金の釣り合い・保存の往復）→絵→釦だけで完走・再開・音・日英・スマホ幅（約35秒。--only=core,art,ui で分割）
+node scripts/verify-estate-tycoon.mjs --inject   # 故障注入10種（--part=1/3 で分割）
+```
+
+- **盤の並びは2か所にある**: `js/data.js` の `tiles` と `scripts/estate-media/board.py` の `KIND`/`LOTS`。片方だけ変えると、絵と規則が例外も出ずに食い違う（検査が突き合わせる）
+- **所持金を変えたら必ず `st.ev` に出来事を積む**（`rules.js`）。積み忘れると、画面の数字だけがしばらくずれる（検査が全試合ぶん足し算で合わせる）
+- 絵と `art/sprites.json` は `bake.py pack` が一緒に書く。手で直さない。作り直し方と素材の出どころは `assets/block-baron/README.md`
+- js/css/絵を変えたら `estate-tycoon.html` の `?v=` と `js/view.js` の `V` を上げる（sw.js は cache-first）
 
 ## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
 

@@ -152,7 +152,7 @@ Free in your browser, no install required.
 ```
 🀄 AI麻雀
 
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -164,7 +164,7 @@ Free in your browser, no install required.
 ```
 🀄 AI Mahjong
 
-Full rules with ron, tsumo, kan
+Full rules against three AI styles, with discard advice
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -175,7 +175,7 @@ Free in your browser, no install required.
 ### game-mahjong-bsky-ja
 ```
 🀄 AI麻雀
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
 #ブラウザゲーム #個人開発 #ボードゲーム
@@ -1622,7 +1622,7 @@ Free in your browser, no install required.
 ```
 🎯 フロントライン・ゼロ
 
-Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊戦（WebGL・初回約27MB）
+停戦72時間前、両軍に届いた偽りの命令を追う全6章の3D戦場FPS。占領戦・チーム戦・防衛戦も収録
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
@@ -1634,7 +1634,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 🎯 Frontline Zero
 
-Unity 6 team FPS — 9v9 squad battle capturing five flags (WebGL, ~27MB first load)
+3D battlefield FPS: a six-chapter campaign about a false order 72 hours before a ceasefire, plus conquest, team and survival modes
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
@@ -1645,7 +1645,7 @@ Free in your browser, no install required.
 ### game-frontline-zero-bsky-ja
 ```
 🎯 フロントライン・ゼロ
-Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊戦（WebGL・初回約27MB）
+停戦72時間前、両軍に届いた偽りの命令を追う全6章の3D戦場FPS。占領戦・チーム戦・防衛戦も収録
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
 #ブラウザゲーム #個人開発 #アクションゲーム
@@ -1657,7 +1657,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 ⚓ 幕末風雲記
 
-嘉永6年の黒船来航〜明治元年の戊辰戦争まで6シナリオ。幕府・雄藩を率いて内政・外交・軍事と近代化を進める幕末戦略シミュレーション
+黒船来航〜箱館戦争まで6シナリオ。幕府と54の藩から選び、人材・兵器・軍艦をそろえて62拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
@@ -1669,7 +1669,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 ⚓ Bakumatsu Fuunki
 
-Bakumatsu-era strategy sim: 6 scenarios from Perry's arrival to the Boshin War, modernize a han through politics, diplomacy and military
+Bakumatsu strategy sim: 6 scenarios from Perry to Hakodate. Lead the shogunate or one of 54 domains across 62 sites. Hex battles, 29 films
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
@@ -1680,7 +1680,7 @@ Free in your browser, no install required.
 ### game-bakumatsu-bsky-ja
 ```
 ⚓ 幕末風雲記
-嘉永6年の黒船来航〜明治元年の戊辰戦争まで6シナリオ。幕府・雄藩を率いて内政・外交・軍事と近代化を進める幕末戦略シミュレーション
+黒船来航〜箱館戦争まで6シナリオ。幕府と54の藩から選び、人材・兵器・軍艦をそろえて62拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
 #ブラウザゲーム #個人開発 #シミュレーションゲーム

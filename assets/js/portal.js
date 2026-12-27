@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  const META_URL = 'data/catalog-meta.json?v=20261225';
+  const META_URL = 'data/catalog-meta.json?v=20261227';
   const NEW_DAYS = 45;          // 公開からこの日数以内なら NEW 印
   const SORT_KEY = 'portal-cat-sort';
 

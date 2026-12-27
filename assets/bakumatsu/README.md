@@ -1,6 +1,6 @@
 # assets/bakumatsu/ — 幕末風雲記（藩主編）
 
-`bakumatsu.html` の藩主編の中身。志士編は `bakumatsu-character-*.js`（リポジトリ直下）のまま。外部通信・外部ライブラリなし。
+`bakumatsu.html` の藩主編の中身。志士編はリポジトリ直下の `bakumatsu-character-{data,engine,ui}.js`（人物・規則・画面）、`bakumatsu-battle.js`（合戦）、`bakumatsu-duel.js`・`bakumatsu-duel-view.js`（斬り合いの規則と絵）。外部通信・外部ライブラリなし。
 
 ## js/（読む順。どれも `window.BAKU` に載る）
 
@@ -41,6 +41,7 @@
 
 - **地図**: `assets/taihei/map/` を共用（標高 AWS Terrain Tiles、海岸線・県境 Natural Earth。題字の画面に出典を表示）
 - **戦場の絵**: `assets/battlefields/`（画像生成。記録は同フォルダの README）。海戦の盤 `umi.webp` だけは `scripts/bake-bakumatsu-sea.py` で焼いた
+- **斬り合いの絵** `duel/`: 背景3枚は手元の絵の色を直したもの（`scripts/bakumatsu-media/duel-backdrops.py`）、二人の型は `assets/battle/duel-*.webp` を型ごとに切り分けて並べ直したもの（`duel-fighters.py`）
 - **命令の絵** `actions/`・**題字** `ui/title.webp`・**事件の絵** `assets/character-events/`・**肖像** `assets/portraits/`: 画像生成（作った道具・日付の記録は一部しか残っていない）
 - **曲3本・効果音31種** `audio/`: `scripts/bakumatsu-media/audio.py` が numpy だけで合成。録音素材・既存曲の旋律は使っていない
 - **歴史絵巻29本** `video/`: 上の絵を材料に `scripts/bakumatsu-media/` で描いた30秒の動画（1280×720・30fps）。書体は Yuji Syuku と Shippori Mincho（どちらも SIL OFL 1.1。画に焼き込むだけで、書体ファイルは入れていない）
