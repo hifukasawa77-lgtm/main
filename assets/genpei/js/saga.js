@@ -128,10 +128,10 @@
       const out = [], seen = new Set();
       for (const u of b.units) {
         const id = u.gen, g = GEN[id]; if (!g || seen.has(id) || has(st.fallen, id) || (st.absent && st.absent[id] > st.turn)) continue; seen.add(id);
-        const f = S.feat(u), r = rec(st, id), won = res.winner === u.side, dealt = f.near + f.far; r.xp += Math.round(6 + Math.min(16, dealt / 80) + (won ? 6 : 0) + f.duel * 20);
+        const f = S.feat(u), r = rec(st, id), won = res.winner === u.side, dealt = f.near + f.far; r.xp += Math.round(6 + Math.min(16, dealt / 80) + (won ? 6 : 0) + f.duel * 20 + (f.waza ? 6 : 0));
         const use = { kisha: f.far, tachi: f.near + f.duel * 200, suiren: b.mode === 'naval' ? dealt * 1.2 : 0, sotsu: (won ? 160 : 40) + dealt * 0.2 + f.kills * 60 }; for (const k in use) r.use[k] = (r.use[k] || 0) + use[k];
-        const ups = []; while (r.lv < LV.length && r.xp >= LV[r.lv]) { r.lv++; const k = Object.keys(STAT).filter((x) => (r.add[x] || 0) < R.statMax && g[x] + (r.add[x] || 0) < 99).sort((x, y) => (r.use[y] || 0) - (r.use[x] || 0))[0]; if (!k) continue; const was = S.stat(st, g, k); r.add[k] = (r.add[k] || 0) + R.step; r.use[k] *= 0.4; ups.push([k, was, S.stat(st, g, k)]); }
-        if (ups.length) out.push({ id, side: u.faction, lv: r.lv, ups, title: S.title(st, id) });
+        const ups = [], lv0 = r.lv; while (r.lv < LV.length && r.xp >= LV[r.lv]) { r.lv++; const k = Object.keys(STAT).filter((x) => (r.add[x] || 0) < R.statMax && g[x] + (r.add[x] || 0) < 99).sort((x, y) => (r.use[y] || 0) - (r.use[x] || 0))[0]; if (!k) continue; const was = S.stat(st, g, k); r.add[k] = (r.add[k] || 0) + R.step; r.use[k] *= 0.4; ups.push([k, was, S.stat(st, g, k)]); }
+        const learn = root.GENPEI_WAZA ? root.GENPEI_WAZA.note(id, lv0, r.lv) : ''; if (ups.length || learn) out.push({ id, side: u.faction, lv: r.lv, ups, learn, title: S.title(st, id) });
       }
       for (const fid of new Set(out.map((x) => x.side))) if (human(st, fid)) { const l = out.filter((x) => x.side === fid); S.tell(st, fid, { type: 'grow', list: l }); log(st, `${l.map((x) => GEN[x.id].jp).join('・')}、戦を経て腕を上げる`); }
       return out;
@@ -144,7 +144,7 @@
       head() { return { grow: ['武功', 'Your Warriors Grow'], heir: ['仇討ちの誓い', 'A Vow of Vengeance'], join: ['恩に報いる', 'A Debt Repaid'], done: ['本懐を遂げる', 'Vengeance Fulfilled'] }[this.t.type]; }
       lines() {
         const t = this.t, g = GEN[t.gen], f = GEN[t.foe], me = this.st.faction;
-        if (t.type === 'grow') return t.list.map((x) => `${GEN[x.id].jp} 武名${x.lv} ` + x.ups.map(([k, a, b]) => `${STAT[k]} ${a}→${b}`).join('、'));
+        if (t.type === 'grow') return t.list.map((x) => `${GEN[x.id].jp} 武名${x.lv} ` + x.ups.map(([k, a, b]) => `${STAT[k]} ${a}→${b}`).join('、') + (x.learn ? ` 得意技 ${x.learn}` : ''));
         if (t.type === 'heir') return S.side(this.st, g) === me ? [`討たれた${GEN[t.of].jp}の${g.rel}、${g.jp}が、陣に加わった。`, f ? `「必ずや、${f.jp}を討ち果たしてみせまする」` : ''] : [`${GEN[t.of].jp}の${g.rel}、${g.jp}が立った。`, f ? `狙うは${f.jp}の首ひとつ。戦場で必ず挑んでくる。` : ''];
         if (t.type === 'join') return [`かつて${f.jp}に命を救われた${g.jp}が、わずかな供を連れて陣を訪れた。`, '「あの日の恩を、お返しに参った。それがしの太刀、お使いくだされ」'];
         return [`${g.jp}が、${GEN[t.of].jp}の仇、${f.jp}をついに討ち取った。`, '「これで、泉下の者も浮かばれよう」'];
@@ -162,7 +162,7 @@
         const [jp, en] = this.head(); K.txt(ctx, jp, W / 2, 192, { font: `600 32px ${F}`, color: '#ffe7ae', align: 'center' }); K.txt(ctx, en, W / 2, 234, { font: '15px "Segoe UI", sans-serif', color: '#b9a478', align: 'center' });
         if (grow) {
           t.list.slice(0, 5).forEach((r, i) => { const y = 262 + i * 58, g = GEN[r.id]; ctx.fillStyle = 'rgba(255,240,208,.05)'; ctx.fillRect(x + 30, y, w - 60, 52); K.portrait(ctx, g, x + 62, y + 26, 22); K.txt(ctx, g.jp, x + 100, y + 8, { font: `600 18px ${F}`, color: '#fff3d3' }); K.txt(ctx, `武名 ${'★'.repeat(r.lv)}${'☆'.repeat(LV.length - r.lv)}${r.title ? '　' + r.title : ''}`, x + 100, y + 32, { font: `15px ${F}`, color: '#ffd977' });
-            K.txt(ctx, r.ups.map(([k, a, b]) => `${STAT[k]} ${a} → ${b}`).join('　'), x + w - 50, y + 16, { font: `600 18px ${F}`, color: '#8fe3c4', align: 'right' }); });
+            if (r.learn) K.txt(ctx, `得意技　${r.learn}`, x + w - 50, y + 30, { font: `600 16px ${F}`, color: '#ffb877', align: 'right' }); K.txt(ctx, r.ups.map(([k, a, b]) => `${STAT[k]} ${a} → ${b}`).join('　'), x + w - 50, y + (r.learn ? 6 : 16), { font: `600 18px ${F}`, color: '#8fe3c4', align: 'right' }); });
         } else {
           const g = GEN[t.gen], f = GEN[t.foe], two = !!f; K.portrait(ctx, g, two ? W / 2 - 290 : W / 2, 340, 78); K.txt(ctx, g.jp, two ? W / 2 - 290 : W / 2, 428, { font: `600 19px ${F}`, color: '#fff3d3', align: 'center' });
           if (two) { K.portrait(ctx, f, W / 2 + 290, 340, 78); K.txt(ctx, f.jp, W / 2 + 290, 428, { font: `600 19px ${F}`, color: '#fff3d3', align: 'center' }); K.txt(ctx, { heir: '仇', join: '恩', done: '討' }[t.type], W / 2, 290, { font: `700 84px ${F}`, color: t.type === 'join' ? '#8fe3c4' : '#d8543f', align: 'center' }); }
