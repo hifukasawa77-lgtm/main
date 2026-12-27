@@ -15,7 +15,7 @@
   const slotKey=n=>`bakumatsu-character-v1:slot:${n}`;
   const entry=document.createElement('button');entry.type='button';entry.id='character-entry';entry.textContent='志士編 / Character';entry.onclick=setup;document.body.append(entry);
   const title=document.querySelector('#step-title');
-  if(title){const b=document.createElement('button');b.type='button';b.className='end-turn';b.textContent='志士編を遊ぶ / Character';b.onclick=setup;title.insertBefore(b,document.querySelector('#title-start'));document.querySelector('#title-start').innerHTML='藩主編を遊ぶ<br><small>Domain</small>';}
+  if(title){const b=document.createElement('button');b.type='button';b.className='end-turn';b.innerHTML='志士編を遊ぶ<small>Character</small>';b.onclick=setup;const first=document.querySelector('#title-start');first.after(b);}
   function stopCharge(){if(raf!==null)cancelAnimationFrame(raf);raf=null;if(charge){charge.holding=false;charge.pointerId=null;}}
   function stopTimer(){clearInterval(timer);timer=null;}
   function closeDialog(){if(state?.battle){battleScreen();return;}stopCharge();charge=null;if(dialog.open)dialog.close();resetTimer();}

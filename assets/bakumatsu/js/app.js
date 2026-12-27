@@ -25,18 +25,21 @@
   A.loadBox = () => { const l = slots().filter((x) => x.got); modal({ title: '記録から再開', en: 'Continue', cls: 'small', body: l.length ? h('div.list', null, l.map((x) => slotRow(x, () => { U.close(); play(x.got.S); }))) : h('p', null, 'まだ記録がありません。') }); };
   A.menu = () => {
     const inGame = !!A.S && !start.open, chk = (k, ja, en) => h('label.row.check', null, h('input', { type: 'checkbox', checked: U.prefs[k], onchange: (e) => U.pref(k, e.target.checked) }), h('span', null, ...bi(ja, en)));
-    modal({ title: '記録と設定', en: 'Menu', cls: 'small', body: [inGame && h('h4', null, '記録する'), inGame && h('div.list', null, slots().filter((x) => !x.old && x.n !== 'auto').map((x) => slotRow(x, () => { if (A.save(x.n)) { U.sfx('ui_ok'); U.close(); U.toast({ text: `${x.name}へ記録した。` }); } }))), h('p.hint', null, '毎月、自動でも記録しています。記録はこの端末の中だけに残ります。'), h('h4', null, '設定'), chk('movies', '事件のとき歴史絵巻を流す', 'Play movies at events')], foot: [btn('再開', 'Load', A.loadBox), inGame && btn('題字へ', 'Title', () => { A.save(); title(); }), btn('閉じる', 'Close', () => U.close(), { main: 1 })].filter(Boolean) });
+    modal({ title: '記録と設定', en: 'Menu', cls: 'small', body: [inGame && h('h4', null, ...bi('記録する', 'Save')), inGame && h('div.list', null, slots().filter((x) => !x.old && x.n !== 'auto').map((x) => slotRow(x, () => { if (A.save(x.n)) { U.sfx('ui_ok'); U.close(); U.toast({ text: `${x.name}へ記録した。` }); } }))), h('p.hint', null, '毎月、自動でも記録しています。記録はこの端末の中だけに残ります。'), h('h4', null, ...bi('設定', 'Settings')), chk('movies', '事件のとき歴史絵巻を流す', 'Play movies at events')], foot: [btn('再開', 'Load', A.loadBox), inGame && btn('題字へ', 'Title', () => { A.save(); title(); }), btn('閉じる', 'Close', () => U.close(), { main: 1 })].filter(Boolean) });
   };
 
   /* ---- 画面の描き直し ---- */
-  const layout = () => { const v = A.view; if (!v) return; const m = D.narrow(), hud = $('hud').getBoundingClientRect(); v.pad = m ? { l: 0, r: 0, t: hud.bottom + 6, b: (A.sheet ? Math.min(innerHeight * 0.5, $(A.sheet === 'orders' ? 'left' : 'right').offsetHeight) : 0) + $('tabs').offsetHeight + 8 } : { l: $('left').offsetWidth + 26, r: $('right').offsetWidth + 26, t: hud.bottom + 8, b: 12 }; v.clampView(v.view); v.dirty = true; };
+  /* 地図の見える広さを決める。帯・命令・拠点の札に隠れる分を、地図の余白（pad）として渡す */
+  const layout = () => { const v = A.view; if (!v) return; const m = D.narrow(), hud = $('hud').getBoundingClientRect(), card = $('right'), e = $('game'), land = innerWidth > innerHeight; if (!hud.height) return; e.style.setProperty('--ht', Math.round(hud.bottom) + 'px'); const low = card.offsetHeight; e.style.setProperty('--sh', (land ? 0 : low + 8) + 'px'); v.pad = m ? { l: 0, r: 0, t: hud.bottom + 6, b: low && !land ? low + 14 : 8 } : { l: $('left').getBoundingClientRect().right + 10, r: 22, t: hud.bottom + 8, b: 22 }; v.clampView(v.view); v.dirty = true; };
   A.refresh = () => {
-    const S = A.S; if (!S) return; D.hud(); D.left(); D.right(); D.tabs(); A.view.setState(S); A.view.selected = A.sel; const g = $('game'); g.dataset.sheet = !A.sheet ? '' : A.sheet === 'orders' ? 'orders' : 'panel';
+    const S = A.S; if (!S) return; const g = $('game'); g.dataset.sheet = A.sheet; $('right').hidden = D.narrow() && (!A.card || A.sheet === 'orders'); D.hud(); D.left(); D.right(); A.view.setState(S); A.view.selected = A.sel;
     const b = R.budget(S), al = $('alert'), t = S.over ? '' : S.gold + b.net < 0 ? `来月、蔵が空になります（${num(S.gold)}両・毎月 −${num(-b.net)}両）` : S.people < 20 ? '民心が尽きかけています。農政を急ぎましょう' : ''; al.hidden = !t; if (al.textContent !== t) al.textContent = t;
-    const e = $('advance-button'); e.classList.toggle('done', S.ap < 1); e.classList.remove('sure'); e.replaceChildren(...bi('月を進める', 'End the month')); layout();
+    const e = $('advance-button'); e.classList.toggle('done', S.ap < 1); e.classList.remove('sure'); e.textContent = '月を進める'; layout();
   };
-  A.open = (k) => { if (k) { if (k !== 'orders') A.tab = k; } A.sheet = k === 'orders' && !D.narrow() ? '' : k; U.sfx('ui_click', 0.35); A.refresh(); if (k && D.narrow()) A.view.focus(A.sel); };
-  A.pick = (id, fly) => { if (!A.S) return; if (!id) { if (D.narrow() && A.sheet) A.open(''); return; } A.sel = A.S.selected = id; A.tab = 'site'; A.sheet = 'site'; U.sfx('ui_click', 0.35); A.refresh(); if (fly || D.narrow()) A.view.focus(id); };
+  /* k は orders（スマホの命令の盤）・窓の名前（naisei / arms / plot / domains / state / people / counsel）・空（盤をたたむ） */
+  A.open = (k) => { A.sheet = k === 'orders' && D.narrow() ? 'orders' : ''; U.sfx('ui_click', 0.35); A.refresh(); if (A.S && D.win[k]) D.win[k](A.S); };
+  A.pick = (id, fly) => { if (!A.S) return; if (!id) { if (D.narrow()) { A.card = A.sheet === 'orders'; A.sheet = ''; A.refresh(); } return; } A.sel = A.S.selected = id; A.card = true; A.sheet = ''; U.sfx('ui_click', 0.35); A.refresh(); if (fly || D.narrow()) A.view.focus(id); };
+  A.terr = () => { U.pref('terr', !U.prefs.terr); A.view.terrOn = U.prefs.terr; U.sfx('ui_click', 0.35); A.refresh(); };
 
   /* ---- 命令 ---- */
   const CMD_SND = { farm: 'ui_ok', reform: 'wallhit', drill: 'bugle', recruit: 'march', move: 'march', corps: 'drum_rally', ship: 'splash', hire: 'ui_ok' };
@@ -48,7 +51,7 @@
     if (whole) return D.ask[c.args](S, a, id); A.run(id, a);
   };
   A.run = (id, a) => {
-    if (locked()) return; const S = A.S, r = R.run(S, id, a); if (!r.ok) { U.toast({ text: r.reason, bad: 1 }); return; } U.close(); const snd = id === 'arms' ? (R.armory(S).find((x) => x.k === a.k && x.i === a.i) || { w: {} }).w.snd : CMD_SND[id] || 'ui_ok'; U.sfx(snd, 0.75);
+    if (locked()) return; const S = A.S, r = R.run(S, id, a); if (!r.ok) { U.toast({ text: r.reason, bad: 1 }); return; } U.drop(); A.sheet = ''; const snd = id === 'arms' ? (R.armory(S).find((x) => x.k === a.k && x.i === a.i) || { w: {} }).w.snd : CMD_SND[id] || 'ui_ok'; U.sfx(snd, 0.75);
     A.save(); A.refresh(); U.toast({ text: r.log, fx: r.fx, art: r.art && ART(r.art) }); if (S.over) flow();
   };
 
@@ -62,7 +65,7 @@
 
   A.invade = async (a) => {
     if (locked()) return; const S = A.S, g = A.gen, was = S.control[a.to], ok = R.can(S, 'invade', a); if (!ok.ok) { U.toast({ text: ok.reason, bad: 1 }); return; }
-    U.close(); busy = true; keep(); const x = R.invade(S, a); if (!x.ok) { busy = false; hold = null; U.toast({ text: x.reason, bad: 1 }); return; } A.sheet = ''; A.refresh(); A.view.focus(a.to); A.view.addEffect({ from: a.from, to: a.to, color: F[S.faction].color }); U.sfx('horagai', 0.8); await nap(B.REDUCED.matches ? 100 : 1300); if (g !== A.gen) return;
+    U.drop(); busy = true; keep(); const x = R.invade(S, a); if (!x.ok) { busy = false; hold = null; U.toast({ text: x.reason, bad: 1 }); return; } A.sheet = ''; A.refresh(); A.view.focus(a.to); A.view.addEffect({ from: a.from, to: a.to, color: F[S.faction].color }); U.sfx('horagai', 0.8); await nap(B.REDUCED.matches ? 100 : 1300); if (g !== A.gen) return;
     let go = true;
     if (x.naval) { const c = await conduct(x.naval, { lead: h('p.lead', null, `${F[was].name}の艦隊が沖で待ち構えている。海を制しなければ、兵を上陸させられない。`) }); if (!c) return; const o = R.settleNaval(S, x.naval, c.r, x.spec); report(x.naval, o, c.auto); go = o.win; A.refresh(); if (c.auto) await nap(900); if (g !== A.gen) return; }
     if (go) { const c = await conduct(x.spec, { lead: h('p.lead', null, `${SITE[a.to].name}へ攻め入る。${x.harass ? `海の上で敵の軍艦に襲われ、${num(x.harass)}人を失った。` : ''}${x.spec.ally ? `同盟の${F[x.spec.ally.f].name}も兵を出した。` : ''}`) }); if (!c) return; const o = R.settle(S, x.spec, c.r); report(x.spec, o, c.auto); }
@@ -88,7 +91,7 @@
     const S = A.S, x = R.offer(S), g = A.gen; if (!x) return; const fx = (o) => { const t = R.fxText(S, Object.assign({}, o.fx, o.rel ? { rel: { [x.f.id]: o.rel } } : {})); return t.length ? chips(t) : ''; };
     const v = await ask({ title: x.o.title, en: x.o.en, eyebrow: `${x.f.name}からの申し入れ`, cls: 'small decide', art: ART('moderate'), body: h('div.d-top', null, crest(x.f, 'big'), h('p.body', null, x.text)), options: [{ ja: x.o.yes.label, en: '', v: 1, main: 1, disabled: !x.can, note: x.can ? fx(x.o.yes) : `${x.need}両が必要` }, { ja: x.o.no.label, en: '', v: 0, note: fx(x.o.no) }] }); if (g !== A.gen) return; const r = R.answer(S, !!v); if (r) U.toast({ text: r.log, fx: r.fx });
   };
-  const news = async (l) => { for (const n of l) { const p = R.person(n.id), g = A.gen, T = { leave: ['脱藩', 'A retainer leaves', '志を異にして、夜のうちに藩邸を出た。藩論と志が離れた人物は、忠誠が下がっていく。'], hurt: ['京の凶刃', 'Ambush in Kyoto', '夜道で襲われ、深手を負った。四か月のあいだ役目に就けない。'], dead: ['京の凶刃', 'Assassination in Kyoto', '夜道で襲われ、帰らぬ人となった。京都詰めには護衛を付けられる（人材の帳面）。'] }[n.k]; if (!T || !p) continue; await ask({ title: T[0], en: T[1], cls: 'small', body: h('div.p-top', null, D.face(p, '.big'), h('div', null, h('h3', null, p.name), h('small', null, `${p.faction}・${p.role}`), h('p', null, T[2]))), options: [{ ja: '分かった', en: 'Continue', v: 1, main: 1 }] }); if (g !== A.gen) return; } };
+  const news = async (l) => { for (const n of l) { const p = R.person(n.id), g = A.gen, T = { leave: ['脱藩', 'A retainer leaves', '志を異にして、夜のうちに藩邸を出た。藩論と志が離れた人物は、忠誠が下がっていく。'], hurt: ['京の凶刃', 'Ambush in Kyoto', '夜道で襲われ、深手を負った。四か月のあいだ役目に就けない。'], dead: ['京の凶刃', 'Assassination in Kyoto', '夜道で襲われ、帰らぬ人となった。京都詰めには護衛を付けられる（「家臣団」の窓）。'] }[n.k]; if (!T || !p) continue; await ask({ title: T[0], en: T[1], cls: 'small', body: h('div.p-top', null, D.face(p, '.big'), h('div', null, h('h3', null, p.name), h('small', null, `${p.faction}・${p.role}`), h('p', null, T[2]))), options: [{ ja: '分かった', en: 'Continue', v: 1, main: 1 }] }); if (g !== A.gen) return; } };
   /* いま片づけるべき出来事を、無くなるまで順に出す */
   const flow = A.flow = async (rep) => {
     if (busy || !A.S) return; busy = true; const g = A.gen, S = A.S;
@@ -100,7 +103,7 @@
     if (g === A.gen && S.over) ending();
   };
   const advance = () => {
-    if (locked()) return; const S = A.S, e = $('advance-button'); if (S.ap > 0 && !e.classList.contains('sure')) { e.classList.add('sure'); e.replaceChildren(...bi(`あと${S.ap}回動けます`, 'Press again to end')); U.sfx('ui_click', 0.5); setTimeout(() => { if (e.classList.contains('sure')) { e.classList.remove('sure'); e.replaceChildren(...bi('月を進める', 'End the month')); } }, 3200); return; }
+    if (locked()) return; const S = A.S, e = $('advance-button'); if (S.ap > 0 && !e.classList.contains('sure')) { e.classList.add('sure'); e.textContent = `あと${S.ap}回 動けます`; e.title = 'もう一度押すと進む / Press again to end'; U.sfx('ui_click', 0.5); setTimeout(() => { if (e.classList.contains('sure')) { e.classList.remove('sure'); e.textContent = '月を進める'; e.title = '月を進める / End the month'; } }, 3200); return; }
     U.hush(); U.sfx('drum_rally', 0.6); const rep = R.endMonth(S); A.sheet = ''; A.save(); A.refresh(); const b = rep.budget; if (b) U.toast({ text: `${D.date(S.year, S.month)}になった。収支 ${b.net >= 0 ? '+' : '−'}${num(Math.abs(b.net))}両`, lines: rep.lines.slice(0, 5), ms: rep.lines.length ? 6000 : 2600 }); flow(rep);
   };
 
@@ -113,40 +116,45 @@
   };
 
   /* ---- 指南 ---- */
-  const HELP = [['月ごとに藩を動かす', '「命令」で行動力を使い、内政・軍事・外交を進めます。終わったら「月を進める」。明治二年の夏までが勝負です。'], ['まず役目を決める', '「人材」で奉行・大将・京都詰め・密偵を任じます。奉行がいると、毎月の行動力が1つ増えます。'], ['近代化と兵器', '近代化を進めると、火縄銃からミニエー銃、スナイドル銃、アームストロング砲へと替えられます。雨の日に撃てない銃もあります。'], ['藩論と人の心', '藩論は佐幕から倒幕まで動き、近い志の藩とは手を結びやすく、志の離れた家臣は忠誠が下がります。'], ['合戦', '自ら指揮すると六角のマスで戦います。橙の破線（城門・石垣）は壊せば入れます。水色（海・川・水堀）と赤茶（崖・大屋根）には入れません。'], ['歴史の事件', '黒船来航から箱館戦争まで29の事件が、史実の年月に起こります。あなたの決断と戦の結果で、起こらなくなる事件もあります。'], ['気をつけること', '民心が0になると藩が倒れます。外国依存が75を超えると、結末が変わります。城をすべて失えば落城です。']];
+  const HELP = [['月ごとに藩を動かす', '左の命令（スマホは「≡ コマンド」）で行動力を使い、内政・軍備・調略・外交を進めます。終わったら「月を進める」。明治二年の夏までが勝負です。'], ['まず役目を決める', '「家臣団」で奉行・大将・京都詰め・密偵を任じます。奉行がいると、毎月の行動力が1つ増えます。'], ['近代化と兵器', '近代化を進めると、火縄銃からミニエー銃、スナイドル銃、アームストロング砲へと替えられます。雨の日に撃てない銃もあります。'], ['藩論と人の心', '藩論は佐幕から倒幕まで動き、近い志の藩とは手を結びやすく、志の離れた家臣は忠誠が下がります。'], ['合戦', '自ら指揮すると六角のマスで戦います。橙の破線（城門・石垣）は壊せば入れます。水色（海・川・水堀）と赤茶（崖・大屋根）には入れません。'], ['歴史の事件', '黒船来航から箱館戦争まで29の事件が、史実の年月に起こります。あなたの決断と戦の結果で、起こらなくなる事件もあります。'], ['気をつけること', '民心が0になると藩が倒れます。外国依存が75を超えると、結末が変わります。城をすべて失えば落城です。']];
   A.help = () => modal({ title: '遊び方', en: 'How to play', body: [h('ol.tips', null, HELP.map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, '地図は指でつまむ・ホイールで拡大できます。矢印キーで隣の拠点、＋と−で拡大・縮小。数値と勝敗はゲームとしての抽象化で、史実の評価ではありません。')], foot: [btn('分かった', 'Got it', () => U.close(), { main: 1 })] });
   A.gallery = () => { const S = A.S; modal({ title: '歴史絵巻', en: 'Movies', cls: 'wide', body: B.movies.gallery(S && S.seen) }); };
 
   /* ---- 題字と支度 ---- */
   const step = (n) => { start.querySelectorAll('.step').forEach((e) => { e.hidden = e.dataset.step !== n; }); start.dataset.step = n; start.scrollTop = 0; };
-  const title = A.title = () => { A.gen++; busy = false; hold = null; U.hush(); if (U.isOpen()) U.close(); A.sheet = ''; step('title'); const any = slots().some((x) => x.got); $('continue-start').hidden = !any; if (!start.open) start.showModal(); B.audio.bgm('theme'); };
+  const title = A.title = () => { A.gen++; busy = false; hold = null; U.hush(); if (U.isOpen()) U.close(); A.sheet = ''; step('title'); const any = slots().some((x) => x.got); $('continue-start').disabled = !any; if (!start.open) start.showModal(); start.focus({ preventScroll: true }); B.audio.bgm('theme'); };
+  /* 支度は戦国風雲記と同じ順に、一画面ずつ：時代 → その時代の物語 → 手ごわさ → 藩。藩を選ぶと始まる */
   let pick = { scenario: 'blackships', faction: 'satsuma', difficulty: 'normal' };
-  const setup = () => {
-    const el = $('step-setup'), sc = B.SCENARIOS.find((s) => s.id === pick.scenario), f = F[pick.faction], top = start.scrollTop;
-    const people = Object.values(R.people()).filter((p) => B.HOME[p.faction] === f.id && sc.year <= (B.DEATH[p.id] || 9999) && sc.year >= (B.BIRTH[p.id] || 0)).sort((a, b) => B.LORDS.includes(b.id) - B.LORDS.includes(a.id) || !!b.portrait - !!a.portrait || Math.max(...b.stats) - Math.max(...a.stats)).slice(0, 3);
-    el.replaceChildren(h('header.set-head', null, h('button.back', { onclick: () => step('title') }, '← 戻る / Back'), h('h2', null, ...bi('支度', 'Prepare'))),
-      h('h3', null, ...bi('一、いつから始めるか', 'Scenario')), h('div.sc-grid', null, B.SCENARIOS.map((s) => h('button.sc', { 'aria-pressed': String(s.id === pick.scenario), data: { scenario: s.id }, onclick: () => { pick.scenario = s.id; redo(); }, style: `background-image:linear-gradient(rgba(20,16,12,.12),rgba(20,16,12,.82)),url("${D.eventArt(B.eventById[s.art])}")` }, h('small', null, `${s.year}年${s.month}月`), h('b', null, s.title), h('small', { lang: 'en' }, s.en)))), h('p.lead', null, sc.copy),
-      h('h3', null, ...bi('二、どの藩を率いるか', 'Your domain')), h('div.fa-grid', null, sc.players.map((id) => h('button.fa', { 'aria-pressed': String(id === pick.faction), data: { faction: id }, onclick: () => { pick.faction = id; redo(); }, style: `--c:${F[id].color}` }, crest(F[id]), h('b', null, F[id].name), h('small', { lang: 'en' }, F[id].en)))),
-      h('div.fa-info', { style: `--c:${f.color}` }, h('div', null, h('b', null, `${f.name}　${f.doctrine}`), h('dl.nums', null, [['兵', num(f.start.troops)], ['金', num(f.start.gold)], ['近代化', f.start.modern], ['民心', f.start.people], ['居城', f.capital]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, String(b)))))), h('div.fa-men', null, people.map((p) => h('span', null, D.face(p), h('small', null, p.name))))),
-      h('h3', null, ...bi('三、手ごわさ', 'Difficulty')), h('div.di-grid', null, B.DIFFICULTIES.map((d) => h('button.di', { 'aria-pressed': String(d.id === pick.difficulty), data: { difficulty: d.id }, onclick: () => { pick.difficulty = d.id; redo(); } }, h('b', null, d.name), h('small', { lang: 'en' }, d.en), h('span', null, d.copy)))),
-      h('footer.set-go', null, h('button.end-turn', { id: 'game-start', onclick: () => play(R.newGame(Object.assign({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 }, pick)), true) }, `${f.name}で始める`, h('small', null, 'Begin'))));
-    start.scrollTop = top;
+  const page = (n, cls) => { const el = $('step-setup'); el.className = 'step' + (cls ? ' ' + cls : ''); el.dataset.page = n; return el; };
+  const setHead = (ja, en, sub) => h('header.set-h', null, h('h2', null, ja, h('small', { lang: 'en' }, en)), h('p', null, sub));
+  const goRow = (...l) => h('footer.set-go', null, l.map(([ja, en, f, next]) => h('button.end-turn', { onclick: () => { U.sfx('ui_click', 0.4); f(); }, data: next ? { next: '1' } : null }, ja, h('small', null, en))));
+  const show = (el, ...kids) => { el.replaceChildren(...kids); start.scrollTop = 0; const f = el.querySelector('[data-next]') || el.querySelector('[aria-current=true]') || el.querySelector('button'); if (f) f.focus({ preventScroll: true }); };
+  const setup = () => show(page('scenario'), setHead('シナリオを選択', 'Choose a Scenario', '始める年代を選び、次に率いる藩を選んでください'), h('div.sc-grid', null, B.SCENARIOS.map((s) => h('button.sc', { 'aria-current': String(s.id === pick.scenario), data: { scenario: s.id }, onclick: () => { pick.scenario = s.id; U.sfx('ui_ok', 0.5); story(); } }, h('b', null, `${s.year}年　${s.title}`), h('small', { lang: 'en' }, `${s.en} (${s.year})`), h('span', null, s.copy)))), goRow(['← 戻る', 'Back', () => step('title')]));
+  const story = () => {
+    const s = B.SCENARIOS.find((x) => x.id === pick.scenario), next = B.EVENTS.filter((e) => (e.y - s.year) * 12 + e.m - s.month >= 0).slice(0, 4).map((e) => e.title);
+    show(page('story', 'story'), h('div.set-art', { style: `background-image:url("${D.eventArt(B.eventById[s.art])}")` }), h('div.set-story', null, h('p', null, `${s.year}年${s.month}月（${B.ERA[s.year]}年）　/　OPENING STORY`), h('h2', null, s.title), h('small', { lang: 'en' }, s.en), h('p', null, `${s.copy}この先に待つのは、${next.join('・')}。`)), goRow(['← シナリオ選択へ', 'Scenarios', setup], ['この時代で開始 →', 'Continue', hard, 1]));
   };
-  const redo = () => { const a = document.activeElement, k = a && Object.entries(a.dataset || {})[0]; U.sfx('ui_click', 0.4); setup(); if (k) { const e = $('step-setup').querySelector(`[data-${k[0]}="${k[1]}"]`); if (e) e.focus({ preventScroll: true }); } };
+  const hard = () => { const s = B.SCENARIOS.find((x) => x.id === pick.scenario); show(page('difficulty'), setHead('手ごわさを選択', 'Choose Difficulty', `${s.year}年　${s.title}`), ...B.DIFFICULTIES.map((d) => h('button.di.' + d.id, { 'aria-current': String(d.id === pick.difficulty), data: { difficulty: d.id }, onclick: () => { pick.difficulty = d.id; U.sfx('ui_ok', 0.5); domain(); } }, h('b', null, d.name, h('small', { lang: 'en' }, d.en)), h('em', null, `はじめの国力 ×${d.startMul}　敵の強さ ×${d.foe}　行動 月${d.ap}回`), h('span', null, d.copy))), goRow(['← 物語へ戻る', 'Back', story])); };
+  const domain = () => {
+    const s = B.SCENARIOS.find((x) => x.id === pick.scenario), d = B.DIFFICULTIES.find((x) => x.id === pick.difficulty), living = (p) => s.year <= (B.DEATH[p.id] || 9999) && s.year >= (B.BIRTH[p.id] || 0), all = Object.values(R.people());
+    const lead = (id) => all.filter((p) => B.HOME[p.faction] === id && living(p)).sort((a, b) => B.LORDS.includes(b.id) - B.LORDS.includes(a.id) || !!b.portrait - !!a.portrait || Math.max(...b.stats) - Math.max(...a.stats))[0];
+    show(page('faction', 'wide'), setHead('率いる藩を選択', 'Choose Your Domain', `${s.year}年　${s.title}　・　${d.name}　— 藩を押すと、すぐに始まります`), h('div.fa-grid', null, s.players.map((id) => { const f = F[id], p = lead(id), q = f.start; return h('button.fa', { 'aria-current': String(id === pick.faction), data: { faction: id }, onclick: () => { pick.faction = id; play(R.newGame(Object.assign({ seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 }, pick)), true); }, style: `--c:${U.lite(f.color)}` }, D.face(p || { faction: f.name, home: id }), h('span', null, h('b', null, f.name), h('u', null, p ? p.name : f.en), h('i', null, f.doctrine), h('em', null, `居城 ${f.capital}　兵 ${num(q.troops)}`), h('i', null, `金 ${num(q.gold)}　近代化 ${q.modern}　民心 ${q.people}`)), crest(f)); })), goRow(['← 手ごわさ選択', 'Back', hard]));
+  };
   const play = async (S, fresh) => {
-    A.gen++; const g = A.gen; busy = false; hold = null; A.S = S; A.sel = S.selected; A.tab = 'site'; A.sheet = ''; if (start.open) start.close(); if (U.isOpen()) U.close(); B.audio.bgm('map'); A.view.resize(); A.refresh(); A.view.showAll(true); A.save();
+    A.gen++; const g = A.gen; busy = false; hold = null; A.S = S; A.sel = S.selected; A.card = true; A.sheet = ''; if (start.open) start.close(); if (U.isOpen()) U.close(); B.audio.bgm('map'); A.view.resize(); A.refresh(); A.view.showAll(true); A.save();
     await nap(60); if (g !== A.gen) return; A.view.resize(); layout(); A.view.focus(SITE[A.sel].id, D.narrow() ? 0.5 : 0.8);
-    if (S.over) return ending(); if (fresh && !U.prefs.tip) { U.pref('tip', true); await new Promise((ok) => { modal({ title: `${F[S.faction].name}を託す`, en: 'Before you begin', body: [h('ol.tips', null, HELP.slice(0, 3).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, 'くわしい遊び方は、右上の「指南」でいつでも読めます。')], foot: [btn('はじめる', 'Begin', () => U.close(), { main: 1 })], close: ok }); }); if (g !== A.gen) return; } flow();
+    if (S.over) return ending(); if (fresh && !U.prefs.tip) { U.pref('tip', true); await new Promise((ok) => { modal({ title: `${F[S.faction].name}を託す`, en: 'Before you begin', body: [h('ol.tips', null, HELP.slice(0, 3).map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))), h('p.hint', null, 'くわしい遊び方は、右上の「？」でいつでも読めます。')], foot: [btn('はじめる', 'Begin', () => U.close(), { main: 1 })], close: ok }); }); if (g !== A.gen) return; } flow();
   };
   A.play = play;
 
   /* ---- 組み立て ---- */
-  A.view = new B.MapView($('map'), { pick: (id) => A.pick(id) }); A.view.resize(); A.view.showAll(true);
+  A.view = new B.MapView($('map'), { pick: (id) => A.pick(id), zoom: (n) => { $('zoom-pct').textContent = `${n}%`; } }); A.view.terrOn = U.prefs.terr; A.view.resize(); A.view.showAll(true);
   $('advance-button').onclick = advance; $('reset-button').onclick = () => { if (A.S) A.save(); title(); };
-  $('hud-clan').onclick = () => { if (A.S) D.clan(); }; $('tool-help').onclick = A.help; $('tool-sound').onclick = U.sound; $('tool-menu').onclick = A.menu; $('tool-movies').onclick = A.gallery;
-  $('zoom-in').onclick = () => A.view.zoomStep(1.5); $('zoom-out').onclick = () => A.view.zoomStep(1 / 1.5); $('zoom-all').onclick = () => A.view.showAll();
-  $('title-start').onclick = () => { setup(); step('setup'); U.sfx('ui_open', 0.5); }; $('continue-start').onclick = A.loadBox; $('title-movies').onclick = A.gallery; $('title-sound').onclick = U.sound;
-  start.addEventListener('cancel', (e) => { e.preventDefault(); if (start.dataset.step === 'setup') step('title'); });
+  $('hud-clan').onclick = () => { if (A.S) D.clan(); }; $('tool-help').onclick = $('title-help').onclick = A.help; $('tool-sound').onclick = $('title-sound').onclick = U.sound; $('tool-menu').onclick = A.menu; $('tool-counsel').onclick = () => A.open('counsel'); $('tool-terr').onclick = A.terr;
+  ['tool-full', 'title-full'].forEach((id) => { $(id).onclick = U.full; $(id).disabled = !U.canFull; }); $('menu-toggle').onclick = () => A.open(A.sheet === 'orders' ? '' : 'orders');
+  $('zoom-in').onclick = () => A.view.zoomStep(1.5); $('zoom-out').onclick = () => A.view.zoomStep(1 / 1.5);
+  $('title-start').onclick = () => { step('setup'); setup(); U.sfx('ui_open', 0.5); }; $('continue-start').onclick = A.loadBox; $('title-movies').onclick = A.gallery;
+  start.addEventListener('cancel', (e) => { e.preventDefault(); if (start.dataset.step === 'setup') { const n = $('step-setup').dataset.page; if (n === 'faction') hard(); else if (n === 'difficulty') story(); else if (n === 'story') setup(); else step('title'); } });
   start.addEventListener('close', () => { if (!A.S && !root.bakumatsuCharacterActive) start.showModal(); });
   root.addEventListener('resize', layout); if (root.ResizeObserver) new ResizeObserver(layout).observe($('hud'));
   title();

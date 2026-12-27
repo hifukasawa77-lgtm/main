@@ -12,20 +12,28 @@
   U.crest = (f, cls = '') => h('span.crest' + (cls ? '.' + cls : ''), { svg: B.crestSvg(f.crest), style: `--c:${f.color}`, title: `${f.name}（${f.crestName || ''}）` });
   U.chips = (l) => h('span.chips', null, l.map((t) => h('i' + (/[+]|増/.test(t) ? '.up' : /-|−/.test(t) ? '.down' : ''), null, t)));
   U.meter = (v, max = 100, color) => h('span.meter', { style: `--v:${Math.max(0, Math.min(100, v / max * 100))}%${color ? `;--m:${color}` : ''}` });
+  /* 藩の色は濃い色が多い。黒い札の上でも読めるところまで、白を混ぜて明るくする */
+  const LITE = new Map(), lum = (c) => c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+  U.lite = (hex) => { if (!LITE.has(hex)) { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255]; let k = 0, d = c; while (lum(d) < 0.27 && k < 0.9) { k += 0.05; d = c.map((v) => Math.round(v + (255 - v) * k)); } LITE.set(hex, `rgb(${d.join(',')})`); } return LITE.get(hex); };
   U.num = (n) => Math.round(n).toLocaleString();
   U.sfx = (n, v) => B.audio.play(n, v == null ? 0.6 : v);
 
   /* ---- 小窓。lock のときは中のボタンでしか閉じない ---- */
   const dlg = $('command-dialog'), box = $('command-content'); let locked = false, onclose = null;
-  U.modal = ({ title, en, body, foot, lock, cls, close, art, eyebrow }) => {
+  U.modal = ({ title, en, body, foot, lock, cls, close, art, eyebrow, purse }) => {
     locked = !!lock; onclose = close || null; dlg.className = 'command-dialog ' + (cls || '');
-    const head = h('header.m-head', art ? { style: `background-image:linear-gradient(90deg,rgba(20,26,38,.9),rgba(20,26,38,.45) 60%,rgba(20,26,38,.2)),url("${art}")` } : null, h('div', null, eyebrow && h('p.eyebrow', null, eyebrow), h('h2', { id: 'm-title' }, title), en && h('small', { lang: 'en' }, en)), !lock && h('button.m-x', { onclick: () => U.close(), 'aria-label': '閉じる / Close' }, '×'));
-    if (art) head.classList.add('art'); dlg.setAttribute('aria-labelledby', 'm-title'); box.replaceChildren(head, h('div.m-body', null, body), foot && foot.length ? h('footer.m-foot', null, foot) : '');
+    const head = h('header.m-head', null, h('div', null, eyebrow && h('p.eyebrow', null, eyebrow), h('div.m-t', null, h('h2', { id: 'm-title' }, title), en && h('small', { lang: 'en' }, en))), purse && h('div.m-purse', null, purse), !lock && h('button.m-x', { onclick: () => U.close(), 'aria-label': '閉じる / Close' }, '✕ 閉じる'));
+    dlg.setAttribute('aria-labelledby', 'm-title'); box.replaceChildren(...[art && h('div.m-art', { style: `background-image:url("${art}")` }), head, h('div.m-body', null, body), foot && foot.length && h('footer.m-foot', null, foot)].filter(Boolean));
     if (!dlg.open) { dlg.showModal(); U.sfx('ui_open', 0.4); } box.querySelector('.m-body').scrollTop = 0; const f = box.querySelector('.m-foot .main:not(:disabled), .m-body [data-first]'); if (f) f.focus({ preventScroll: true }); return box;
   };
   U.close = () => { const f = onclose; onclose = null; locked = false; if (dlg.open) dlg.close(); if (f) f(); };
+  /* 戻り先のある窓でも、戻らずに閉じる（命令を出したあと、結果の知らせを隠さないため） */
+  U.drop = () => { onclose = null; U.close(); };
   /* Esc の連打などでブラウザが強制的に閉じても、答えのいる問いは出し直す（待ちが残って固まるのを防ぐ） */
-  dlg.addEventListener('close', () => { if (dlg.open) return; if (locked && !root.bakumatsuCharacterActive) dlg.showModal(); else if (onclose) { const f = onclose; onclose = null; f(); } });
+  /* 左の命令は描き直されるので、窓を閉じたら、開いた釦と同じ役の釦へ焦点を戻す（キーボードだけで続けて遊べるように） */
+  let from = '';
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#left [data-menu], #left [data-cmd], #left [data-do]'); if (b) from = b.dataset.menu ? `[data-menu="${b.dataset.menu}"]` : b.dataset.cmd ? `[data-cmd="${b.dataset.cmd}"]` : `[data-do="${b.dataset.do}"]`; }, true);
+  dlg.addEventListener('close', () => { setTimeout(() => { if (dlg.open || !from || document.activeElement !== document.body) return; const b = document.querySelector('#left ' + from); if (b) b.focus({ preventScroll: true }); }, 0); if (dlg.open) return; if (locked && !root.bakumatsuCharacterActive) dlg.showModal(); else if (onclose) { const f = onclose; onclose = null; f(); } });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (!locked) U.close(); });
   dlg.addEventListener('click', (e) => { if (e.target === dlg && !locked) U.close(); });
   U.isOpen = () => dlg.open;
@@ -37,9 +45,13 @@
   U.hush = () => { clearTimeout(timer); $('toast').hidden = true; };
 
   /* ---- 覚えておく設定 ---- */
-  const PK = 'bakumatsu-fuunki-prefs'; U.prefs = { movies: true, speed: 1, legend: true, tip: false, btip: false };
+  const PK = 'bakumatsu-fuunki-prefs'; U.prefs = { movies: true, speed: 1, legend: true, terr: true, tip: false, btip: false };
   try { const o = JSON.parse(localStorage.getItem(PK) || '{}'); Object.keys(U.prefs).forEach((k) => { if (typeof o[k] === typeof U.prefs[k]) U.prefs[k] = o[k]; }); if (![1, 2, 3].includes(U.prefs.speed)) U.prefs.speed = 1; } catch (e) { /* 既定のまま */ }
   U.pref = (k, v) => { U.prefs[k] = v; try { localStorage.setItem(PK, JSON.stringify(U.prefs)); } catch (e) { /* 覚えられないだけ */ } };
+
+  /* 全画面。できない端末（iPhone の Safari など）と、マウスの端末では釦を出さない */
+  U.full = () => { const d = document; try { const p = d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => U.toast({ text: 'この端末では全画面にできません。', bad: 1 })); } catch (e) { U.toast({ text: 'この端末では全画面にできません。', bad: 1 }); } };
+  U.canFull = !!(document.fullscreenEnabled && root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
 
   U.sound = () => { const a = B.audio, row = (k, ja, en) => { const o = h('output', null, Math.round(a.set[k] * 100) + '%'); return h('label.row', null, h('span', null, U.bi(ja, en)), h('input', { type: 'range', min: '0', max: '100', value: String(Math.round(a.set[k] * 100)), oninput: (e) => { a.change(k, e.target.value / 100); o.textContent = e.target.value + '%'; }, onchange: () => { if (k === 'sfx') a.play('rifle', 0.8); } }), o); };
     U.modal({ title: '音量', en: 'Sound', cls: 'small', body: [row('bgm', '音楽', 'Music'), row('sfx', '効果音', 'Effects'), h('label.row.check', null, h('input', { type: 'checkbox', checked: a.set.muted, onchange: (e) => { a.change('muted', e.target.checked); } }), h('span', null, U.bi('音を消す', 'Mute all'))), h('p.hint', null, '銃と大砲の音は、種類ごとに違います。兵器購入の画面で聞き比べられます。')] }); };

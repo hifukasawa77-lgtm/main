@@ -66,10 +66,12 @@
   B.PROV = PROV;
 
   class MapView extends PanView {
-    constructor(canvas, hooks) { super(canvas, GEO.w, GEO.h); this.hooks = hooks || {}; this.S = null; this.selected = null; this.hover = null; this.marks = {}; this.effects = []; this.key = ''; this.tickets = []; }
-    minS() { const w = Math.max(80, this.w - this.pad.l - this.pad.r), h = Math.max(80, this.h - this.pad.t - this.pad.b); return Math.min(Math.max(w / 3500, h / 2050) * 0.82, Math.max(w / 3500, h / 2050)); }
+    constructor(canvas, hooks) { super(canvas, GEO.w, GEO.h); this.hooks = hooks || {}; this.S = null; this.selected = null; this.hover = null; this.marks = {}; this.effects = []; this.key = ''; this.tickets = []; this.terrOn = true; this.pct = 0; }
+    /* 広い画面では、地図の端より外（何もない海）を見せない。札や命令の下にも地図を敷く。縦長の画面では、列島がまるごと入るまで引ける */
+    cover() { return this.w >= 900 && this.w > this.h; }
+    minS() { if (this.cover()) return Math.max(this.w / GEO.w, this.h / GEO.h); const w = Math.max(80, this.w - this.pad.l - this.pad.r), h = Math.max(80, this.h - this.pad.t - this.pad.b); return Math.max(w / 3500, h / 2050) * 0.82; }
     maxS() { return 2.6; }
-    clampView(v) { super.clampView(v); }
+    clampView(v) { const p = this.pad; if (this.cover()) this.pad = { l: 0, r: 0, t: 0, b: 0 }; super.clampView(v); this.pad = p; }
     setState(S) { this.S = S; this.dirty = true; }
     busy(now) { this.effects = (this.effects || []).filter((e) => now - e.start < e.dur); return this.effects.length || (this.S && this.S.pending && !REDUCED.matches && now - (this.last || 0) > 50) || (this.selected && !REDUCED.matches && now - (this.last || 0) > 70); }
     addEffect(e) { this.effects.push(Object.assign({ start: performance.now(), dur: 2400 }, e)); this.dirty = true; }
@@ -91,13 +93,13 @@
     }
     draw(now) {
       this.last = now; const { ctx, view: v, dpr, S } = this, px = v.s * dpr;
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0b2f55'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#071a33'; ctx.fillRect(0, 0, this.cv.width, this.cv.height);
       ctx.setTransform(px, 0, 0, px, (this.w / 2 - v.x * v.s) * dpr, (this.h / 2 - v.y * v.s) * dpr); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       const l0 = getImage(DIR + 'l0.webp', this.redraw); if (l0) ctx.drawImage(l0, 0, 0, GEO.w, GEO.h); const [x0, y0] = this.toMap(0, 0), [x1, y1] = this.toMap(this.w, this.h);
       if (px > 0.55) this.tiles(1, 1024, 4, 3, x0, y0, x1, y1); if (px > 1.15) this.tiles(2, 512, 8, 5, x0, y0, x1, y1);
       const m = S ? S.month : 7, se = [12, 1, 2].includes(m) ? ['snow', 1] : m === 3 ? ['snow', 0.4] : m === 10 || m === 11 ? ['autumn', 0.9] : null; if (se) { const im = getImage(DIR + se[0] + '.webp', this.redraw); if (im) { ctx.globalAlpha = se[1]; ctx.drawImage(im, 0, 0, GEO.w, GEO.h); ctx.globalAlpha = 1; } }
       if (!S) return this.vignette();
-      ctx.drawImage(this.territory(), 0, 0, GEO.w, GEO.h); const vis = Object.values(PROV).filter((p) => p.box[2] > x0 && p.box[0] < x1 && p.box[3] > y0 && p.box[1] < y1); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(28,20,12,0.5)'; ctx.lineWidth = 1.1 / v.s; vis.forEach((p) => ctx.stroke(p.path));
+      if (this.terrOn) ctx.drawImage(this.territory(), 0, 0, GEO.w, GEO.h); const n = Math.round(v.s / this.minS() * 100); if (n !== this.pct) { this.pct = n; if (this.hooks.zoom) this.hooks.zoom(n); } const vis = Object.values(PROV).filter((p) => p.box[2] > x0 && p.box[0] < x1 && p.box[3] > y0 && p.box[1] < y1); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(28,20,12,0.5)'; ctx.lineWidth = 1.1 / v.s; vis.forEach((p) => ctx.stroke(p.path));
       this.roads(); this.highlight(now); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); this.arrows(now); this.sites(now); this.vignette(); this.compass();
     }
     tiles(level, unit, nx, ny, x0, y0, x1, y1) { for (let j = Math.max(0, Math.floor(y0 / unit)); j < ny && j * unit < y1; j++) for (let i = Math.max(0, Math.floor(x0 / unit)); i < nx && i * unit < x1; i++) { const im = getImage(`${DIR}l${level}-${i}-${j}.webp`, this.redraw); if (im) this.ctx.drawImage(im, i * unit, j * unit, im.naturalWidth * unit / 1024 + 0.4, im.naturalHeight * unit / 1024 + 0.4); } }
@@ -110,26 +112,30 @@
       const T = B.rules.SITE, { ctx } = this; if (this.S.pending) { const p = this.S.pending; this.arrow(T[p.from], T[p.to], REDUCED.matches ? 1 : 0.7 + 0.3 * Math.sin(now / 260), '#b5362b', 1); }
       this.effects.forEach((e) => { const k = clamp((now - e.start) / e.dur, 0, 1), b = T[e.to]; if (e.from) this.arrow(T[e.from], b, Math.min(1, k * 2.2), e.color || '#b5362b', 1 - Math.max(0, k - 0.7) / 0.3); const [x, y] = this.toScreen(b.x, b.y); ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = e.color || '#ffe1a8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, 16 + k * 34, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
     }
-    /* 城札。引いた図では点と家紋だけにし、重なる札は大きな拠点を優先する */
+    /* 拠点の印（家の色の輪に家紋）と、縦書きの札。戦国風雲記の地図と同じ形。
+     * 重なる札は大きな拠点を優先し、置き場所が無ければ印だけにする */
     sites(now) {
-      const { ctx, view: v, S } = this, big = clamp((v.s - 0.34) / 0.6, 0, 1), used = [], me = S.faction; this.tickets = [];
-      const box = (x, y, w, h) => { const b = [x - w / 2, y - h / 2, x + w / 2, y + h / 2]; if (used.some((u) => u[0] < b[2] && u[2] > b[0] && u[1] < b[3] && u[3] > b[1])) return false; used.push(b); return true; };
-      const R = 10 + big * 9, pts = B.SITES.map((s) => { const [x, y] = this.toScreen(s.x, s.y); return { s, x, y, o: B.rules.F[S.control[s.id]], pr: (s.id === this.selected ? 1e6 : 0) + (S.control[s.id] === me ? 1e5 : 0) + (this.marks[s.id] ? 5e4 : 0) + s.income }; }).filter((p) => p.x > -60 && p.y > -80 && p.x < this.w + 60 && p.y < this.h + 60);
-      pts.forEach((p) => used.push([p.x - R * 0.8, p.y - R * 0.8, p.x + R * 0.8, p.y + R * 0.8]));
-      pts.slice().sort((a, b) => a.y - b.y).forEach((p) => {
-        const { x, y, o, s } = p, sel = s.id === this.selected; if (v.s > 0.62) { const im = getImage(`assets/sengoku/gpt/map-sites/${s.kind === '港' ? 'port-town' : 'castle'}.webp`, this.redraw); if (im) { const z = 40 + big * 42; ctx.drawImage(im, x - z / 2, y - z * 0.86 - R * 0.4, z, z * im.naturalHeight / im.naturalWidth); } }
-        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x + 1.5, y + R * 0.86, R, R * 0.35, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R + 2.6, 0, 7); ctx.fillStyle = sel ? '#ffe9a8' : o.id === me ? '#fff6dd' : 'rgba(30,20,12,0.92)'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = o.color; ctx.fill();
-        const im = crestImage(o.crest, '#fffaf0', this.redraw); if (im) ctx.drawImage(im, x - R * 0.78, y - R * 0.78, R * 1.56, R * 1.56); if (S.unrest[s.id]) { ctx.fillStyle = '#b5362b'; ctx.beginPath(); ctx.arc(x + R, y - R, 7, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = '700 10px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('乱', x + R, y - R + 0.5); }
+      const { ctx, view: v, S } = this, big = clamp((v.s - 0.34) / 0.6, 0, 1), used = [], me = S.faction, lite = B.ui ? B.ui.lite : (c) => c, FONT = '"Hiragino Sans","Yu Gothic","Noto Sans JP","Noto Sans CJK JP","Segoe UI",sans-serif'; this.tickets = [];
+      const free = (x, y, w, h) => !used.some((u) => u[0] < x + w / 2 && u[2] > x - w / 2 && u[1] < y + h / 2 && u[3] > y - h / 2), take = (x, y, w, h) => { if (!free(x, y, w, h)) return false; used.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]); return true; };
+      const R = 9 + big * 8, pts = B.SITES.map((s) => { const [x, y] = this.toScreen(s.x, s.y); return { s, x, y, o: B.rules.F[S.control[s.id]], pr: (s.id === this.selected ? 1e6 : 0) + (S.control[s.id] === me ? 1e5 : 0) + (this.marks[s.id] ? 5e4 : 0) + s.income }; }).filter((p) => p.x > -60 && p.y > -120 && p.x < this.w + 60 && p.y < this.h + 120);
+      pts.forEach((p) => used.push([p.x - R, p.y - R, p.x + R, p.y + R]));
+      if (v.s > 0.62) pts.slice().sort((a, b) => a.y - b.y).forEach(({ x, y, s }) => { const im = getImage(`assets/sengoku/gpt/map-sites/${s.kind === '港' ? 'port-town' : 'castle'}.webp`, this.redraw); if (im) { const z = 40 + big * 42; ctx.drawImage(im, x + R * 0.6, y - z * 0.5, z, z * im.naturalHeight / im.naturalWidth); } });
+      pts.forEach(({ s, x, y, o }) => {
+        const sel = s.id === this.selected, mine = o.id === me, disc = (r, c) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); };
+        if (sel) disc(R + 5.5, '#ffe9a8'); disc(R + 3.5, 'rgba(5,7,13,0.85)'); disc(R + 2, lite(o.color)); disc(R - 1.2, mine ? '#1c1408' : '#0b0f19'); const im = crestImage(o.crest, mine ? '#ffd977' : '#fdf8ea', this.redraw), q = (R - 2) * 0.86; if (im) ctx.drawImage(im, x - q, y - q, q * 2, q * 2);
+        if (S.unrest[s.id]) { ctx.fillStyle = '#c23b33'; ctx.beginPath(); ctx.arc(x + R, y - R, 7.5, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = `700 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('乱', x + R, y - R + 0.5); }
       });
+      const fs = 12.5 + big * 6, lh = fs * 1.12, w = fs + 9, gap = R + 6, pills = []; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       pts.sort((a, b) => b.pr - a.pr).forEach(({ s, x, y, o }) => {
-        const mine = o.id === me, fs = 11.5 + big * 4, txt = s.name, n = mine || v.s > 0.5 || s.id === this.selected ? S.garrison[s.id].toLocaleString() : ''; ctx.font = `700 ${fs}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`; const w = Math.max(ctx.measureText(txt).width, n ? n.length * fs * 0.52 : 0) + 12, h = fs + (n ? fs * 0.86 + 7 : 6); let at = null;
-        for (const [dx, dy] of [[0, R + 5 + h / 2], [0, -R - 5 - h / 2], [R + 6 + w / 2, 0], [-R - 6 - w / 2, 0]]) if (box(x + dx, y + dy, w, h)) { at = [x + dx, y + dy]; break; } if (!at) { if (s.id !== this.selected) return; at = [x, y + R + 5 + h / 2]; }
-        this.tickets.push({ id: s.id, x: at[0], y: at[1], w, h }); ctx.fillStyle = mine ? 'rgba(255,248,230,0.96)' : 'rgba(247,238,218,0.88)'; ctx.strokeStyle = s.id === this.selected ? '#b5362b' : shade(o.color, -0.1); ctx.lineWidth = s.id === this.selected ? 2.2 : 1.5; ctx.beginPath(); ctx.roundRect(at[0] - w / 2, at[1] - h / 2, w, h, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#2a1d12'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, at[0], at[1] - h / 2 + 3 + fs / 2 + 0.5);
-        if (n) { ctx.font = `700 ${fs * 0.86}px system-ui,sans-serif`; ctx.fillStyle = mine ? '#1f3a5f' : '#6b4a2c'; ctx.fillText(n, at[0], at[1] + h / 2 - 3 - fs * 0.4); }
+        const mine = o.id === me, sel = s.id === this.selected, ch = Array.from(s.name), h = ch.length * lh + 9; let at = [[0, -gap - h / 2], [0, gap + h / 2], [gap + w / 2, 0], [-gap - w / 2, 0], [gap + w / 2, -h / 2], [-gap - w / 2, -h / 2], [gap + w / 2, h / 2], [-gap - w / 2, h / 2]].map(([dx, dy]) => [x + dx, y + dy]).find((q) => take(q[0], q[1], w, h)); if (!at) { if (!sel) return; at = [x, y - gap - h / 2]; }
+        this.tickets.push({ id: s.id, x: at[0], y: at[1], w, h }); ctx.beginPath(); ctx.roundRect(at[0] - w / 2, at[1] - h / 2, w, h, 5); ctx.fillStyle = mine ? 'rgba(8,12,18,0.93)' : 'rgba(8,12,18,0.76)'; ctx.fill(); ctx.strokeStyle = sel ? '#ffe9a8' : lite(o.color); ctx.lineWidth = sel ? 2.4 : 1.6; ctx.stroke();
+        ctx.font = `700 ${fs}px ${FONT}`; ch.forEach((c, i) => { const ty = at[1] - h / 2 + 4.5 + lh * (i + 0.5) + 0.5; ctx.fillStyle = 'rgba(2,6,23,0.9)'; ctx.fillText(c, at[0] + 1.2, ty + 1.2); ctx.fillStyle = '#fff'; ctx.fillText(c, at[0], ty); }); if (mine || v.s > 0.5 || sel) pills.push([s.id, x, y, mine]);
       });
+      /* 兵の数。札の置き場所が決まってから、空いている所にだけ添える */
+      ctx.font = `700 ${11 + big * 2}px ${FONT}`; pills.forEach(([id, x, y, mine]) => { const t = S.garrison[id].toLocaleString(), pw = ctx.measureText(t).width + 10, ph = 15 + big * 3, q = [[0, R + 5 + ph / 2], [0, -R - 5 - ph / 2], [R + 6 + pw / 2, 0], [-R - 6 - pw / 2, 0]].map(([dx, dy]) => [x + dx, y + dy]).find((a) => take(a[0], a[1], pw, ph)); if (!q) return; ctx.beginPath(); ctx.roundRect(q[0] - pw / 2, q[1] - ph / 2, pw, ph, 4); ctx.fillStyle = 'rgba(8,12,18,0.72)'; ctx.fill(); ctx.fillStyle = mine ? '#ffe2ab' : '#e2e8f0'; ctx.fillText(t, q[0], q[1] + 0.5); });
     }
-    vignette() { const { ctx, w, h, dpr } = this; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const o = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.5, w / 2, h / 2, Math.hypot(w, h) * 0.6); o.addColorStop(0, 'rgba(30,16,6,0)'); o.addColorStop(1, 'rgba(30,16,6,0.34)'); ctx.fillStyle = o; ctx.fillRect(0, 0, w, h); }
-    compass() { const { ctx } = this, r = 20, x = this.pad.l + 42, y = this.h - this.pad.b - 42; if (this.w < 760) return; ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(247,238,218,0.86)'; ctx.strokeStyle = 'rgba(80,54,30,0.8)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.rotate(GEO.north * Math.PI / 180); ctx.fillStyle = '#b5362b'; ctx.beginPath(); ctx.moveTo(0, -r * 0.8); ctx.lineTo(5, 0); ctx.lineTo(-5, 0); ctx.fill(); ctx.fillStyle = '#1f3a5f'; ctx.beginPath(); ctx.moveTo(0, r * 0.8); ctx.lineTo(5, 0); ctx.lineTo(-5, 0); ctx.fill(); ctx.fillStyle = '#fff6dd'; ctx.font = '700 12px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('北', 0, -r - 9); ctx.restore(); }
+    vignette() { const { ctx, w, h, dpr } = this; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); const o = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.5, w / 2, h / 2, Math.hypot(w, h) * 0.6); o.addColorStop(0, 'rgba(5,7,13,0)'); o.addColorStop(1, 'rgba(5,7,13,0.4)'); ctx.fillStyle = o; ctx.fillRect(0, 0, w, h); }
+    compass() { const { ctx } = this, r = 18, x = this.pad.l + 34, y = this.h - this.pad.b - 34; if (this.w < 900) return; ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(8,12,18,0.72)'; ctx.strokeStyle = 'rgba(190,146,65,0.8)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.rotate(GEO.north * Math.PI / 180); ctx.fillStyle = '#e0685c'; ctx.beginPath(); ctx.moveTo(0, -r * 0.8); ctx.lineTo(4.5, 0); ctx.lineTo(-4.5, 0); ctx.fill(); ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.moveTo(0, r * 0.8); ctx.lineTo(4.5, 0); ctx.lineTo(-4.5, 0); ctx.fill(); ctx.fillStyle = '#f8f0dc'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('北', 0, -r - 8); ctx.restore(); }
   }
   B.MapView = MapView; B.AREA = AREA;
 })(window);
