@@ -771,7 +771,7 @@ node scripts/build-hyakki-sprites.mjs     # 原画（assets/hyakki-gpt/）から
 
 ```bash
 node scripts/verify-mahjong.mjs              # 役・符・フリテン・カン・流局→AIが見えない牌を使わない→自動対局→描画・マウス/キー/タッチ・待った・続きから・壊れた保存・画面幅（約15秒）
-node scripts/verify-mahjong.mjs --inject     # 故障を22種仕込んで ❌ が出ることを確認（約30秒）
+node scripts/verify-mahjong.mjs --inject     # 故障を23種仕込んで ❌ が出ることを確認（約30秒）
 node scripts/verify-mahjong.mjs --core-only  # ルールとAIだけ（ブラウザ不要）
 node scripts/bake-mahjong-art.mjs            # 牌と座敷の絵を焼き直す（HG行書体が要る）
 ```

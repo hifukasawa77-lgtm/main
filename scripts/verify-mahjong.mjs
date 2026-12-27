@@ -43,6 +43,7 @@ const FAULTS = [
   ['指を離すと選択が外れる', 'タッチ', 'game', "if (e.pointerType === 'mouse' && S", 'if (S', 'スマホ'],
   ['牌の絵が出ない', '404', 'view', "tiles.webp", 'tilez.webp', '続きから'],
   ['スマホで横にはみ出す', '画面幅', 'html', '.menu small{display:none}#dora{padding:3px 6px}', '#dora{padding:3px 6px}', 'スマホ'],
+  ['相手の札とボタンが重なる', '重ならない', 'html', '.menu small{display:block;font-size:10px;line-height:1.1}', '', '重なり'],
   ['止まっていても描き続ける', '描き直しが止まる', 'view', 'if (this.anims.length || this.fx.length || this.dirty) this.touch();', 'this.touch();', '操作'],
 ];
 
@@ -180,6 +181,13 @@ async function screen(browser, src, only) {
       await p.click('#result .go'); await p.waitForFunction(() => window.MAHJONG.S.hand === 2 && window.MAHJONG.S.phase !== 'end'); ok('次の局へ進む', true);
       // 2人・東風戦を「おまかせ」で最後まで
       await p.evaluate(() => { const M = window.MAHJONG; M.opt.mode = '2'; M.opt.length = 'east'; M.start(); M.toggleAuto(); }); const over = await p.evaluate(async () => { for (let i = 0; i < 1500; i++) { const M = window.MAHJONG; if (M.S.over) return true; const d = document.querySelector('#result'); if (d.open) d.querySelector('.go').click(); await new Promise(r => setTimeout(r, 12)); } return false; }); const res = await p.evaluate(() => document.querySelector('#result').innerText); ok('2人戦を最後まで打てる', over && /位でした/.test(res), res.replace(/\s+/g, ' ').slice(0, 60)); ok('おまかせの結果は戦績に入れない', await p.evaluate(() => window.MAHJONG.stat.games === 0));
+    }),
+    step('重なり', async () => {
+      const bad = []; for (const [w, h] of [[1920, 1080], [1440, 900], [1381, 800], [1380, 800], [1211, 908], [1100, 800], [1001, 760], [1000, 760], [941, 760], [940, 760], [844, 390], [768, 1024], [761, 700], [390, 844], [360, 640]]) for (const doras of [1, 5]) {
+        const p = await open({ viewport: { width: w, height: h } }); await begin(p, { ...S0(), doras }); await p.waitForTimeout(100);
+        bad.push(...(await p.evaluate(() => { const r = e => e.getBoundingClientRect(), out = [], bar = [...document.querySelectorAll('.home,#dora,.info,.menu button')], seats = [...document.querySelectorAll('.seat:not([hidden])')]; const hit = (a, b) => { const x = r(a), y = r(b); if (x.width && y.width && x.left < y.right && y.left < x.right && x.top < y.bottom && y.top < x.bottom) out.push(`${a.id || a.className || a.textContent}×${b.id || b.className || b.textContent}`); }; seats.forEach((s, i) => { bar.forEach(b => hit(s, b)); seats.slice(i + 1).forEach(q => hit(s, q)); }); bar.forEach((b, i) => bar.slice(i + 1).forEach(q => hit(b, q))); return out; })).map(x => `${w}×${h}・ドラ${doras}枚 ${x}`)); await p.context().close();
+      }
+      ok('相手の札と上のボタンが、どの窓の幅でも重ならない', !bad.length, bad.join(' / '));
     }),
     step('スマホ', async () => {
       for (const [n, w, h] of [['縦', 390, 844], ['小さい縦', 360, 640], ['横', 844, 390]]) {
