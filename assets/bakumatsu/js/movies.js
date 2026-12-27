@@ -2,9 +2,9 @@
  * assets/bakumatsu/video/<id>.mp4、静止画は同名の .webp。再生できない端末では静止画と説明文に切り替わり、必ず先へ進める */
 (function (root) {
   'use strict';
-  const B = root.BAKU, DIR = 'assets/bakumatsu/video/', V = '?v=1', NARRATOR = '語り / NARRATION　VOICEVOX:青山龍星', errors = [];
+  const B = root.BAKU, DIR = 'assets/bakumatsu/video/', V = '?v=2', NARRATOR = '語り / NARRATION　VOICEVOX:青山龍星', errors = [];
   /* 語りを収録して多重化した動画だけ NARRATED に足す（利用条件の表記は、語りが入っているものにだけ出す） */
-  const NARRATED = new Set([]);
+  const NARRATED = new Set(['kurofune', 'washin', 'ansei', 'sakurada', 'namamugi', 'satuei', 'seihen', 'ikedaya', 'kinmon', 'first-choshu', 'shimonoseki', 'kozanji', 'ooda', 'satcho', 'second-choshu', 'taisei', 'toba', 'katsunuma', 'edojo', 'utsunomiya', 'funabashi', 'shirakawa', 'ueno', 'hatcho', 'nihonmatsu', 'akita', 'bonari', 'aizu-war', 'hakodate']);
   /* できている動画だけを並べる。ここに無い事件は取りに行かず（404を出さない）、合戦場の絵で代える */
   const READY = new Set(['kurofune', 'washin', 'ansei', 'sakurada', 'namamugi', 'satuei', 'seihen', 'ikedaya', 'kinmon', 'first-choshu', 'shimonoseki', 'kozanji', 'ooda', 'satcho', 'second-choshu', 'taisei', 'toba', 'katsunuma', 'edojo', 'utsunomiya', 'funabashi', 'shirakawa', 'ueno', 'hatcho', 'nihonmatsu', 'akita', 'bonari', 'aizu-war', 'hakodate']), ready = (id) => READY.has(id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };

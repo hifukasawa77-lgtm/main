@@ -283,8 +283,8 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 ## 幕末風雲記の必須チェック（bakumatsu.html / assets/bakumatsu/ / bakumatsu.css / bakumatsu-character-*.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-bakumatsu-map.mjs    # 拠点37件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
-node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（約60秒。--only=組名／--inject で故障注入22種、--fault=名前の一部）
+node scripts/verify-bakumatsu-map.mjs    # 拠点58件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
+node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（約60秒。--only=組名／--inject で故障注入26種、--fault=名前の一部）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
 ```
@@ -293,13 +293,17 @@ node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為
   直下の `game.js`・`bakumatsu-guide.js` は旧版で、もう読み込んでいない
 - **画面の見た目と配置は戦国風雲記にそろえてある**（2026-12-27 深澤指示。紺黒＋金、左の命令 → 窓、右下に拠点の札、合戦は四隅の札＋下に采配）。
   色は `bakumatsu.css` 先頭の変数だけを直す。命令を足したら、左の釦か `desk.js` の `WIN` のどれかに必ず載せる（載せ忘れると例外も出ずに命じられない。検査が全命令を見る）
+- **幕府と50藩・58拠点。どの藩でも遊べる**（2026-12-27 深澤指示で29家・37拠点から増やした）。藩を足す手順は `assets/bakumatsu/README.md`「藩を足す」。
+  `REGIONS`（選ぶ画面）に載せ忘れると、例外も出ずに選べない藩ができる（検査が見る）。拠点を足すと古い記録には載っていないので、`parse()` で補う
 - **侵入の可否は `fields.js` の `TERRAIN[記号].pass` が唯一の正本**（open 入れる／breakable 壊せば入れる／blocked 入れない）。
   進入判定（`K.canEnter`）・枠の色（`PASS_STROKE`）・凡例・マスの説明が、全部ここを見る。別の表を作らない
 - **藩の状態 `S` を変えるのは `rules.js`・`rules-plus.js` だけ**。読み込みは必ず `R.parse()` を通す（旧版 `bakumatsu-fuunki-map-v1` も読める）。
   項目を足したら `parse()` にも足す——忘れると例外も出ずに、再開したときだけ消える（検査が往復で比べる）
 - **地図は太平風雲記と共用**（`assets/taihei/map/`）。向こうを焼き直したら、こちらの地図の検査も回す。
   道が海をまたぐときは `EDGES` の4つめ（曲げ方）で直す（2026-12-27: 鶴岡–新潟が海の上を通っていた）
-- **絵巻は `movies.js` の `READY`、語りの表記は `NARRATED`**。動画を足す・語りを入れたら一覧も直す（一覧に無いものは取りに行かない＝404を出さない）
+- **絵巻は `movies.js` の `READY`、語りの表記は `NARRATED`**。動画を足す・語りを入れたら一覧も直す（一覧に無いものは取りに行かない＝404を出さない）。
+  語りは VOICEVOX:青山龍星。**表記は利用条件なので消さない**。動画を差し替えたら `movies.js` の `V` を上げる。読みは漢字のまま渡し、間違えた語だけ `READ` に載せる
+- **志士編の主人公は6人**（`bakumatsu-character-data.js` の `heroes`。`at` は年代ごとの居場所と身分）。人物を足すと古い記録の人数が合わなくなるので、`validate()` が足りない主人公を補う
 - **二本松少年隊・白虎隊を、戦わせる隊に入れない・絵にしない**（会津の隊は朱雀隊。検査が見張る）
 - 題字の `start-dialog` は、対局が無いのに閉じると自分で開き直す。検査で合戦だけを開くときは先に `BAKU.app.S` を入れる（入れないと題字を撮る）
 - **`MutationObserver` の中で、観測している DOM を書き換えるときは「変わるときだけ」書く**。

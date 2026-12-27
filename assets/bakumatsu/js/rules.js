@@ -7,6 +7,7 @@
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const F = Object.fromEntries([...B.FACTIONS, B.NEUTRAL].map((x) => [x.id, x])), SITE = Object.fromEntries(B.SITES.map((x) => [x.id, x]));
   const LINK = {}; B.SITES.forEach((s) => { LINK[s.id] = []; }); B.EDGES.forEach(([a, b, sea]) => { LINK[a].push({ id: b, sea: !!sea }); LINK[b].push({ id: a, sea: !!sea }); });
+  const SCEN = Object.fromEntries(B.SCENARIOS.map((x) => [x.id, x]));
   Object.assign(R, { clamp, F, SITE, LINK });
   let PEOPLE = {}; R.usePeople = (list) => { PEOPLE = Object.fromEntries(list.map((p) => [p.id, p])); };
   R.person = (id) => PEOPLE[id]; R.people = () => PEOPLE;
@@ -28,7 +29,7 @@
   R.band = (list, v) => list.find((b) => v < b.max) || list[list.length - 1];
   const built = R.built = (S, id) => mine(S).filter((s) => (S.build[s.id] || []).includes(id)).length;
   R.diff = (S) => B.DIFFICULTIES.find((d) => d.id === S.difficulty) || B.DIFFICULTIES[1];
-  const PAIR = { 'choshu|satsuma': -34, 'choshu|kokura': -40, 'aizu|choshu': -36, 'aizu|kuwana': 34, 'aizu|shonai': 30, 'aizu|bakufu': 24, 'aizu|yonezawa': 28, 'aizu|sendai': 20, 'hikone|mito': -40, 'satsuma|tosa': 12, 'choshu|tosa': 10, 'bakufu|fukui': 12, 'aizu|nagaoka': 14, 'akita|shonai': -18, 'nanbu|tsugaru': -40, 'bakufu|kuwana': 20, 'bakufu|choshu': -22, 'saga|satsuma': 8, 'aki|choshu': 12, 'okayama|tottori': 18, 'choshu|okayama': 10, 'choshu|tottori': 12, 'kumamoto|satsuma': -6, 'bakufu|owari': 8, 'bakufu|kishu': 22 };
+  const PAIR = { 'choshu|satsuma': -34, 'choshu|kokura': -40, 'aizu|choshu': -36, 'aizu|kuwana': 34, 'aizu|shonai': 30, 'aizu|bakufu': 24, 'aizu|yonezawa': 28, 'aizu|sendai': 20, 'hikone|mito': -40, 'satsuma|tosa': 12, 'choshu|tosa': 10, 'bakufu|fukui': 12, 'aizu|nagaoka': 14, 'akita|shonai': -18, 'nanbu|tsugaru': -40, 'bakufu|kuwana': 20, 'bakufu|choshu': -22, 'saga|satsuma': 8, 'aki|choshu': 12, 'okayama|tottori': 18, 'choshu|okayama': 10, 'choshu|tottori': 12, 'kumamoto|satsuma': -6, 'bakufu|owari': 8, 'bakufu|kishu': 22, 'bakufu|odawara': 12, 'bakufu|sakura': 14, 'bakufu|takasaki': 14, 'bakufu|himeji': 16, 'bakufu|obama': 16, 'bakufu|iwakitaira': 14, 'bakufu|fukuyama': 12, 'bakufu|bmatsuyama': 18, 'bakufu|ogaki': 10, 'choshu|hamada': -34, 'choshu|tsuwano': 16, 'choshu|tsushima': 18, 'fukuyama|hamada': 12, 'hamada|mito': 10, 'mito|takamatsu': 8, 'hikone|nobeoka': 14, 'sendai|uwajima': 18, 'satsuma|uwajima': 14, 'fukui|uwajima': 12, 'tosa|uwajima': 12, 'nihonmatsu|sendai': 18, 'aizu|nihonmatsu': 14, 'iwakitaira|sendai': 12, 'matsumae|tsugaru': 8, 'kuwana|tsu': 6, 'kokura|nakatsu': 8 };
   const pair = (a, b) => PAIR[[a, b].sort().join('|')] || 0;
   R.baseRel = (S, a, b) => clamp(22 - Math.abs(hanronOf(S, a) - hanronOf(S, b)) * 0.75 + pair(a, b), -100, 100);
 
@@ -91,11 +92,11 @@
   /* ---- はじめる ---- */
   R.newGame = (o) => {
     const sc = B.SCENARIOS.find((x) => x.id === o.scenario) || B.SCENARIOS[0], d = B.DIFFICULTIES.find((x) => x.id === o.difficulty) || B.DIFFICULTIES[1];
-    const f = F[o.faction] && F[o.faction].play ? F[o.faction] : F.satsuma, yrs = sc.year - 1853;
+    const f = sc.players.includes(o.faction) ? F[o.faction] : F.satsuma, yrs = sc.year - 1853;
     const S = { v: 2, scenario: sc.id, faction: f.id, difficulty: d.id, year: sc.year, month: sc.month, turn: 1, selected: f.seat, ap: 0, seed: (o.seed || 1) >>> 0,
       gold: int((f.start.gold * 0.5 + yrs * 14) * d.startMul), modern: clamp(f.start.modern + int(yrs * 1.4)), prestige: f.start.prestige, people: clamp(int(f.start.people * (0.7 + 0.3 * d.startMul))), hanron: f.hanron, kyotoInfluence: f.kyoto,
       foreignDependency: clamp(8 + yrs), drill: 30, weapon: 0, cannon: 0, gatling: false, control: {}, garrison: {}, build: {}, works: [], unrest: {}, sortie: 0, rel: {}, pact: {}, truce: {}, npc: {}, moment: sc.moment, auth: sc.auth, roster: [], exp: {}, post: {}, gone: [], flags: {}, seen: {}, queue: [], pending: null, log: [], riot: 0, over: null, won: 0 };
-    B.SITES.forEach((s) => { S.control[s.id] = s.owner; S.build[s.id] = []; }); R.plus.start(S);
+    B.SITES.forEach((s) => { S.control[s.id] = B.ownerAt(sc, s); S.build[s.id] = []; }); R.plus.start(S);
     if (sc.year >= 1868) { S.flags.satcho = 'made'; }
     B.FACTIONS.forEach((x) => { if (x.id !== f.id) S.npc[x.id] = { modern: clamp(x.start.modern + yrs * 1.6), hanron: x.hanron }; });
     [...B.FACTIONS, B.NEUTRAL].forEach((x) => { const l = sitesOf(S, x.id), sum = l.reduce((n, s) => n + s.income, 0), n = (x.start.troops + yrs * 110) * (x.id === f.id ? d.startMul : 1); l.forEach((s) => { S.garrison[s.id] = int(n * s.income / sum); }); });
@@ -138,7 +139,8 @@
     const op = e.opts[i] && R.optOk(S, e.opts[i]) ? e.opts[i] : e.opts[0], fx = R.scaleFx(S, op.fx), was = snap(S);
     apply(S, fx); apply(S, e.base); const got = Object.assign(delta(S, was), fx.rel ? { rel: fx.rel } : {}); Object.assign(S.flags, e.flag, op.flag);
     if (id === 'satcho' && S.flags.satcho === 'made') ['satsuma', 'choshu'].forEach((f) => { if (S.npc[f]) S.npc[f].hanron = clamp(S.npc[f].hanron + 14); });
-    if (id === 'toba') ['aizu', 'kuwana', 'shonai', 'sendai', 'yonezawa', 'nanbu', 'nagaoka'].forEach((f) => { if (S.npc[f]) S.npc[f].hanron = Math.min(S.npc[f].hanron, 24); });
+    if (id === 'toba') ['aizu', 'kuwana', 'shonai', 'sendai', 'yonezawa', 'nanbu', 'nagaoka', 'nihonmatsu', 'iwakitaira'].forEach((f) => { if (S.npc[f]) S.npc[f].hanron = Math.min(S.npc[f].hanron, 24); });
+    if (id === 'toba') ['tsu', 'ogaki'].forEach((f) => { if (S.npc[f]) S.npc[f].hanron = Math.max(S.npc[f].hanron, 60); }); /* 山崎の津藩は勅命を受けて砲を転じ、大垣藩は東山道軍の先鋒に回った */
     if (id === 'akita' && S.npc.akita) S.npc.akita.hanron = 74;
     const take = e.take || (e.battle && e.battle.take), hist = !battle || battle.winner === e.battle.win;
     if (take && hist) take.forEach(([s, to]) => { if (S.control[s] !== S.faction && alive(S, to) && to !== S.control[s] && camp(S, S.control[s]) !== 'tobaku') { S.control[s] = to === S.faction ? S.faction : to; S.garrison[s] = Math.max(1200, int(S.garrison[s] * 0.5)); } });
@@ -248,6 +250,7 @@
   const retreat = (S, site, f, n) => { const to = LINK[site].map((x) => x.id).filter((x) => S.control[x] === f && x !== site)[0]; if (to) S.garrison[to] += int(n * 0.75); };
 
   /* ---- 月を進める ---- */
+  R.UNIFY = Math.round(B.SITES.length * 0.7); /* 天下に号令するのに要る拠点の数 */
   R.endMonth = (S) => {
     if (S.over) return { over: S.over };
     const rep = { gold: 0, lines: [] }, d = R.diff(S), b = R.budget(S);
@@ -263,7 +266,7 @@
     S.drill = clamp(S.drill - 0.6); S.kyotoInfluence = clamp(S.kyotoInfluence - 0.5 - Math.max(0, S.kyotoInfluence - 60) * 0.07); /* 高いほど早く冷める。留守居役を置いただけで禁裏を制さない */ S.people = clamp(S.people + (S.people > 62 ? -0.5 : S.people < 42 ? 0.3 : 0) - (S.hanron > 80 || S.hanron < 12 ? 0.25 : 0) - (S.foreignDependency > 60 ? 0.8 : 0) * d.badMul);
     if (S.year >= 1859) S.auth = clamp(S.auth - 0.12); S.moment = clamp(S.moment + (S.auth < 45 ? 0.3 : 0) + (S.year >= 1862 ? 0.12 : 0));
     R.others(S).forEach((f) => { const n = S.npc[f.id], x = f.id; n.modern = clamp(n.modern + (['satsuma', 'choshu', 'saga', 'fukui'].includes(x) ? 0.3 : 0.17) * d.foe, 0, 92); if (!['bakufu', 'aizu', 'kuwana', 'hikone', 'kishu', 'shonai'].includes(x)) n.hanron = clamp(n.hanron + (S.moment - S.auth) / 260, 0, 96);
-      const r = S.rel[x], goal = R.baseRel(S, x, S.faction) + (S.pact[x] ? 30 : 0) - Math.max(0, mine(S).length - B.SITES.filter((s) => s.owner === S.faction).length) * 5; S.rel[x] = clamp(r + clamp((goal - r) * 0.04, -2, 0.9), -100, 100); if (S.pact[x] && S.rel[x] < 15) { S.pact[x] = 0; const t = `${f.name}が当藩との約束を破棄した`; rep.lines.push(t); log(S, t + '。', 'battle'); } });
+      const r = S.rel[x], goal = R.baseRel(S, x, S.faction) + (S.pact[x] ? 30 : 0) - Math.max(0, mine(S).length - B.SITES.filter((s) => B.ownerAt(SCEN[S.scenario], s) === S.faction).length) * 5; S.rel[x] = clamp(r + clamp((goal - r) * 0.04, -2, 0.9), -100, 100); if (S.pact[x] && S.rel[x] < 15) { S.pact[x] = 0; const t = `${f.name}が当藩との約束を破棄した`; rep.lines.push(t); log(S, t + '。', 'battle'); } });
     Object.keys(S.rel).forEach((k) => { S.rel[k] = int(S.rel[k] * 10) / 10; });
     B.SITES.forEach((s) => { const o = S.control[s.id]; if (o === S.faction || o === 'neutral') return; const c = cap(S, s.id) * d.foe; if (S.garrison[s.id] < c) S.garrison[s.id] = int(Math.min(c, S.garrison[s.id] + s.income * 1.5 * d.foe)); });
     npcWars(S, rep); B.SITES.forEach((s) => { S.garrison[s.id] = Math.max(0, int(S.garrison[s.id])); });
@@ -273,7 +276,7 @@
     /* 暦 */
     S.month++; S.turn++; if (S.month > 12) { S.month = 1; S.year++; }
     S.ap = R.apMax(S); S.cand = null;
-    if (!mine(S).length) S.over = 'fall'; else if (mine(S).length >= 26) S.over = 'unify'; else if (S.year > 1869 || (S.year === 1869 && S.month > 6)) S.over = 'end';
+    if (!mine(S).length) S.over = 'fall'; else if (mine(S).length >= R.UNIFY) S.over = 'unify'; else if (S.year > 1869 || (S.year === 1869 && S.month > 6)) S.over = 'end';
     if (!S.over) R.queueEvents(S);
     return rep;
   };
@@ -288,7 +291,7 @@
     /* 諸藩どうし */
     if (!war) return;
     const l = B.EDGES.map(([a, b]) => [a, b]).filter(([a, b]) => { const x = S.control[a], y = S.control[b]; return x !== y && ![x, y].includes(S.faction) && ![x, y].includes('neutral') && opposed(S, x, y); });
-    for (let i = 0; i < 2 && l.length; i++) {
+    for (let i = 0; i < 3 && l.length; i++) {
       if (rnd(S) > 0.55) continue; let [a, b] = pick(S, l); const pw = (s) => S.garrison[s] * R.quality(R.force(S, S.control[s], 1)); if (camp(S, S.control[a]) !== 'tobaku') [a, b] = [b, a]; if (pw(a) < pw(b) * 0.7) [a, b] = [b, a];
       if (S.control[a] === S.control[b]) continue; const send = S.garrison[a] * 0.7, x = pw(a) * 0.7 * (camp(S, S.control[a]) === 'tobaku' ? 1.15 + S.moment / 400 : 0.9) * (0.75 + rnd(S) * 0.5), y = pw(b) * 1.12, A = F[S.control[a]], D = F[S.control[b]];
       if (x > y) { S.garrison[a] = int(S.garrison[a] - send); retreat(S, b, D.id, S.garrison[b] * 0.4); S.control[b] = A.id; S.garrison[b] = int(send * 0.68); const t = `${A.name}が${D.name}の${SITE[b].name}を落とした`; rep.lines.push(t); log(S, t + '。', 'battle'); } else { S.garrison[a] = int(S.garrison[a] - send * 0.32); S.garrison[b] = int(S.garrison[b] * 0.86); log(S, `${D.name}が${SITE[b].name}で${A.name}を退けた。`, 'battle'); }
@@ -308,7 +311,7 @@
     { id: 'guard', test: (S) => camp(S, S.faction) === 'sabaku' && S.auth >= 35 && S.prestige >= 45, title: '幕藩体制の守護者', en: 'Guardian of the Shogunate', body: '佐幕の志を貫き、旧き秩序を守り抜いた。変わらぬこともまた、一つの答えである。', art: 'battlefields/ueno' },
     { id: 'restore', test: (S) => camp(S, S.faction) === 'tobaku' && S.auth <= 24 && S.prestige >= 45 && (mine(S).length >= 4 || S.won >= 3), title: '王政復古の立役者', en: 'Architect of the Restoration', body: '倒幕の旗のもと、諸藩をまとめ上げた。新しい時代は、この手で切り開かれた。', art: 'battlefields/toba' },
     { id: 'court', test: (S) => S.kyotoInfluence >= 85, title: '禁裏を制する者', en: 'Master of the Imperial Court', body: '朝廷内で並ぶ者なき信を得た。もはや政局の帰趨は、この藩の一存で動く。', art: 'battlefields/kinmon' },
-    { id: 'great', test: (S) => mine(S).length >= 10, title: '天下の大藩', en: 'The Dominant Power', body: '東に西に版図を広げ、列藩の首座に就いた。新政府も、この藩の声を無視できない。', art: 'battlefields/campaign' },
+    { id: 'great', test: (S) => mine(S).length >= 14, title: '天下の大藩', en: 'The Dominant Power', body: '東に西に版図を広げ、列藩の首座に就いた。新政府も、この藩の声を無視できない。', art: 'battlefields/campaign' },
     { id: 'tech', test: (S) => S.modern >= 85 && S.people >= 45, title: '近代の先駆け', en: 'Pioneer of Modernity', body: '煙を上げる工場、港に並ぶ蒸気船。この藩が育てた技と人が、次の時代の礎となる。', art: 'battlefields/shimonoseki' },
     { id: 'edge', test: (S) => S.prestige < 25, title: '辺境残存', en: 'A Domain on the Edge', body: 'かつての勢いは失われ、領地を守り抜くのが精一杯だった。それでも藩は生き延びた。', art: 'battlefields/bonari' },
     { id: 'base', test: () => true, title: '新時代への礎', en: 'A Foundation for a New Era', body: '激動の幕末を越え、新しい時代への礎を築いた。歴史はまだ、この先も続く。', art: 'battlefields/hakodate' },
@@ -325,6 +328,8 @@
     S.year = int(num(x.year, 1853, 1869, S.year)); S.month = int(num(x.month, 1, 12, S.month)); S.turn = int(num(x.turn, 1, 999, 1));
     ['modern', 'prestige', 'people', 'hanron', 'kyotoInfluence', 'foreignDependency'].forEach((k) => { S[k] = num(x[k], 0, 100, S[k]); }); S.gold = int(num(x.gold, 0, 99999, S.gold)); S.queue = []; S.log = []; S.seen = {};
     const ctl = x.control; if (ctl && typeof ctl === 'object') B.SITES.forEach((s) => { const o = has(ctl, s.id) ? ctl[s.id] : null; if (typeof o === 'string' && has(F, o)) S.control[s.id] = o; });
+    /* 拠点が37だった頃の記録。足した拠点は、はじめの持ち主のまま現れる。宇都宮だけは当時、幕府の持ち物として記録されている */
+    if (ctl && typeof ctl === 'object' && !has(ctl, 'matsumae') && ctl.utsunomiya === 'bakufu' && S.faction !== 'bakufu') S.control.utsunomiya = 'utsunomiya';
     if (!mine(S).length) S.control[F[S.faction].seat] = S.faction;
     if (v1) { /* 旧版: 兵は総数だけ。持っていた拠点へ割り振る */
       const n = num(x.troops, 0, 200000, troopsOf(S, S.faction)), l = mine(S), sum = l.reduce((a, s) => a + s.income, 0); l.forEach((s) => { S.garrison[s.id] = Math.max(300, int(n * s.income / sum)); });
