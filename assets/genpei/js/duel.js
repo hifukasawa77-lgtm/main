@@ -25,7 +25,7 @@
     go(phase) { this.phase = phase; this.t = 0; this.sub = 0; this.focus = -1; this.wait = 0;
       if (phase === 'bow') { this.line('一の段　矢合わせ。狙いが重なる瞬間に放て'); this.arrow = 0; this.nock(); }
       if (phase === 'sword') { this.line('二の段　太刀打ち。相手の構えを読め'); this.sfx('sword_draw', { vol: 0.9 }); this.round = 1; this.read(); }
-      if (phase === 'grapple') { this.line('三の段　組討ち。力の合う一瞬に押し込め'); this.sfx('grapple', { vol: 1 }); this.push = clamp((this.hp.me - this.hp.foe) / 3 + (this.stat('me', 'tachi') - this.stat('foe', 'tachi')) / 5, -30, 30); this.pushes = 0; this.speed = 1.5; }
+      if (phase === 'grapple') { this.line('三の段　組討ち。力の合う一瞬に押し込め'); this.sfx('grapple', { vol: 1 }); this.push = clamp((this.hp.me - this.hp.foe) / 2 + (this.stat('me', 'tachi') - this.stat('foe', 'tachi')) / 5, -36, 36); this.pushes = 0; this.speed = 1.5; }
       if (phase === 'end') { this.win = this.push === 0 ? (this.hp.me >= this.hp.foe ? 'me' : 'foe') : this.push > 0 ? 'me' : 'foe'; if (this.hp.me <= 0) this.win = 'foe'; else if (this.hp.foe <= 0) this.win = 'me'; this.line(this.win === 'me' ? `${this.me.jp}、${this.foe.jp}を組み伏せた` : `${this.foe.jp}の刃が、${this.me.jp}に届いた`); this.sfx('fall', { vol: 1 }); this.sfx(this.win === 'me' ? 'yell' : 'heart', { vol: 0.8, wait: 0.5 }); this.lunge[this.win] = 1; this.hurt[this.win === 'me' ? 'foe' : 'me'] = 1; }
     }
     /* 狙いの針。騎射が高いほど、当たりの幅が広く、針が遅い */
@@ -33,7 +33,7 @@
     needle() { const k = this.phase === 'bow' ? 1.25 - this.stat('me', 'kisha') / 260 : this.speed; return 0.5 - 0.5 * Math.cos(this.t * k * Math.PI); }
     width() { return this.phase === 'bow' ? 0.05 + this.stat('me', 'kisha') / 900 : 0.06 + this.stat('me', 'tachi') / 1100; }
     loose() {
-      if (this.loosed) return; this.loosed = true; this.wait = 1.5; const off = Math.abs(this.needle() - this.aimAt), w = this.width(), mine = off < w * 0.35 ? 2 : off < w ? 1 : 0, p = 0.28 + this.stat('foe', 'kisha') / 190, r = this.rnd(), his = r < p * 0.3 ? 2 : r < p ? 1 : 0;
+      if (this.loosed) return; this.loosed = true; this.wait = 1.5; const off = Math.abs(this.needle() - this.aimAt), w = this.width(), mine = off < w * 0.35 ? 2 : off < w ? 1 : 0, p = 0.16 + this.stat('foe', 'kisha') / 220, r = this.rnd(), his = r < p * 0.3 ? 2 : r < p ? 1 : 0;
       this.sfx('bowstring', { vol: 1 }); this.shots.push([mine, his]);
       for (const [n, to, k] of [[mine, 'foe', 1], [his, 'me', -1]]) { const x0 = k > 0 ? 430 : 1010, x1 = k > 0 ? 1130 : 310; this.fx.add('arrow', { x0, y0: 380, x1: n ? x1 : x1 + k * 260, y1: n ? 360 + (k > 0 ? 0 : 20) : 250, h: 40, d: 0.4, wait: k > 0 ? 0 : 0.16 }); const d = n === 2 ? 20 : n ? 12 : 0; this.sfx(n ? 'arrow_hit' : 'arrow_pass', { vol: 0.9, wait: k > 0 ? 0.36 : 0.52, pan: k * 0.4 }); if (d) { this.later(k > 0 ? 0.4 : 0.56, () => this.strike(to, d, n === 2 ? '急所' : '')); } else this.later(k > 0 ? 0.4 : 0.56, () => this.fx.num({ x: x1, y: 330 }, 'はずれ', '#c9d3dd')); }
       this.ki.me = clamp(this.ki.me + (mine ? 15 : 5), 0, 100); this.ki.foe = clamp(this.ki.foe + (his ? 15 : 5), 0, 100); this.line(mine === 2 ? 'みごと、急所を射抜いた' : mine ? '矢が鎧を貫いた' : '矢は、風を切っただけだった');
@@ -44,10 +44,10 @@
     read() {
       const f = this.foe, r = this.rnd(), w = { kiri: 1 + f.tachi / 90, nagashi: 1 + f.kakaku / 110, sasoi: 0.7 + f.chiryaku / 80 }, a = this.last; if (a.length > 1 && a[0] === a[1] && a[0] !== 'ougi') w[Object.keys(MOVES).find((k) => MOVES[k].beats === a[0])] += 2.4; // 同じ手を続けると読まれる
       let s = r * (w.kiri + w.nagashi + w.sasoi), mv = 'sasoi'; for (const k of ['kiri', 'nagashi', 'sasoi']) { s -= w[k]; if (s <= 0) { mv = k; break; } }
-      if (this.ki.foe >= 100 && this.rnd() < 0.7) mv = 'ougi'; this.next = mv; this.acc = clamp(0.62 + (this.stat('me', 'chiryaku') - this.stat('foe', 'chiryaku')) / 220, 0.45, 0.9);
+      if (this.ki.foe >= 100 && this.rnd() < 0.7) mv = 'ougi'; this.next = mv; this.acc = clamp(0.70 + (this.stat('me', 'chiryaku') - this.stat('foe', 'chiryaku')) / 220, 0.45, 0.9);
       const seen = mv === 'ougi' ? 'ougi' : this.rnd() < this.acc ? mv : ['kiri', 'nagashi', 'sasoi'].filter((k) => k !== mv)[this.rnd() < 0.5 ? 0 : 1]; this.tell = seen === 'ougi' ? '気迫が満ちている。大技が来る' : MOVES[seen].tell[this.rnd() < 0.5 ? 0 : 1]; this.seen = seen; this.wait = 0;
     }
-    dmg(from, to, k) { return clamp((17 + (this.stat(from, 'tachi') - this.stat(to, 'tachi')) * 0.14 + this.rnd() * 6) * k, 4, 44); }
+    dmg(from, to, k) { return clamp((17 + (this.stat(from, 'tachi') - this.stat(to, 'tachi')) * 0.11 + this.rnd() * 6) * k, 4, 44); }
     pick(k) {
       if (this.phase !== 'sword' || this.wait > 0 || !MOVES[k] || (k === 'ougi' && this.ki.me < 100)) return false;
       const e = this.next, me = MOVES[k], fo = MOVES[e]; this.last.unshift(k); this.wait = 1.7; let s = ''; this.shown = [k, e];
@@ -57,13 +57,13 @@
       else if (k === 'ougi') { go('me', 0.4); hit('foe', this.dmg('me', 'foe', e === 'nagashi' ? 1.25 : 2), '奥義', 0.62); s = e === 'nagashi' ? '奥義を受けた。だが、受けきれない' : '奥義、一閃'; }
       else if (e === 'ougi') { go('foe', 0.4); hit('me', this.dmg('foe', 'me', k === 'nagashi' ? 0.7 : 1.9), '奥義', 0.62); s = k === 'nagashi' ? '大技を、かろうじて受け流した' : `${this.foe.jp}の大技をまともに受けた`; }
       else if (me.beats === e) { go('me', 0.25); if (k === 'nagashi') { go('foe', 0.1); this.later(0.3, () => this.sfx('parry', { vol: 1 })); } hit('foe', this.dmg('me', 'foe', 1.15), '', 0.45); this.ki.me = clamp(this.ki.me + 32, 0, 100); this.ki.foe = clamp(this.ki.foe + 14, 0, 100); s = `${me.jp}が決まった。相手は${fo.jp}`; }
-      else if (fo.beats === k) { go('foe', 0.25); if (e === 'nagashi') { go('me', 0.1); this.later(0.3, () => this.sfx('parry', { vol: 1 })); } hit('me', this.dmg('foe', 'me', 1.05), '', 0.45); this.ki.foe = clamp(this.ki.foe + 30, 0, 100); this.ki.me = clamp(this.ki.me + 18, 0, 100); s = `${fo.jp}を読み違えた`; }
+      else if (fo.beats === k) { go('foe', 0.25); if (e === 'nagashi') { go('me', 0.1); this.later(0.3, () => this.sfx('parry', { vol: 1 })); } hit('me', this.dmg('foe', 'me', 0.95), '', 0.45); this.ki.foe = clamp(this.ki.foe + 30, 0, 100); this.ki.me = clamp(this.ki.me + 18, 0, 100); s = `${fo.jp}を読み違えた`; }
       else if (k === 'kiri') { go('me', 0.15); go('foe', 0.15); this.later(0.36, () => { this.sfx('clash', { vol: 1 }); this.fx.spark({ x: W / 2, y: 370 }, 26); this.shake = REDUCED.matches ? 0 : 0.6; }); hit('foe', this.dmg('me', 'foe', 0.35), '', 0.5); hit('me', this.dmg('foe', 'me', 0.35), '', 0.56); this.ki.me = clamp(this.ki.me + 22, 0, 100); this.ki.foe = clamp(this.ki.foe + 22, 0, 100); s = '刃と刃が、火花を散らす'; }
       else { this.sfx('step', { vol: 0.8 }); this.ki.me = clamp(this.ki.me + 26, 0, 100); this.ki.foe = clamp(this.ki.foe + 26, 0, 100); s = '互いに動かず、気合だけが高まる'; }
       if (k === 'ougi') this.ki.me = 0; if (e === 'ougi') this.ki.foe = 0; this.line(s); return true;
     }
     shove() {
-      if (this.phase !== 'grapple' || this.wait > 0) return; const off = Math.abs(this.needle() - 0.5), w = this.width(), g = off < w * 0.4 ? 30 : off < w ? 20 : off < w * 2.2 ? 6 : -4, foe = 9 + this.stat('foe', 'tachi') / 9 + this.rnd() * 8 - (100 - this.hp.foe) * 0.06; this.push = clamp(this.push + g - foe, -100, 100); this.pushes++; this.wait = 0.75; this.speed += 0.2; this.sfx(g > 10 ? 'grapple' : 'step', { vol: 1 }); if (!REDUCED.matches) this.shake = g > 10 ? 0.7 : 0.3; this.lunge.me = g > 10 ? 1 : 0.3; this.line(g >= 30 ? '渾身の力で押し込んだ' : g > 10 ? '押し込んだ' : g > 0 ? '力が合わない' : '足が流れた');
+      if (this.phase !== 'grapple' || this.wait > 0) return; const off = Math.abs(this.needle() - 0.5), w = this.width(), g = off < w * 0.4 ? 30 : off < w ? 20 : off < w * 2.2 ? 6 : -4, foe = 1 + this.stat('foe', 'tachi') / 9 + this.rnd() * 6 - (100 - this.hp.foe) * 0.06; this.push = clamp(this.push + g - foe, -100, 100); this.pushes++; this.wait = 0.75; this.speed += 0.2; this.sfx(g > 10 ? 'grapple' : 'step', { vol: 1 }); if (!REDUCED.matches) this.shake = g > 10 ? 0.7 : 0.3; this.lunge.me = g > 10 ? 1 : 0.3; this.line(g >= 30 ? '渾身の力で押し込んだ' : g > 10 ? '押し込んだ' : g > 0 ? '力が合わない' : '足が流れた');
     }
     choose(f) { if (this.phase !== 'end' || this.over || !this.fates().includes(f)) return; this.over = true; if (this.kit.hush) this.kit.hush(); this.sfx(f === 'kill' ? 'cut' : f === 'capture' ? 'grapple' : 'bell', { vol: 0.9 }); this.onEnd({ win: this.win, fate: f, hp: this.hp }); }
     fates() { return this.win === 'me' ? (this.canKill ? ['kill', 'capture', 'spare'] : ['spare']) : ['lost']; }

@@ -15,7 +15,7 @@
     },
     names() { return tab ? Object.keys(tab.s) : []; },
     play(name, o) {
-      if (S.state === 'idle') S.load(); S.played.push(name); if (S.played.length > 200) S.played.shift(); if (S.state !== 'ready' || !tab.s[name]) return false; if (!S.enabled) return true;
+      if (S.state === 'idle') S.load(); if (S.enabled) S.played.push(name); if (S.played.length > 200) S.played.shift(); if (S.state !== 'ready' || !tab.s[name]) return false; if (!S.enabled) return true;
       o = o || {}; const c = S.ctx(), [at, dur] = tab.s[name], n = c.createBufferSource(), g = c.createGain(), t = c.currentTime + (o.wait || 0); n.buffer = buf; n.playbackRate.value = o.rate || 0.97 + Math.random() * 0.06; g.gain.value = o.vol == null ? 0.8 : o.vol; let e = n.connect(g); if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, o.pan)); e = e.connect(p); } e.connect(out); n.start(t, at + S.shift, dur); return true;
     },
     /* 名乗り。前の声は止める。戻り値は声の長さ（秒）。無ければ 0 */

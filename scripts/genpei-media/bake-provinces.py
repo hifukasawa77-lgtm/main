@@ -34,7 +34,8 @@ for i, p in enumerate(provs):
     score[i] = cv2.GaussianBlur(s, (0, 0), 2.2)
     s2 = score[i]
     for x, y in P: # 拠点の足元は必ず自分の国
-        cv2.circle(s2, (int(round(x)), int(round(y))), 3, -1e5, -1)
+        # 近くに他国の拠点があるときは、より近い方が勝つ
+        xi, yi = int(round(x)), int(round(y)); ya, xa = np.mgrid[max(0, yi-4):min(H, yi+5), max(0, xi-4):min(W, xi+5)]; dd = np.hypot(xa - x, ya - y); w = s2[ya, xa]; s2[ya, xa] = np.where(dd <= 4.2, np.minimum(w, -1e5 + dd * 100), w)
         on.setdefault(comp_at(x, y), set()).add(i)
 lab = np.zeros((H, W), np.int32)
 for c in range(1, n):
@@ -46,6 +47,18 @@ for c in range(1, n):
         if xs.mean() > 1250 and ys.mean() < 160: continue
         k = cand[int(score[:, ys, xs].mean(1).argmin())]; lab[mask] = k + 1; continue
     ys, xs = np.nonzero(mask); lab[ys, xs] = np.array(cand)[score[np.array(cand)][:, ys, xs].argmin(0)] + 1
+# 他国の中に取り残された拠点（飛び地）は、自国の本体まで細い道でつなぐ。放っておくと形から落ち、押しても隣の国が選ばれる
+for i, p in enumerate(provs):
+    for x, y in pts[p]:
+        k, cc = cv2.connectedComponents((lab == i + 1).astype(np.uint8), connectivity=4); xi, yi = int(round(x)), int(round(y)); me = cc[yi, xi]
+        if k < 3 or not me or (cc == me).sum() > 60: continue
+        ys, xs = np.nonzero((cc > 0) & (cc != me) & (comp == comp[yi, xi]))
+        if not len(xs): continue
+        j = int(np.hypot(xs - x, ys - y).argmin()); m = np.zeros((H, W), np.uint8); cv2.line(m, (xi, yi), (int(xs[j]), int(ys[j])), 1, 9); cv2.circle(m, (xi, yi), 5, 1, -1)
+        for q2, o in enumerate(provs):
+            if q2 != i:
+                for u, v in pts[o]: cv2.circle(m, (int(round(u)), int(round(v))), 2, 0, -1)
+        lab[(m > 0) & land] = i + 1
 S = 2; out = {}
 big = cv2.resize(f[..., 0], (W * S, H * S), interpolation=cv2.INTER_CUBIC) > 130
 for i, p in enumerate(provs):
