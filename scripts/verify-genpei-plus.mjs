@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 源平争乱記の追加部分（絵巻・効果音・一騎打ち・高精細の地図と盤面）の検査。約60秒
  *   node scripts/verify-genpei-plus.mjs            全部
- *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle field duel movie saga guide）
+ *   node scripts/verify-genpei-plus.mjs --only=duel 組だけ（media map battle field waza duel movie saga guide）
  *   node scripts/verify-genpei-plus.mjs --inject   故障を仕込み、狙った検査が ✗ になるか（--part=1/3 で分割、--fault=名前の一部）
  * 例外が出ないまま壊れるものを見る: 音が無音／動画が欠けている／釦が押せない／討った将がまた出る／敵の番で合が2つ進む */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -71,6 +71,36 @@ const GROUPS = {
     });
     ok('盤面の素材が読める', r.on && !r.fail, r.fail); ok('全部の地形に、高精細の描き方がある', !r.noKind.length, String(r.noKind)); ok('四季と全地形で、欠けた素材が無い', !r.miss.length, String(r.miss.slice(0, 8)));
     ok('水のマスは水に、陸のマスは陸に見える', r.n > 600 && !r.wrong.length, `${r.wrong.length}/${r.n} ${r.wrong.slice(0, 5)}`); ok('元の描き方より、ずっと細かい', r.hi > r.lo * 1.6, `${r.hi.toFixed(2)} / ${r.lo.toFixed(2)}`); ok('素材が読めなければ元の描き方になり、読めたら描き直す', r.back && r.again, JSON.stringify([r.back, r.again]));
+  },
+  /* 得意技: 全員が持ち、育てば使え、型ごとに効き、敵も使う */
+  async waza(p, ok) {
+    const r = await p.evaluate(() => {
+      const G = GENPEI_DEBUG, Z = G.WAZA, B = G.Battle, o = {}, names = Object.values(Z.LIST).map((w) => w[1]); o.none = G.GENERALS.filter((g) => !Z.LIST[g.id]).map((g) => g.jp); o.extra = Object.keys(Z.LIST).filter((id) => !G.GEN_BY_ID[id]); o.dup = names.filter((n, i) => names.indexOf(n) !== i); o.kinds = Object.keys(Z.KIND).filter((k) => !Object.values(Z.LIST).some((w) => w[0] === k));
+      const st = G.buildState('s1180', 'kamakura'), lv = (id, n) => { st.growth[id] = { xp: 0, lv: n, add: {}, use: {} }; }, who = (k) => Object.keys(Z.LIST).find((id) => Z.LIST[id][0] === k && !Z.FAMED.has(id));
+      const mk = (k, n, mode) => { const b = G.initBattle(st, { fid: 'kamakura', from: 'kokufu_izu', to: 'kokufu_suruga', troops: 3000 }); b.rng = () => 0.5; if (mode) b.mode = mode; b.tide = 'west'; b.terrain = b.terrain.map((q) => q.map(() => 'plain')); const A = b.units.filter((u) => u.side === 'atk'), E = b.units.filter((u) => u.side === 'def'); b.units.forEach((u, i) => { u.hx = u.side === 'atk' ? 0 : 12; u.hy = i % 9; u.gen = null; u.waza = null; u.type = 'roto'; u.troops = u.max = 800; }); A[0].gen = who(k); lv(A[0].gen, n === undefined ? 1 : n); Z.arm(st, A[0]); A[0].hx = 4; A[0].hy = 4; return { b, u: A[0], m: A[1], e: E[0], f: E[1] }; }, put = (x, hx, hy) => { x.hx = hx; x.hy = hy; };
+      { const a = mk('ya', 0), c = mk('ya', 1); o.learn = !Z.ready(a.u) && !!Z.ready(c.u); G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const x = { gen: 'minamoto_yoshitsune' }; Z.arm(st, x); o.famed = !!x.waza; }
+      { const t = mk('ya'); put(t.e, 9, 4); t.b.terrain[4][6] = 'forest'; const no = B.canShoot(t.b, t.u, t.e), q = Z.cast(t.b, t.u, t.e); o.ya = !no && q && q.hits[0].dmg > 0 && t.e.troops === 800 - q.hits[0].dmg && t.u.acted && t.e.morale < 100; o.once = !Z.ready(t.u) && Z.cast(t.b, t.u, t.e) === null; }
+      { const t = mk('kake'); put(t.e, 5, 4); const n = B.damage(t.b, t.u, t.e), k = Z.power(t.b, t.u, t.e, t.u.waza), t3 = mk('kake', 3); put(t3.e, 5, 4); const k3 = Z.power(t3.b, t3.u, t3.e, t3.u.waza); o.strong = k > n * 1.3 && k3 > k * 1.1; o.twice = mk('ya', 5).u.waza.left === 2; }
+      { const t = mk('kake'); put(t.e, 9, 4); const far = B.reachable(t.b, t.u).has('8,4'), q = Z.cast(t.b, t.u, t.e); o.kake = !far && q && q.moved && G.hexDistance(t.u, t.e) === 1 && q.hits[0].dmg > 0; }
+      { const t = mk('nagi'); put(t.e, 5, 4); put(t.f, 3, 4); const q = Z.cast(t.b, t.u); o.nagi = q && q.hits.length === 2 && t.e.troops < 800 && t.f.troops < 800; }
+      { const t = mk('hakari'); put(t.e, 7, 4); Z.cast(t.b, t.u, t.e); const was = [t.e.hx, t.e.hy]; B.aiTurn(t.b, 'def'); o.hakari = t.e.hx === was[0] && t.e.hy === was[1] && !t.u.acted && t.e.morale < 90; }
+      { const t = mk('kobu'); t.u.morale = t.m.morale = 50; put(t.m, 5, 5); Z.cast(t.b, t.u); o.kobu = t.u.morale > 60 && t.m.morale > 60 && !t.u.acted; }
+      { const t = mk('mamori'); put(t.m, 5, 4); put(t.e, 6, 4); const n = B.damage(t.b, t.e, t.m); Z.cast(t.b, t.u); const g = B.damage(t.b, t.e, t.m); t.b.round++; o.mamori = g < n * 0.7 && B.damage(t.b, t.e, t.m) === n; }
+      { const t = mk('saihai'); put(t.m, 5, 4); const no = Z.can(t.b, t.u).ok; t.m.acted = true; Z.cast(t.b, t.u); o.saihai = !no && !t.m.acted && !t.u.acted; }
+      { const t = mk('shio', 1, 'naval'), n = B.moveOf(t.b, t.m), l = mk('shio'), n2 = B.moveOf(l.b, l.u); Z.cast(t.b, t.u); Z.cast(l.b, l.u); o.shio = B.moveOf(t.b, t.m) > n && B.withTide(t.b, t.m) === 1 && B.moveOf(l.b, l.u) === n2 + 3; }
+      { const t = mk('ya'); put(t.e, 5, 4); t.u.gen = null; o.dead = !Z.ready(t.u); }
+      { const n = {}; for (const k of Object.keys(Z.KIND)) { const t = mk(k); t.u.waza = null; const g = t.u.gen; t.u.gen = null; t.e.gen = g; Z.arm(st, t.e); put(t.e, 6, 4); put(t.f, 7, 4); t.f.acted = true; put(t.m, 5, 4); t.e.morale = 50; t.b.round = 4; if (k === 'shio') { t.b.mode = 'naval'; t.b.tide = 'east'; } B.aiTurn(t.b, 'def'); if (t.e.waza.left === 0) n[k] = 1; if (k === 'hakari') { const v = t.b.units.find((u) => u.dazed); t.b.units.forEach((u) => { u.acted = false; }); t.b.round++; Z.turn(t.b); o.foeDaze = !!v && v.side === 'atk' && v.acted; } } o.ai = Object.keys(Z.KIND).filter((k) => !n[k]); }
+      { const b = mk('ya').b, u = b.units[0]; u.troops = 800; const t = G.buildState('s1180', 'kamakura'); t.growth[u.gen] = { xp: 23, lv: 0, add: {}, use: {} }; b.units[5 % b.units.length]; G.SAGA.afterBattle(t, b, { winner: 'atk' }); const g = t.tales.find((x) => x.type === 'grow'); o.note = !!g && g.list.some((x) => x.id === u.gen && x.learn.includes('会得')); }
+      return o; });
+    ok('全武将に、重ならない名の得意技がある', !r.none.length && !r.extra.length && !r.dup.length && !r.kinds.length, JSON.stringify([r.none, r.extra, r.dup, r.kinds])); ok('武名1で会得し、名高い将は初めから使える', r.learn && r.famed, JSON.stringify([r.learn, r.famed])); ok('会得した知らせが、武功の場面に出る', r.note);
+    ok('遠矢は林を越えて届く', r.ya); ok('技は強く、武名3で冴え、武名5で二度使える', r.strong && r.twice, JSON.stringify([r.strong, r.twice])); ok('一合戦に一度きり', r.once); ok('駆けは離れた敵へ駆け込む', r.kake); ok('薙ぎはとなりの敵をまとめて攻める', r.nagi); ok('計略を受けた敵は動けない', r.hakari); ok('鼓舞は味方の士気を上げる', r.kobu); ok('守りは損害を減らし、次の合で切れる', r.mamori); ok('采配で味方がもう一度動ける', r.saihai); ok('潮読みは海で順潮、陸で足を速める', r.shio); ok('将がいなくなれば技も消える', r.dead); ok('敵も8つの型を使い、味方の隊も惑う', !r.ai.length && r.foeDaze, JSON.stringify([r.ai, r.foeDaze]));
+    /* 画面: 釦と鍵盤で使う */
+    const go = (gen, d) => p.evaluate(([gen, d]) => { const G = GENPEI_DEBUG; G.gotoBattle('s1180', 'kamakura', 'kokufu_izu', 'kokufu_suruga'); const s = G.game.scene, A = G.Battle.alive(s.b, 'atk'), a = A[0], e = G.Battle.alive(s.b, 'def')[0]; s.challenged = true; for (const u of s.b.units) if (u.side === 'def') u.waza = null; s.b.terrain = s.b.terrain.map((q) => q.map(() => 'plain')); a.gen = gen; G.WAZA.arm(s.state, a); a.hx = 4; a.hy = 4; e.hx = 4 + d; e.hy = 4; s._terrainCache = null; for (const u of [a, e]) Object.assign(s.vis.get(u.id), s._pos(u)); s.sel = a; s.reach = G.Battle.reachable(s.b, a); window.__e = e.id; return e.troops; }, [gen, d]), spot = async (f) => { const c = await p.evaluate(f), q = await p.evaluate((c) => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + c[0] / 1440 * r.width, r.top + c[1] / 810 * r.height]; }, c); await p.mouse.click(...q); await p.waitForTimeout(150); };
+    const hp = () => p.evaluate(() => { const s = GENPEI_DEBUG.game.scene, e = s.b.units.find((u) => u.id === window.__e); return { t: e.troops, cut: !!s.cut, aim: !!s.aim, sel: !!s.sel }; }), foe = () => { const s = GENPEI_DEBUG.game.scene, v = s._pos(s.b.units.find((u) => u.id === window.__e)); return [v.x, v.y]; }, btn = () => { const b = GENPEI_DEBUG.game.scene.buttons.find((x) => x.id === 'waza'); return [b.x + b.w / 2, b.y + b.h / 2]; };
+    const t0 = await go('nasu_yoichi', 5); await p.waitForTimeout(200); await spot(btn); const m1 = await hp(); await spot(foe); const m2 = await hp(); await p.waitForTimeout(1500); const m3 = await hp(); ok('釦を押し、光る敵を押すと、名が出て技が決まる', m1.aim && m1.t === t0 && m2.t < t0 && m2.cut && !m3.cut && !m3.sel, JSON.stringify([t0, m1, m2, m3]));
+    await go('nasu_yoichi', 5); await p.waitForTimeout(150); await p.keyboard.press('w'); await p.waitForTimeout(120); const w1 = await hp(); await p.keyboard.press('Escape'); await p.waitForTimeout(120); const w2 = await hp(); ok('W で構え、Esc でやめられる', w1.aim && !w2.aim && w2.sel, JSON.stringify([w1, w2]));
+    const ev = await p.evaluate(async () => { const G = GENPEI_DEBUG, s = G.game.scene, e = s.b.units.find((u) => u.id === window.__e); s.sel = null; e.gen = 'taira_noritsune'; G.WAZA.arm(s.state, e); let seen = false; s._beginEnemy(G.game); for (let i = 0; i < 160; i++) { if (s.cut && s.cut.foe) seen = true; await new Promise((q) => setTimeout(q, 60)); if (!s.queue && !s.cut) break; } return { seen, round: s.b.round, left: e.waza.left }; }); ok('敵の技も名が出て、合は1つだけ進む', ev.seen && ev.round === 2 && ev.left === 0, JSON.stringify(ev));
+    const du = await p.evaluate(() => { const mk = (w) => new GENPEI_DUEL.Duel({ me: { id: 'a', jp: '甲', tachi: 75, kakaku: 60, chiryaku: 70 }, foe: { id: 'b', jp: '乙', tachi: 75, kakaku: 60, chiryaku: 70 }, rng: () => 0.5, stat: () => 75, waza: { me: w ? { kind: w, jp: '試し' } : null, foe: null }, kit: {}, canKill: true, onEnd() {} }), n = mk(''), o = {}; const at = (d, f) => { d.go(f); return d; }; o.ya = at(mk('ya'), 'bow').width() > at(n, 'bow').width(); o.nagi = mk('nagi').dmg('me', 'foe', 1) > n.dmg('me', 'foe', 1); o.kake = mk('kake').dmg('me', 'foe', 2) > n.dmg('me', 'foe', 2) && mk('kake').dmg('me', 'foe', 1) === n.dmg('me', 'foe', 1); o.mamori = mk('mamori').dmg('foe', 'me', 1) < n.dmg('foe', 'me', 1); o.saihai = mk('saihai').ki.me > n.ki.me; const h = mk('hakari'); h.read(); n.read(); o.hakari = h.acc > n.acc; const k = mk('kobu'); k.hp.me = 20; k.phase = 'sword'; k.revive(); k.revive(); o.kobu = k.hp.me === 46; const s = mk('shio'); at(s, 'grapple'); at(n, 'grapple'); o.shio = s.push > n.push; const c = mk('ya'); c.phase = 'sword'; c.next = 'kiri'; c.ki.me = 100; c.pick('ougi'); o.name = c.say.includes('試し') && !!c.call; return Object.keys(o).filter((x) => !o[x]); }); ok('一騎打ちで、奥義に技の名が出て、8つの強みが効く', !du.length, String(du));
   },
   /* 一騎打ち: 鍵盤だけで名乗りから決着まで */
   async duel(p, ok) {
@@ -174,7 +204,7 @@ async function run(names) {
     p.on('pageerror', (e) => err.push(e.message)); p.on('response', (r) => { if (r.status() >= 400) err.push(`${r.status()} ${r.url().split('/').slice(3).join('/')}`); });
     await p.addInitScript(() => { window.__GENPEI_TEST = true; localStorage.setItem('genpeiHelpSeen', '1'); });
     const ok = (n, v, d) => res.push({ g: name, n, v: !!v, d });
-    try { await p.goto(URL0); await p.waitForFunction(() => window.GENPEI_DEBUG && GENPEI_DEBUG.scene() === 'TitleScene', null, { timeout: 25000 }); await GROUPS[name](p, ok); err.push(...await p.evaluate(() => GENPEI_DEBUG.errors().map((e) => String((e && (e.stack || e.message || e.error)) || e)))); } catch (e) { ok('最後まで動く', false, String(e.message).split('\n')[0]); }
+    try { await p.goto(URL0); await p.waitForFunction(() => window.GENPEI_DEBUG && GENPEI_DEBUG.scene() === 'TitleScene', null, { timeout: 25000 }); await GROUPS[name](p, ok); err.push(...await p.evaluate(() => GENPEI_DEBUG.errors().map((e) => String((e && (e.stack || e.message || e.error)) || e)))); } catch (e) { ok('最後まで動く', false, String(e.message).split('\n').slice(0, 4).join(' ')); }
     ok(`例外・404が無い（${name}）`, !err.length, err.slice(0, 3).join(' / ')); await cx.close();
   })); return res;
 }
@@ -208,13 +238,21 @@ const D = 'assets/genpei/js/', FAULTS = [
   { name: '地面の質感が乗らない', g: 'field', want: 'ずっと細かい', file: D + 'field.js', from: 'return mix(a,b,m);}', to: 'return vec3(.3,.35,.2);}' },
   { name: '素材が無いと盤面も出ない', g: 'field', want: '元の描き方になり', file: 'genpei.html', from: '|| GFX.field(...arg)', to: "|| document.createElement('canvas')" },
   { name: '素材が読めても描き直さない', g: 'field', want: '元の描き方になり', file: 'genpei.html', from: ' || (FIELD.ready && !this._fine)', to: '' },
+  { name: '得意技を持たない将がいる', g: 'waza', want: '全武将に', file: D + 'waza.js', from: "nenoi_yukichika: [", to: "nenoi_x: [" },
+  { name: '育てなくても技が使える', g: 'waza', want: '武名1で会得', file: D + 'waza.js', from: '(lv >= 1 ||', to: '(lv >= 0 ||' },
+  { name: '技を何度でも使える', g: 'waza', want: '一度きり', file: D + 'waza.js', from: 'w.left--;', to: '' },
+  { name: '守りが切れない', g: 'waza', want: '次の合で切れる', file: D + 'waza.js', from: 'u.guard.to >= b.round', to: 'u.guard.to' },
+  { name: '惑わされた敵が動く', g: 'waza', want: '敵は動けない', file: 'genpei.html', from: '|| WAZA.dazed(b, u)) { u.acted', to: ') { u.acted' },
+  { name: '敵が技を使わない', g: 'waza', want: '敵も8つの型', file: 'genpei.html', from: 'const waza = WAZA.ai(b, u);', to: 'const waza = null;' },
+  { name: '技の釦が効かない', g: 'waza', want: '光る敵を押すと', file: 'genpei.html', from: "else if (btn.id === 'waza') this._waza(g);", to: '' },
+  { name: '一騎打ちに技を渡さない強み', g: 'waza', want: '8つの強み', file: D + 'duel.js', from: "(this.kind[from] === 'nagi' ? 1.1 : 1)", to: '1' },
 ];
 let bad = 0;
 if (process.argv.includes('--inject')) {
   const [a, n] = (arg('part') || '1/1').split('/').map(Number);
   for (const f of FAULTS.filter((x, i) => (arg('fault') ? x.name.includes(arg('fault')) : i % n === a - 1))) { fault = f; const r = await run([f.g]), hit = r.some((x) => !x.v && x.n.includes(f.want)); if (!hit) bad++; console.log(`${hit ? '✓ 検出' : '✗ 見逃し'}  ${f.name}${hit ? '' : ' → ' + r.filter((x) => !x.v).map((x) => x.n + ':' + x.d).join(' | ')}`); }
 } else {
-  const names = arg('only') ? arg('only').split(',') : Object.keys(GROUPS), r = [...await run(names.slice(0, 2)), ...await run(names.slice(2, 4)), ...await run(names.slice(4, 6)), ...await run(names.slice(6))];
+  const names = arg('only') ? arg('only').split(',') : Object.keys(GROUPS), r = [...await run(names.slice(0, 2)), ...await run(names.slice(2, 4)), ...await run(names.slice(4, 6)), ...await run(names.slice(6, 8)), ...await run(names.slice(8))];
   for (const x of r) { if (!x.v) bad++; console.log(`${x.v ? '✓' : '✗'} [${x.g}] ${x.n}${x.v ? '' : '  … ' + x.d}`); } console.log(`\n${r.length - bad} / ${r.length} 合格`);
 }
 await browser.close(); server.close(); process.exit(bad ? 1 : 0);

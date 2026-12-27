@@ -106,7 +106,7 @@
 
 - `field/` 合戦の盤面の素材。`ground.webp`（継ぎ目の無い地面12種）と `props.webp`＋`props.json`（木・岩・塀・家・橋・田など110点、四季ぶん）。外部の素材は使わず、`scripts/genpei-media/bake-field.py` が形を組み立て、Blender（Cycles）で焼いた自作
 - `js/field.js` 合戦の盤面（素材を規則の地形に沿って混ぜる。WebGL2 が無ければ gfx.js の描き方に戻る）
-- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文／`js/saga.js` 因縁と成長（遺児15人の顔は父兄の絵を左右に返して使う）／`js/onshou.js` 恩賞と所領。変えたら `genpei.html` の `?v=` を上げる
+- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文／`js/waza.js` 将の得意技（名は史実・『平家物語』などの逸話にちなむ創作。新しい素材は使わない）／`js/saga.js` 因縁と成長（遺児15人の顔は父兄の絵を左右に返して使う）／`js/onshou.js` 恩賞と所領。変えたら `genpei.html` の `?v=` を上げる
 - 名乗りの文は創作。史料の引用ではない
 
 ## 再生成について
