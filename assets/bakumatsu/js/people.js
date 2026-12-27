@@ -1,4 +1,4 @@
-/* 幕末風雲記 — 志士の名簿（既存64人は data.js の GAME_DATA.people。ここは追加の335人）。
+/* 幕末風雲記 — 志士の名簿（既存64人は data.js の GAME_DATA.people。ここは追加の352人）。
  * 1行1人: id|名|藩|役|統率,軍略,武勇,政治|志|開国度|没年|登場年|持ち味。能力はゲーム用の目安で、史実の評価ではない。
  * 肖像は PORTRAITS に id を足したぶんだけ使う（無い人物は家紋の札）。足し方は assets/bakumatsu/README.md */
 (function (root) {
@@ -341,10 +341,27 @@ kumada-ataka|熊田 恰|備中松山藩|備中松山藩家老|72,60,82,60|佐幕
 mishima-chushu|三島 中洲|備中松山藩|儒者|36,74,34,88|公議政体|62|||方谷の弟子。藩を恭順でまとめ、後に二松学舎を開いた
 toda-ujitaka|戸田 氏共|大垣藩|大垣藩主|54,54,50,72|雄藩|74||1867|若くして家を継ぎ、鉄心とともに藩を新政府へ導いた藩主
 iinuma-yokusai|飯沼 慾斎|大垣藩|本草学者|16,70,14,92|雄藩|88|1865||日本で初めて西洋の分類で草木を調べ上げた、大垣の蘭方医
+maeda-toshiyasu|前田 利保|富山藩|前富山藩主|46,46,36,82|公武合体|62|1859||草木を愛し、大部の本草書を編ませた学問の殿様
+maeda-toshikata|前田 利声|富山藩|富山藩主|48,46,46,62|佐幕 48|52|||若くして継ぎ、加賀の本家と父のはざまで揺れた藩主
+yamada-kazen|山田 嘉膳|富山藩|富山藩家老|60,60,46,84|公武合体|58|1864||低い身分から一代で家老に上り、藩の改革を推し進めた
+hayashi-tachu|林 太仲|富山藩|富山藩士|52,66,50,82|雄藩|78||1863|若くして頭角を現し、藩の作り直しを急いだ改革派
+toda-mitsuhisa|戸田 光則|松本藩|松本藩主|54,52,48,68|公武合体|52|||迷いの末に新政府へ付き、北越と会津へ兵を送った、松本最後の藩主
+inamura-kyubei|稲村 久兵衛|松本藩|松本藩家老|70,58,66,58|佐幕 56|46||1861|和田峠へ兵を率い、西へ向かう水戸の浪士勢と向き合った
+kondo-mozaemon|近藤 茂左衛門|松本藩|商人|34,60,28,72|尊攘 74|32|||京と江戸を結んで志士を助け、安政の大獄に連なった松本の商人
+tsuji-shinji|辻 新次|松本藩|洋学者|34,66,36,88|公議政体|88||1861|江戸で洋学を修め、後に日本の学校の仕組みを整えた
+matsudaira-yoshitomo|松平 慶倫|津山藩|津山藩主|54,50,46,72|公武合体|58|||朝廷と幕府のあいだを取り持とうと努めた、津山の藩主
+matsudaira-naritami|松平 斉民|津山藩|前津山藩主|52,56,40,84|公武合体|62|||将軍家斉の子。徳川家の行く末を託された、確堂公
+mitsukuri-genpo|箕作 阮甫|津山藩|蘭学者|22,78,18,94|公議政体|94|1863||津山の藩医。ペリーの国書を訳し、洋学の礎を築いた
+tsuda-mamichi|津田 真道|津山藩|洋学者|30,72,34,94|公議政体|94||1857|オランダで法と政治を学び、新しい国の形を説いた
+kurakake-torajiro|鞍懸 寅二郎|津山藩|津山藩士|52,70,56,74|尊攘 68|44||1861|津山へ招かれ、勤王の諸藩との間を駆け回った志士
+ito-suketomo|伊東 祐相|飫肥藩|飫肥藩主|56,50,48,78|尊攘 54|54|||藩校・振徳堂を開き、人を育てた藩主
+yasui-sokken|安井 息軒|飫肥藩|儒者|28,72,30,92|公武合体|46|||江戸に塾を開き、二千の門人を育てたといわれる大儒
+hirabe-kyonan|平部 嶠南|飫肥藩|飫肥藩家老|56,62,42,84|尊攘 56|50|||飫肥最後の家老。日向の国の山川と歴史を書き残した
+ogura-shohei|小倉 処平|飫肥藩|飫肥藩士|66,64,68,78|尊攘 66|76||1866|若い人材を長崎と東京へ送り出した、飫肥の兄貴分
 `.trim().split('\n');
   B.PEOPLE = ROWS.map((l) => { const [id, name, faction, role, st, aim, open, died, from, trait] = l.split('|'); if (died) B.DEATH[id] = +died; if (from) B.BIRTH[id] = +from; return { id, name, faction, role, stats: st.split(',').map(Number), ideology: `${aim} / ${+open >= 50 ? '開国' : '攘夷'} ${open}`, trait, portrait: B.PORTRAITS.includes(id) ? `assets/portraits/${id}.webp` : null }; });
   /* 藩の名 → 地図の勢力。ここに無い藩（新発田など、地図に城の無い藩）と草莽の人物は、どの藩でも招ける */
-  Object.assign(B.HOME, { 朝廷: 'neutral', 弘前藩: 'tsugaru', 盛岡藩: 'nanbu', 久保田藩: 'akita', 仙台藩: 'sendai', 米沢藩: 'yonezawa', 庄内藩: 'shonai', 加賀藩: 'kaga', 尾張藩: 'owari', 彦根藩: 'hikone', 紀州藩: 'kishu', 鳥取藩: 'tottori', 岡山藩: 'okayama', 備中松山藩: 'bmatsuyama', 大垣藩: 'ogaki', 松江藩: 'matsue', 広島藩: 'aki', 徳島藩: 'tokushima', 高松藩: 'takamatsu', 松山藩: 'matsuyama', 宇和島藩: 'uwajima', 小倉藩: 'kokura', 福岡藩: 'fukuoka', 久留米藩: 'fukuoka', 柳川藩: 'fukuoka', 熊本藩: 'kumamoto', 請西藩: 'bakufu', 松前藩: 'matsumae', 二本松藩: 'nihonmatsu', 三春藩: 'nihonmatsu', 磐城平藩: 'iwakitaira', 宇都宮藩: 'utsunomiya', 高崎藩: 'takasaki', 佐倉藩: 'sakura', 小田原藩: 'odawara', 松代藩: 'matsushiro', 高田藩: 'takada', 小浜藩: 'obama', 津藩: 'tsu', 姫路藩: 'himeji', 福山藩: 'fukuyama', 浜田藩: 'hamada', 津和野藩: 'tsuwano', 対馬藩: 'tsushima', 中津藩: 'nakatsu', 延岡藩: 'nobeoka' });
+  Object.assign(B.HOME, { 朝廷: 'neutral', 弘前藩: 'tsugaru', 盛岡藩: 'nanbu', 久保田藩: 'akita', 仙台藩: 'sendai', 米沢藩: 'yonezawa', 庄内藩: 'shonai', 加賀藩: 'kaga', 尾張藩: 'owari', 彦根藩: 'hikone', 紀州藩: 'kishu', 鳥取藩: 'tottori', 岡山藩: 'okayama', 備中松山藩: 'bmatsuyama', 大垣藩: 'ogaki', 松江藩: 'matsue', 広島藩: 'aki', 徳島藩: 'tokushima', 高松藩: 'takamatsu', 松山藩: 'matsuyama', 宇和島藩: 'uwajima', 小倉藩: 'kokura', 福岡藩: 'fukuoka', 久留米藩: 'fukuoka', 柳川藩: 'fukuoka', 熊本藩: 'kumamoto', 請西藩: 'bakufu', 松前藩: 'matsumae', 二本松藩: 'nihonmatsu', 三春藩: 'nihonmatsu', 磐城平藩: 'iwakitaira', 宇都宮藩: 'utsunomiya', 高崎藩: 'takasaki', 佐倉藩: 'sakura', 小田原藩: 'odawara', 松代藩: 'matsushiro', 高田藩: 'takada', 小浜藩: 'obama', 津藩: 'tsu', 姫路藩: 'himeji', 福山藩: 'fukuyama', 浜田藩: 'hamada', 津和野藩: 'tsuwano', 対馬藩: 'tsushima', 中津藩: 'nakatsu', 延岡藩: 'nobeoka', 富山藩: 'toyama', 松本藩: 'matsumoto', 津山藩: 'tsuyama', 飫肥藩: 'obi' });
   /* 藩主・世子・公卿・皇族・老中。よその藩は登用できない */
-  B.LORDS.push('yamauchi-yodo', 'mori-takachika', 'shimazu-tadayoshi', 'tokugawa-nariaki', 'nakayama-tadamitsu', 'sanjo-sanetomi', 'anegakoji-kintomo', 'nabeshima-naohiro', 'matsudaira-mochiaki', 'hotta-masayoshi', 'ando-nobumasa', 'itakura-katsukiyo', 'ogasawara-nagamichi', 'tokugawa-yoshiatsu', 'tokugawa-akitake', 'sakai-tadazumi', 'date-yoshikuni', 'uesugi-narinori', 'date-munenari', 'nakayama-tadayasu', 'nakagawa-no-miya', 'konoe-tadahiro', 'niwa-nagakuni', 'mizoguchi-naomasa', 'tokugawa-yoshikatsu', 'asano-nagakoto', 'maeda-yoshiyasu', 'tokugawa-mochitsugu', 'satake-yoshitaka', 'tsugaru-tsuguakira', 'nanbu-toshihisa', 'kamei-koremi', 'ikeda-yoshinori', 'matsudaira-sadayasu', 'hachisuka-narihiro', 'ii-naonori', 'matsudaira-katsushige', 'kuroda-nagahiro', 'hosokawa-morihisa', 'ikeda-mochimasa', 'arima-yorishige', 'matsumae-takahiro', 'matsudaira-yoritoshi', 'tachibana-akitomo', 'todo-takayuki', 'hotta-masamoto', 'matsumae-norihiro', 'ando-nobutake', 'toda-tadatomo', 'okochi-teruna', 'okubo-tadanori', 'sanada-yukinori', 'sakakibara-masataka', 'sakai-tadaaki', 'sakai-tadauji', 'sakai-tadashige', 'abe-masakata', 'matsudaira-takeakira', 'date-munee', 'so-yoshiaki', 'okudaira-masamoto', 'naito-masayoshi', 'naito-masataka', 'toda-ujitaka');
+  B.LORDS.push('yamauchi-yodo', 'mori-takachika', 'shimazu-tadayoshi', 'tokugawa-nariaki', 'nakayama-tadamitsu', 'sanjo-sanetomi', 'anegakoji-kintomo', 'nabeshima-naohiro', 'matsudaira-mochiaki', 'hotta-masayoshi', 'ando-nobumasa', 'itakura-katsukiyo', 'ogasawara-nagamichi', 'tokugawa-yoshiatsu', 'tokugawa-akitake', 'sakai-tadazumi', 'date-yoshikuni', 'uesugi-narinori', 'date-munenari', 'nakayama-tadayasu', 'nakagawa-no-miya', 'konoe-tadahiro', 'niwa-nagakuni', 'mizoguchi-naomasa', 'tokugawa-yoshikatsu', 'asano-nagakoto', 'maeda-yoshiyasu', 'tokugawa-mochitsugu', 'satake-yoshitaka', 'tsugaru-tsuguakira', 'nanbu-toshihisa', 'kamei-koremi', 'ikeda-yoshinori', 'matsudaira-sadayasu', 'hachisuka-narihiro', 'ii-naonori', 'matsudaira-katsushige', 'kuroda-nagahiro', 'hosokawa-morihisa', 'ikeda-mochimasa', 'arima-yorishige', 'matsumae-takahiro', 'matsudaira-yoritoshi', 'tachibana-akitomo', 'todo-takayuki', 'hotta-masamoto', 'matsumae-norihiro', 'ando-nobutake', 'toda-tadatomo', 'okochi-teruna', 'okubo-tadanori', 'sanada-yukinori', 'sakakibara-masataka', 'sakai-tadaaki', 'sakai-tadauji', 'sakai-tadashige', 'abe-masakata', 'matsudaira-takeakira', 'date-munee', 'so-yoshiaki', 'okudaira-masamoto', 'naito-masayoshi', 'naito-masataka', 'toda-ujitaka', 'maeda-toshiyasu', 'maeda-toshikata', 'toda-mitsuhisa', 'matsudaira-yoshitomo', 'matsudaira-naritami', 'ito-suketomo');
 })(typeof window !== 'undefined' ? window : globalThis);

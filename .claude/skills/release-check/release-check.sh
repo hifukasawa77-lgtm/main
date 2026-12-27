@@ -243,7 +243,7 @@ REQ=$( {
   req_for sanguo.html       "node scripts/verify-sanguo-plus.mjs"
   req_for sanguo.html       "node scripts/verify-sanguo-history.mjs"
   req_for synth-eq.html     "node scripts/verify-synth-eq.mjs（UI変更時は gen-synth-eq-og.mjs も）"
-  req_for genpei.html       "node scripts/verify-genpei-boot.mjs / verify-genpei-kyoten.mjs / verify-genpei-balance.mjs"
+  req_for genpei.html       "node scripts/verify-genpei-boot.mjs / verify-genpei-plus.mjs / verify-genpei-kyoten.mjs / verify-genpei-balance.mjs"
   req_for siro_ichi.csv     "node scripts/verify-castle-csv.mjs"
   req_for force_list.csv    "node scripts/verify-force-list.mjs"
   req_for assets/js/agent-data.js "node scripts/agent-evolve-check.mjs / gen-agent-knowledge.mjs / agent-dynamic-test.cjs"

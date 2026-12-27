@@ -94,6 +94,19 @@
   GREEN判定していたが、その後ai-portraits方式へ切替済み。本セクションで前提を更新し、
   2026-08-23の法務チェック（`claude/legal-check-historical-titles-v8uep6`）でGREEN確認済み
 
+## 動画・音・一騎打ち・高精細の描画（2026-12-27 追加）
+
+| もの | 出どころ・作り方 |
+|---|---|
+| `video/*.mp4`（15本・各30秒）と `video/*.webp`（表紙） | 絵は `events-gpt-image-2/`。動き・字幕・音は `scripts/genpei-media/` で作成（手順は同フォルダの README） |
+| 絵巻の語り・`audio/nanori/*.m4a`（名乗り） | **VOICEVOX:青山龍星**（この表記は利用条件。題字・絵巻・一騎打ちの画面から消さない） |
+| `audio/sfx.m4a`・`sfx.json`（42種） | `scripts/genpei-media/audio.py` でゼロから合成（録音素材は使っていない） |
+| `js/province-shapes.js` | `scripts/genpei-media/bake-provinces.py` の自動生成（手で直さない）。拠点の国・位置を変えたら焼き直す |
+| 日本地図の地形・川・街道 | 戦国風雲記の `assets/sengoku/map/`・`assets/js/sengoku-map-*.js` を共用 |
+
+- `js/gfx.js` 描画（規則に触らない）／`js/sfx.js` 効果音と声／`js/movies.js` 絵巻／`js/duel.js` 一騎打ち／`js/nanori.js` 名乗りの文。変えたら `genpei.html` の `?v=` を上げる
+- 名乗りの文は創作。史料の引用ではない
+
 ## 再生成について
 
 構図を調整する場合は `assets/genpei/_gen/scenes.py` の該当関数を編集し、

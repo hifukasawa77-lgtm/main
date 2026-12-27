@@ -281,10 +281,27 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 - **計略は `PLANS`（出陣前に選ぶ）と `BT.tactics`（盤の上）で同じ id**。勝ち目への効きは `planMul()`、盤の効きは `BattleModel.tactic()`。**規則や難しさを変えたら `node scripts/gen-taihei-short-goals.mjs` で短編の目標を測り直す**（手で決めた目標は「初月で達成」か「届かない」に偏った）
 - 静的サーバーを書くときは `.css` の MIME を必ず返す（無いとスタイルが丸ごと拒否され、白い画面を撮ってしまう）
 
+## 源平争乱記の必須チェック（genpei.html / assets/genpei/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
+node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色（約40秒。--only=組名／--inject で故障注入12種、--part=1/3、--fault=名前の一部）
+node scripts/verify-genpei-balance.mjs  # 長期進行
+node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
+```
+
+- 部品は `assets/genpei/js/`（gfx＝描画／sfx＝音／movies＝絵巻／duel＝一騎打ち）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`
+- **キャンバスの画素数は画面で変わる（1〜2倍）**。座標は必ず `W`・`H`（1440×810）で考え、`canvas.width` を使わない（等倍の検査だけでは気づかない。検査は2倍の画面で押す）
+- **合戦の絵は規則の地形（`b.terrain`）から描く**。地形を足したら `gfx.js` の `LOOK` にも足す
+- **敵の番は `_beginEnemy`（ひと隊ずつ見せる）→ `_endRound`（締め）**。`_endRound` は同期のまま保つ（検査が直接呼ぶ）
+- **討たれた将は `state.fallen`、捕らわれた将は `state.absent`**。将を選ぶときは必ず `genAvailable()` を通す。当主は討てない（`isLord`）
+- 一騎打ちの強さを変えたら `--only=duel` で勝率を見る（最初の版は、正しく読んでも21%しか勝てなかった）
+- 声の表記「VOICEVOX:青山龍星」は利用条件なので消さない
+
 ## 幕末風雲記の必須チェック（bakumatsu.html / assets/bakumatsu/ / bakumatsu.css / bakumatsu-character-*.js を触ったら必ず実行）
 
 ```bash
-node scripts/verify-bakumatsu-map.mjs    # 拠点58件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
+node scripts/verify-bakumatsu-map.mjs    # 拠点62件が自分の国の陸にあるか・街道が海を渡らないか・押した拠点が選ばれるか（約10秒。--inject で故障注入7種）
 node scripts/verify-bakumatsu-plus.mjs   # 侵入可否・自動対戦・全局の模擬・保存・絵巻29本・全命令が釦から押せるか・合戦の札の重なり・題字から結末まで・音・志士編（約60秒。--only=組名／--inject で故障注入26種、--fault=名前の一部）
 node --test bakumatsu-battle.test.cjs bakumatsu-character.test.cjs   # 志士編の規則
 node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為入力（--seed を変えて複数回）
@@ -294,7 +311,7 @@ node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為
   直下の `game.js`・`bakumatsu-guide.js` は旧版で、もう読み込んでいない
 - **画面の見た目と配置は戦国風雲記にそろえてある**（2026-12-27 深澤指示。紺黒＋金、左の命令 → 窓、右下に拠点の札、合戦は四隅の札＋下に采配）。
   色は `bakumatsu.css` 先頭の変数だけを直す。命令を足したら、左の釦か `desk.js` の `WIN` のどれかに必ず載せる（載せ忘れると例外も出ずに命じられない。検査が全命令を見る）
-- **幕府と50藩・58拠点。どの藩でも遊べる**（2026-12-27 深澤指示で29家・37拠点から増やした）。藩を足す手順は `assets/bakumatsu/README.md`「藩を足す」。
+- **幕府と54藩・62拠点。どの藩でも遊べる**（2026-12-27 深澤指示で29家・37拠点から増やした）。藩を足す手順は `assets/bakumatsu/README.md`「藩を足す」。
   `REGIONS`（選ぶ画面）に載せ忘れると、例外も出ずに選べない藩ができる（検査が見る）。拠点を足すと古い記録には載っていないので、`parse()` で補う
 - **侵入の可否は `fields.js` の `TERRAIN[記号].pass` が唯一の正本**（open 入れる／breakable 壊せば入れる／blocked 入れない）。
   進入判定（`K.canEnter`）・枠の色（`PASS_STROKE`）・凡例・マスの説明が、全部ここを見る。別の表を作らない
