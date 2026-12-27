@@ -9,6 +9,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
+- `estate-tycoon.html` — 街区王 東京23区編（不動産すごろく。立体の盤は Blender で焼いた自作。中身は `assets/block-baron/js/`、詳細は `assets/block-baron/README.md`）
 - `shogi.html` — 将棋パズル
 - `shogi_rpg.html` / `shogi_rpg_enhanced.jsx` — 将棋RPG
 - `health-log.html` / `health-log.webmanifest` — ヘルスログ（食事・カロリー／体重・BMI・体脂肪／歩数・水分・睡眠・運動／リマインダー／週次レポート。Androidのホーム画面に追加して使うPWA。記録は端末のlocalStorageだけ。写真でカロリー推定のみ、押したときに写真1枚をWorker経由でAIへ送る）
@@ -738,6 +739,18 @@ node scripts/verify-frontline.mjs --inject              # 故障注入7種
 - js/css を変えたら版を上げる: `frontline-zero/index.html` の `?v=` と `assets/frontline/js/tex.js` の `VER`（sw.js は cache-first）
 - 保存データは必ず `core.js` の `sanitize()` を通す（部品名が `__proto__` の記録で装備画面が落ちた）
 - three.js は CDN の版固定＋importmap の integrity。版を変えたら npm の配布物から測り直す（検査が照合する）
+
+## 街区王（estate-tycoon.html）の必須チェック（estate-tycoon.html / assets/block-baron/ / scripts/estate-media/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-estate-tycoon.mjs            # 規則（自動対戦240試合・資金の釣り合い・保存の往復）→絵→釦だけで完走・再開・音・日英・スマホ幅（約35秒。--only=core,art,ui で分割）
+node scripts/verify-estate-tycoon.mjs --inject   # 故障注入10種（--part=1/3 で分割）
+```
+
+- **盤の並びは2か所にある**: `js/data.js` の `tiles` と `scripts/estate-media/board.py` の `KIND`/`LOTS`。片方だけ変えると、絵と規則が例外も出ずに食い違う（検査が突き合わせる）
+- **所持金を変えたら必ず `st.ev` に出来事を積む**（`rules.js`）。積み忘れると、画面の数字だけがしばらくずれる（検査が全試合ぶん足し算で合わせる）
+- 絵と `art/sprites.json` は `bake.py pack` が一緒に書く。手で直さない。作り直し方と素材の出どころは `assets/block-baron/README.md`
+- js/css/絵を変えたら `estate-tycoon.html` の `?v=` と `js/view.js` の `V` を上げる（sw.js は cache-first）
 
 ## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
 
