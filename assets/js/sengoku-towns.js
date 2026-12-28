@@ -10,33 +10,34 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), S='siro_ichi_';
 // id, 種類, 名, 英名, 格(1〜3), x, y, 治める城, 由来, 置き換える既存の拠点（同じ町を二重に描かない）
 const TOWNS=[
-  ['odawara','castle','小田原','Odawara',3,1241.5,607.1,'sagami','北条氏の城下。東西から職人と商人が集まり、町ごと囲む大きな備えで知られた'],
-  ['sunpu','castle','駿府','Sunpu',2,1117.3,618.8,'suruga','今川氏の館の町。都から公家が下り、連歌や蹴鞠が盛んだった'],
-  ['kofu','castle','甲府','Kofu',2,1157.4,552.7,'kai','躑躅ヶ崎館の前に、武田氏が家臣の屋敷と市を集めて開いた町'],
-  ['kiyosu','castle','清洲','Kiyosu',2,946.4,569.6,'owari','尾張のまん中にあり、街道と川の便に恵まれた町'],
-  ['inokuchi','castle','井ノ口','Inokuchi',2,936.0,542.4,'mino','稲葉山のふもとの町。のちに岐阜と呼ばれ、楽市でにぎわった'],
-  ['ichijodani','castle','一乗谷','Ichijodani',3,895.9,462.1,'echizen','朝倉氏が谷あいに築いた町。都の文化が花ひらき、北の京とたたえられた'],
-  ['kasugayama','castle','春日山','Kasugayama',2,1145.7,384.4,'echigo','長尾・上杉氏の山城のふもと。湊も近く、青苧の商いで栄えた'],
-  ['yamaguchi','castle','山口','Yamaguchi',3,335.3,565.7,'suo','大内氏が都にならって造った町。大陸との交易で富み、西の京と呼ばれた'],
-  ['funai','castle','府内','Funai',2,275.7,677.0,'bungo','大友氏の町。南蛮船が訪れ、病院や教会も建った'],
-  ['kagoshima','castle','鹿児島','Kagoshima',2,125.6,819.4,'satsuma','島津氏の内城の町。ザビエルが初めて上陸した地'],
-  ['ishiyama','jinai','石山本願寺','Ishiyama Hongan-ji',3,748.5,607.2,'custom_castle_ishiyama_gobo','本願寺を囲んで栄えた寺内町。堀と土居をめぐらせ、守りも固い'],
-  ['imai','jinai','今井','Imai',2,803,641,'custom_castle_tsutsui','称念寺を中心にした町。環濠をめぐらせ、大和の金は今井に七分と言われた'],
-  ['tondabayashi','jinai','富田林','Tondabayashi',1,760,634,'takaya_kawachi','興正寺別院の寺内町。年寄衆が町を治め、酒と木綿の商いで伸びた'],
-  ['yamada','monzen','宇治・山田','Uji-Yamada',3,902,646.2,'ise','伊勢神宮の門前。御師が宿を営み、諸国から参宮の人が絶えない'],
-  ['sakamoto','monzen','坂本','Sakamoto',2,818,573,'omi','比叡山のふもと、琵琶湖の湊をかねた門前町。馬借が米を都へ運ぶ'],
-  ['nagano','monzen','長野','Nagano',2,1123,432,'shinano','善光寺の門前。宗派を問わず、信濃の山道を越えて人が集まる'],
-  ['nara','monzen','奈良','Nara',2,796,601.2,'yamato','興福寺と東大寺、春日の社の門前。墨・酒・甲冑の職人が多い'],
-  ['sakai','port','堺','Sakai',3,729.2,620.6,'izumi','会合衆が治める自由の町。南蛮貿易と鉄砲、茶の湯の中心','sakai_port_town'],
-  ['hakata','port','博多','Hakata',3,177.8,611.2,'chikuzen','大陸へ開いた古い湊。年行司と呼ばれる豪商が町を動かす','hakata_port'],
+  ['odawara','castle','小田原','Odawara',3,1232.5,611,'sagami','北条氏の城下。東西から職人と商人が集まり、町ごと囲む大きな備えで知られた'],
+  ['sunpu','castle','駿府','Sunpu',2,1125,617.5,'suruga','今川氏の館の町。都から公家が下り、連歌や蹴鞠が盛んだった'],
+  ['kofu','castle','甲府','Kofu',2,1170.3,546.3,'kai','躑躅ヶ崎館の前に、武田氏が家臣の屋敷と市を集めて開いた町'],
+  ['kiyosu','castle','清洲','Kiyosu',2,928.2,557.9,'owari','尾張のまん中にあり、街道と川の便に恵まれた町'],
+  ['inokuchi','castle','井ノ口','Inokuchi',2,930.8,533.3,'mino','稲葉山のふもとの町。のちに岐阜と呼ばれ、楽市でにぎわった'],
+  ['ichijodani','castle','一乗谷','Ichijodani',3,904.9,459.5,'echizen','朝倉氏が谷あいに築いた町。都の文化が花ひらき、北の京とたたえられた'],
+  ['kasugayama','castle','春日山','Kasugayama',2,1138,381.8,'echigo','長尾・上杉氏の山城のふもと。湊も近く、青苧の商いで栄えた'],
+  ['yamaguchi','castle','山口','Yamaguchi',3,317.2,569.6,'suo','大内氏が都にならって造った町。大陸との交易で富み、西の京と呼ばれた'],
+  ['funai','castle','府内','Funai',2,293.9,679.6,'bungo','大友氏の町。南蛮船が訪れ、病院や教会も建った'],
+  ['kagoshima','castle','鹿児島','Kagoshima',2,116.5,837.6,'satsuma','島津氏の内城の町。ザビエルが初めて上陸した地'],
+  ['kyo','castle','京','Kyoto',3,806.2,563.9,'yamashiro','碁盤の目に通りが走る千年の都。町衆が家並みを守り、祇園の祭と西陣の織物でにぎわう'],
+  ['ishiyama','jinai','石山本願寺','Ishiyama Hongan-ji',3,748.5,610.9,'custom_castle_ishiyama_gobo','本願寺を囲んで栄えた寺内町。堀と土居をめぐらせ、守りも固い'],
+  ['imai','jinai','今井','Imai',2,783.8,627.8,'custom_castle_tsutsui','称念寺を中心にした町。環濠をめぐらせ、大和の金は今井に七分と言われた'],
+  ['tondabayashi','jinai','富田林','Tondabayashi',1,756.4,629,'takaya_kawachi','興正寺別院の寺内町。年寄衆が町を治め、酒と木綿の商いで伸びた'],
+  ['yamada','monzen','宇治・山田','Uji-Yamada',3,906.2,646.4,'ise','伊勢神宮の門前。御師が宿を営み、諸国から参宮の人が絶えない'],
+  ['sakamoto','monzen','坂本','Sakamoto',2,828.7,554.6,'omi','比叡山のふもと、琵琶湖の湊をかねた門前町。馬借が米を都へ運ぶ'],
+  ['nagano','monzen','長野','Nagano',2,1118.7,435.2,'shinano','善光寺の門前。宗派を問わず、信濃の山道を越えて人が集まる'],
+  ['nara','monzen','奈良','Nara',2,809.2,611.7,'yamato','興福寺と東大寺、春日の社の門前。墨・酒・甲冑の職人が多い'],
+  ['sakai','port','堺','Sakai',3,735.9,614.9,'izumi','会合衆が治める自由の町。南蛮貿易と鉄砲、茶の湯の中心','sakai_port_town'],
+  ['hakata','port','博多','Hakata',3,163.9,614.4,'chikuzen','大陸へ開いた古い湊。年行司と呼ばれる豪商が町を動かす','hakata_port'],
   ['kuwana','port','桑名','Kuwana',2,905,590,'siro_ichi_9577_5cf6_57ce','木曽三川の河口の湊。材木と米が集まり、十楽の津と呼ばれた'],
-  ['ominato','port','大湊','Ominato',2,913,647,'shima','伊勢神宮の外港。東国へ向かう船が、ここで風を待つ'],
+  ['ominato','port','大湊','Ominato',2,901.4,638.5,'shima','伊勢神宮の外港。東国へ向かう船が、ここで風を待つ'],
   ['obama','port','小浜','Obama',2,835.4,502,'nochiseyama_wakasa','若狭の海の幸と、日本海の荷を都へ送る湊'],
   ['tsuruga','port','敦賀','Tsuruga',2,856.5,487,'siro_ichi_91d1_30b1_5d0e_57ce','北国の米と昆布が着き、山を越えて琵琶湖へ渡る','tsuruga_port'],
   ['hyogo','port','兵庫','Hyogo',2,704.5,593.3,'siro_ichi_6709_5ca1_57ce','古くは大輪田泊。瀬戸内を上る船が、都の手前で荷を下ろす','hyogo_tsu'],
   ['onomichi','port','尾道','Onomichi',1,486.4,577.2,'custom_castle_takayama_aki','山と海にはさまれた湊。備後の年貢米と塩の積み出しで栄えた'],
   ['tomo','port','鞆の浦','Tomonoura',2,502.9,585.7,'bingo','瀬戸内の潮が出会う所。船はここで潮の変わりを待つ','tomo_no_tsu'],
-  ['hirado','port','平戸','Hirado',2,98.3,623.8,'hirado_hizen','松浦氏の湊。唐船と南蛮船が入り、珍しい品が並ぶ'],
+  ['hirado','port','平戸','Hirado',2,78.7,621.8,'hirado_hizen','松浦氏の湊。唐船と南蛮船が入り、珍しい品が並ぶ'],
   ['niigata','port','新潟湊','Niigata',2,1237.5,334.4,'kita_echigo','信濃川と阿賀野川の河口の湊。越後の米と青苧が、ここから海へ出る'],
   ['tosa','port','十三湊','Tosaminato',2,1410.2,42.7,'tsugaru','津軽の十三湖に開いた湊。安東氏が蝦夷地や大陸との交易で栄えさせた'],
   ['mikuni','port','三国湊','Mikuni',2,886.5,440.5,'echizen','九頭竜川の河口の湊。越前の紙や絹を積み、日本海の船が寄る'],
@@ -44,9 +45,9 @@ const TOWNS=[
 ].map(a=>({id:a[0],kind:a[1],jp:a[2],en:a[3],rank:a[4],x:a[5],y:a[6],pid:a[7],tip:a[8],covers:a[9]||null}));
 // 史実の関所: 城, 名, 英名, x, y
 const SITES={}; [
-  ['sagami','箱根関','Hakone',1214.2,609.6],['custom_castle_shirakawa','白河関','Shirakawa',1377.1,430.4],['iinodaira_mutsu','勿来関','Nakoso',1444.2,460.9],['kozuke','碓氷関','Usui',1189.5,471.6],
-  ['siro_ichi_6728_66fd_798f_5cf6_57ce','木曽福島関','Kiso-Fukushima',1060.1,509.1],['siro_ichi_5927_57a3_57ce','不破関','Fuwa',897.7,538.5],['siro_ichi_6c34_53e3_57ce','鈴鹿関','Suzuka',870.8,594.2],
-  ['yamashiro','逢坂関','Osaka Barrier',806.8,576.5],['siro_ichi_5927_8056_5bfa_57ce','安宅関','Ataka',918.4,426.1],['totomi','今切関','Imagire',1026.4,628.1]
+  ['sagami','箱根関','Hakone',1211.8,621],['custom_castle_shirakawa','白河関','Shirakawa',1365,435.4],['iinodaira_mutsu','勿来関','Nakoso',1447.6,456.5],['kozuke','碓氷関','Usui',1182.2,480.7],
+  ['siro_ichi_6728_66fd_798f_5cf6_57ce','木曽福島関','Kiso-Fukushima',1055,515.5],['siro_ichi_5927_57a3_57ce','不破関','Fuwa',894.1,541],['siro_ichi_6c34_53e3_57ce','鈴鹿関','Suzuka',872.2,593.1],
+  ['yamashiro','逢坂関','Osaka Barrier',823.3,569.3],['siro_ichi_5927_8056_5bfa_57ce','安宅関','Ataka',931.3,421.1],['totomi','今切関','Imagire',1006.4,635.7]
 ].forEach(a=>{ SITES[a[0]]={jp:a[1],en:a[2],x:a[3],y:a[4]}; });
 const KIND={
   castle:{jp:'城下町',en:'Castle town',col:'#ffd99a',good:'金と、城下開発'}, jinai:{jp:'寺内町',en:'Temple-enclosed town',col:'#d9c2f2',good:'金と、加勢の兵'},
@@ -93,7 +94,7 @@ function monthly(st,isFoe){
     if (p.owner===me) got.push([t,y]);
   }
   if (got.length>3){ const s=(k)=>got.reduce((a,g)=>a+(g[1][k]||0),0); log.push('【町】'+got.slice(0,2).map(g=>g[0].jp).join('・')+'など'+got.length+'の町から実入り（'+yieldText({gold:s('gold'),rice:Math.round(s('rice')*10)/10,men:s('men')})+'）'); }
-  else got.forEach(([t,y])=>log.push('【町】'+KIND[t.kind].jp+'・'+t.jp+'から実入り（'+yieldText(y)+'）'));
+  else got.forEach(([t,y])=>log.push('【町】'+kindOf(t).jp+'・'+t.jp+'から実入り（'+yieldText(y)+'）'));
   Object.keys(st.provinces).forEach(pid=>{ const p=st.provinces[pid]; if (p.owner&&ownGate(st,pid)) p.minchu=clamp((p.minchu??60)-1,0,100); });
   return log.concat(spies(st,isFoe));
 }
@@ -137,8 +138,8 @@ function gateSpot(scene,pid){
   return spots[pid]=best||{x:c[0]+11,y:c[1]-7};
 }
 /* 城下町は城を囲むので、いつも城の絵の足もとを中心に置く（城の位置を変えると町もついてくる） */
-const CASTLE_FOOT=[-1.4,5.1], sizeOf=t=>t.kind==='castle'?CSIZE:SIZE;
-function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); return {x:c[0]+CASTLE_FOOT[0],y:c[1]+CASTLE_FOOT[1]}; }
+const CASTLE_FOOT=[2.85,-2.56], KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:t.kind==='castle'?CSIZE:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
+function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); if (t.id==='kyo') return {x:c[0]+KYO_FOOT[0],y:c[1]+KYO_FOOT[1]}; return {x:c[0]+CASTLE_FOOT[0],y:c[1]+CASTLE_FOOT[1]}; }
 const whereTown=(scene,t)=>where(scene,spotOf(scene,t),sizeOf(t));
 function where(scene,o,size){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+o.x*q.k,q.y+o.y*q.k); s.w=size*q.k*scene.cam.zoom; return s; }
 const snowAt=(scene,s)=>{ const p=scene._screenToWorld(s.x,s.y); SengokuSnow.atWorld(scene,p.x,p.y); };
@@ -177,7 +178,7 @@ function draw(ctx,scene,o){
   ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+60,B.y+130,540,400,14); ctx.clip(); const v=ctx.createLinearGradient(0,B.y+130,0,B.y+530); v.addColorStop(0,'#7f8c52'); v.addColorStop(1,'#66743f'); ctx.fillStyle=v; ctx.fillRect(B.x+60,B.y+130,540,400); drawArt(ctx,t?artOf(t):built(st,pid)&&!on?'gate:shut':'gate',B.x+330,B.y+(t&&t.kind==='castle'?350:336),590); if (t&&t.kind==='castle'){ const n=castle(pid), k=mapCastleAssetKey(castleTypeForProvince(pid,p),n); drawMapCastleImage(ctx,k,B.x+330,B.y+290,112*(CASTLE_ASSET_SIZE_MULT[k]||1)); } ctx.restore();
   const own=d?d.nameJP+'家の領':'主のいない地';
   if (t){
-    const y=yieldOf(st,t), f=townFlow(st,t); T(ctx,KIND[t.kind].jp+' / '+KIND[t.kind].en,x,B.y+136,{size:32,weight:'bold',color:KIND[t.kind].col}); T(ctx,castle(pid)+'が治める・'+own,x,B.y+190,{size:27,color:'#c9c4a8'});
+    const y=yieldOf(st,t), f=townFlow(st,t); T(ctx,kindOf(t).jp+' / '+kindOf(t).en,x,B.y+136,{size:32,weight:'bold',color:KIND[t.kind].col}); T(ctx,castle(pid)+'が治める・'+own,x,B.y+190,{size:27,color:'#c9c4a8'});
     T(ctx,'三か月ごとの実入り',x,B.y+250,{size:28,weight:'bold',color:'#ffcf8a'}); T(ctx,yieldText(y),x,B.y+294,{size:32,weight:'bold',color:'#f5f0dd'}); T(ctx,mine?'次は'+nextPay(st)+'月 / Next: month '+nextPay(st):KIND[t.kind].good+'が入る',x,B.y+346,{size:26,color:'#ddd7bf'});
     T(ctx,'人の往来 '+Math.round(f*100)+'%',x,B.y+400,{size:28,weight:'bold',color:f<1?'#f0a08a':'#cfe39a'}); wrap(ctx,f<1?'関所が人と荷を止め、町の実入りが減っている':'道は開け、人と荷が行き交っている',x,B.y+444,570,25,'#ddd7bf');
     wrap(ctx,t.tip,B.x+64,B.y+566,530,27,'#ddd7bf'); if (!mine) T(ctx,'城を手に入れれば、町の実入りも手に入る',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});

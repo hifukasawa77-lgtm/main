@@ -25,7 +25,7 @@ import {
 } from './genpei-kyoten-anchors.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CASTLE_CSV = path.join(ROOT, 'siro_ichi.csv');
+const CASTLE_CSV = path.join(ROOT, 'scripts', 'genpei-castle-anchors.csv'); // 戦国の城の位置を直す前の控え。源平の拠点はこの座標からのずれで置いてある
 const PROVINCES = path.join(ROOT, 'assets/genpei/provinces.json');
 const OUT = path.join(ROOT, 'kyoten_ichi.csv');
 

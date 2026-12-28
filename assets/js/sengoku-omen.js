@@ -8,7 +8,7 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), TAU=Math.PI*2, num=(p,k,m)=>clamp(Math.round(+(p&&p[k]))||0,0,m), rnd=n=>{ const s=Math.sin(n*127.1+311.7)*43758.5453; return s-Math.floor(s); };
 const dikeOf=p=>num(p,'dike',3), granaryOf=p=>num(p,'granary',2), braceOf=p=>num(p,'brace',1);
 const castle=pid=>castleNameForProvince(DATA.provById[pid]), mapPx=()=>MapScene.prototype._mapPx.call(null);
-const at=pid=>{ const m=mapPx(), p=provinceScreenPoint(DATA.provById[pid]); return [(p[0]-m.x)/m.k,(p[1]-m.y)/m.k]; };
+const at=pid=>{ const m=mapPx(), p=castleCrestPoint(DATA.provById[pid]); return [(p[0]-m.x)/m.k,(p[1]-m.y)/m.k]; };
 const add=(p,k,n,lo,hi,def)=>{ p[k]=clamp((p[k]??def)+n,lo,hi); };
 const KINDS={
   harvest:{jp:'豊作',en:'Bumper Harvest',good:1,left:2,r:120,fx:{fx:['gold'],tint:'255,206,110',sfx:[[.1,'festival'],[3.1,'advice']]}},
