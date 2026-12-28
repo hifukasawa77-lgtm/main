@@ -122,6 +122,9 @@ node scripts/verify-known-bug-patterns.mjs   # 肖像アトラスindex配列の�
 - 天守の位置は `SPECIAL_CASTLE_KEEP_HEX`（特別城20城分、専用画像からトレース済み）
 - **自動画像分類は使わない**。手トレース済み4城を正解として実測した結果、しきい値方式で水堀の適合率46%/再現率48%（全マスopenと答える基準値と同等以下）、領域成長法でF1 0.22。写実CGのため水堀・石垣・曲輪・遠景の水田の色差が数階調しかない
 
+- **江戸城だけは手で塗らない**。背景（`assets/sengoku/scenes/siege-edo.webp`・戦国期の土の城）とマスを同じ形データから出す。
+  形を変えたら `node scripts/bake-sengoku-scenes.mjs siege-edo` で焼き、出力の `LAYOUT` 行を `CASTLE_TRACED_LAYOUTS.siegeEdo` へ写す（片方だけ変えると絵とマスが無言でずれる）
+
 ### トレース手順
 編集ページはリポジトリにコミットしてあり、GitHub Pages から直接開ける（Node不要）:
 <https://hifukasawa77-lgtm.github.io/main/castle-layout-trace.html>
