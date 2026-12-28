@@ -189,6 +189,7 @@ python3 scripts/bake-sengoku-peaks.py [山の名] # 名山の絵（assets/sengok
 node scripts/verify-sengoku-mapui.mjs # 名札が重ならないか、小地図、「次の城」、文字の透け（assets/js/sengoku-mapui.js。--inject で故障注入11件）。名札は _drawCastleLayer の最後にまとめて描く
 node scripts/verify-sengoku-omen.mjs # 天災の六つ（台風・地震・大雪・干ばつ・洪水・噴火）が季節と土地に合って起きるか、備え、裁き、地図の演出、絵（--inject で故障注入23件、--part=1/3 で分割）
 node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿（--inject で故障注入7件）
+node scripts/verify-sengoku-hamlets.mjs # 山城・戦国期の江戸城・鎌倉大仏の絵、全城に接する城下町、田畑の村、国人衆の砦から街道への道（assets/js/sengoku-hamlets.js。--inject で故障注入14件）。城・町・施設・産地・川・街道を動かしたら `node scripts/bake-sengoku-hamlets.mjs` で置き場所を焼き直す。絵は `node scripts/bake-sengoku-scenes.mjs site`
 node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
 python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭

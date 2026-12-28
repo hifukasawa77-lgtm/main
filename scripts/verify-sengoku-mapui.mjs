@@ -13,7 +13,7 @@ const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURI
 const base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch();
 async function run(inj) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' }), errs = [], res = [], say = (n, ok, t, d = '') => res.push({ n, ok: !!ok, t, d }); p.on('pageerror', e => errs.push(e.message));
-  if (inj) await p.route('**' + inj[1] + '*', r => { const s = fs.readFileSync(path.join(ROOT, inj[1]), 'utf8'); if (s.split(inj[2]).length !== 2) throw new Error('注入の置換元が1つでない: ' + inj[0]); r.fulfill({ body: s.replace(inj[2], () => inj[3]), contentType: MIME[path.extname(inj[1])] }); });
+  if (inj) await p.route('**' + inj[1] + '*', r => { const s = fs.readFileSync(path.join(ROOT, inj[1]), 'utf8').replace(/\r\n/g, '\n'); if (s.split(inj[2]).length !== 2) throw new Error('注入の置換元が1つでない: ' + inj[0]); r.fulfill({ body: s.replace(inj[2], () => inj[3]), contentType: MIME[path.extname(inj[1])] }); });
   await p.goto(base + HT); await p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 });
   const g = await p.evaluate(async () => {
     const S = new MapScene(buildGameState(1560, 'oda', 'normal')); game.changeScene(S); S.overlay = null; S._syncBgm = () => {}; S.state.uprisings = []; S.state.hearthQuiet = true; const up = S.update; S.update = () => {}; const U = SengokuMapUi, o = { over: {}, gone: [], far: 0, ms: 0 }, X = document.createElement('canvas'); X.width = W; X.height = H; const c = X.getContext('2d', { willReadFrequently: true });
