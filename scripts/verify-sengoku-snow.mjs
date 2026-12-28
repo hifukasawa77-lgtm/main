@@ -29,7 +29,7 @@ const INJECT = [
   ['名山を地図につながない', HT, 'SengokuPeaks.draw(ctx, this);', '', 8],
   ['噴煙を地図につながない', HT, 'SengokuPeaks.names(ctx, this);', '', 8],
   ['桜島の煙を消す', PK, 'sakurajima:[', 'sakurajimax:[', 8],
-  ['煙が動かない', PK, 't*.045+i/n)%1), age', 'i/n)%1), age', 8],
+  ['煙が動かない', PK, 'calm?7:scene.t||0', '7', 8],
   ['富士山を海へ移す', NE, '"ja":"富士山","en":"Mt. Fuji","h":3776,"w":46,"hot":0,"p":[1181.7,584.3]', '"ja":"富士山","en":"Mt. Fuji","h":3776,"w":46,"hot":0,"p":[1230,700]', 8],
   ['冬も山が白くならない', PK, 'if (v>0) im=frost(im,v)||im;', '', 8],
 ];
