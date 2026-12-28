@@ -8,14 +8,14 @@ const INJECT = [
   ['砦に雪をつながない', HT, 'if (this.cam.zoom >= MAP_SITE_GRAPHIC_ZOOM_THRESHOLD) SengokuSnow.atWorld(this, cx, cy);', '', 1],
   ['町に雪をつながない', TO, 'SengokuSnow.atWorld(scene,p.x,p.y);', '', 1],
   ['工事中の城に雪をつながない', BU, 'SengokuSnow.at(scene,w.x,w.y);', '', 1],
-  ['城を描いたあと雪を止めない', HT, "      SengokuSnow.off();\n      // zoom", "      // zoom", 1],
+  ['城を描いたあと雪を止めない', HT, "      SengokuSnow.off();\n      if (s!==1) ctx.restore();\n      late.push({kind:'castle'", "      if (s!==1) ctx.restore();\n      late.push({kind:'castle'", 1],
   ['夏も雪', HT, 'return [m===1||m===2?1:', 'return [m!==0?1:', 1],
   ['北寄りを南寄りに', SN, 'u*.75+(1-v)*.55-.28', '(1-u)*.75+v*.55-.28', 2],
   ['どこの城にも同じだけ積もる', SN, 'r=cl(t/.62,0,1)', 'r=1', 2],
   ['白壁や堀まで塗る', SN, '*(1-water)*(1-wall)', '', 3],
   ['拡大率の上限を325%へ戻す', HT, 'MAP_MAX_ZOOM=zoomFromPct(500)', 'MAP_MAX_ZOOM=zoomFromPct(325)', 4],
   ['500%で城が大きくならない', HT, ' * Math.max(1, zoom/zoomFromPct(325));', ';', 4],
-  ['500%で名札を逃がさない', HT, 'zoomFromPct(325)-1);  // 325%より寄って', 'zoomFromPct(325)-1)*0;  // 325%より寄って', 4],
+  ['500%で名札を逃がさない', 'assets/js/sengoku-mapui.js', 'lift=+Math.max(0,z/zoomFromPct(325)-1).toFixed(2)', 'lift=0', 4],
   ['清水湊を航路から外す', NE, '"清水湊"', '"沖"', 5],
   ['東国への船路を陸へ上げる', NE, '"ja":"東国への船路"', '"ja":"東国への船路","k":(window.__land=1)', 5],
   ['船が湊で止まらない', HT, 's.at=stop; s.rest=3+', 's.at=stop; s.rest=0*', 5],
@@ -62,7 +62,7 @@ async function run(inj) {
     const q = S._mapPx(), t = SengokuTowns.byId.tosa, tw = () => { X.clearRect(0, 0, W, H); SengokuTowns.drawMap(X, S); }; o.town = await both(q.x + t.x * q.k, q.y + t.y * q.k, 325, 0, 0, 34, tw);
     const p0 = S._castlePx('mutsu') || 0, at = S._castlePx(DATA.provinces.find(v => castleNameForProvince(v) === '三戸城').id); S.state.build = { n: 1, works: [{ id: 'w1', kind: 'castle', type: 'hirayamajiro', scale: 1, name: '試し城', x: at[0] + 9, y: at[1] + 6, total: 10, done: 9, travel: 0, way: 1, gid: '', from: 'owari' }], castles: [], razed: [], towns: [] };
     const bw = () => { X.clearRect(0, 0, W, H); S._buildP = {}; SengokuBuild.drawMap(X, S); }; o.work = await both(q.x + (at[0] + 9) * q.k, q.y + (at[1] + 6) * q.k, 325, 0, 40, 26, bw); S.state.build = null; o.off = SengokuSnow.now;
-    look(c[0], c[1], 325, 1); const org = drawVerticalLabelCached; let leak = 0; drawVerticalLabelCached = (...a) => { if (SengokuSnow.now && /城$|館$/.test(a[1])) leak++; return org(...a); }; layer(); drawVerticalLabelCached = org; o.leak = leak; return o;
+    look(c[0], c[1], 325, 1); const org = SengokuSnow.atWorld; let leak = 0; SengokuSnow.atWorld = (...a) => { if (SengokuSnow.now) leak++; /* 次を描き始める時に、前の指定が残っていないか */ return org(...a); }; layer(); if (SengokuSnow.now) leak++; SengokuSnow.atWorld = org; o.leak = leak; return o;
   });
   if (r) { const j = JSON.stringify(r), up = v => v[0] > v[1] + .12 && v[1] > 0; say(1, up(r.north) && up(r.fort), '雪の山にある城と砦は、1月に白くなる', j); say(1, up(r.town) && up(r.work), '町と、工事中の城も白くなる', j); say(1, r.south[1] > 0 && Math.abs(r.south[0] - r.south[1]) < .05, '雪の無い国の城は冬も変わらない', j); say(1, !r.off && !r.leak, '雪の指定が次の絵へ漏れない', j); }
 

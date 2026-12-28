@@ -186,6 +186,8 @@ node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/se
 node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
 node scripts/verify-sengoku-snow.mjs # 雪の国の城・砦・町の雪化粧（assets/js/sengoku-snow.js。地図の雪の式を変えたらこちらの cover も直す）、拡大率500%、湊と名の付く所すべてへの寄港（湊を足したら bake-sengoku-network.mjs の SEA へ寄港地を足して焼き直す）。川の描き方（assets/js/sengoku-river.js）、名山と噴煙（assets/js/sengoku-peaks.js）。--inject で故障注入28件（--part=1/4 で分割）
 python3 scripts/bake-sengoku-peaks.py [山の名] # 名山の絵（assets/sengoku/gpt/peaks/）を高さの地形から焼き直す（要 numpy・scipy）。場所と大きさは bake-sengoku-network.mjs の MOUNTS、煙の口は出力の vent を sengoku-peaks.js の VENT へ写す
+node scripts/verify-sengoku-mapui.mjs # 名札が重ならないか、小地図、「次の城」、文字の透け（assets/js/sengoku-mapui.js。--inject で故障注入11件）。名札は _drawCastleLayer の最後にまとめて描く
+node scripts/verify-sengoku-omen.mjs # 天災の六つ（台風・地震・大雪・干ばつ・洪水・噴火）が季節と土地に合って起きるか、備え、裁き、地図の演出、絵（--inject で故障注入23件、--part=1/3 で分割）
 node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿（--inject で故障注入7件）
 node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
 python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
@@ -256,8 +258,9 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **囲炉裏ばなし（家臣が考えを持ち寄る）は `sengoku-hearth.js`**（`state.hearth` 今月の札／`hearthJobs` 進行中／`hearthRec` 当たり外れ）。札の種類は `KIND` に足すだけで、条件・費用・当たり・外れ・記録まで検査15が全種類を通す。窓の用語や進め方は既存の戦国ゲームに似せない（2026-12-26 深澤指示）。`W`・`H` は本体が後で決めるので、別ファイルの先頭で使わない（読み込み時に落ちる）
 - **特産品と産地は `sengoku-bounty.js` の `GOODS`**（1行1品。`SPECIALTY_PRODUCTS` へ起動時に載るので、収入・交易にも自動で出る）。産地の x,y は**実際に描いた城の札の画素を避けて**置いた値。足すときは海・札・ほかの産地との重なりを検査16で見る。段階は `province.craft`（0〜3。無い古い保存は0）
 - **合戦の計略は `sengoku-keiryaku.js`**（状態は `scene.kei` だけ。セーブに入らない）。城攻めの謀略（`_siegeAttackPloys`）とは別物。`BattleScene` は `changeScene` で入り直すと盤が作り直されるので、検査で同じ場面へ戻らない。状態異常は敵の番の最初に1減るので、自軍がかけるときは2、敵がかけるときは1にする（同じ値だと片方は効く前に消え、例外も出ない）。検査17
-- **豊作・飢饉・地震・噴火・洪水などは `sengoku-omen.js`**（`state.omens`、城ごとの `dike`/`granary`/`brace`）。敵味方の別なく降りかかる。火山の位置は `bake-sengoku-network.mjs` の `peaks`。備えの札は囲炉裏ばなしの `KIND` へ足してある
-- **産地と出来事の絵は `node scripts/bake-sengoku-scenes.mjs [名前]` で焼く**（立体を影つきで重ねる。GPUが要る。`--quick` で試し焼き）。**Canvas に図形を塗り重ねた絵へ戻さない**——写実の地図の上で「漫画っぽい」（2026-12-26 深澤指摘）。焼き直したら `sengoku-bounty.js` の `scene()` の `?v=` を上げる
+- **豊作・飢饉と天災（地震・噴火・洪水・台風・大雪・干ばつ）は `sengoku-omen.js`**（`state.omens`、城ごとの `dike`/`granary`/`brace`）。敵味方の別なく降りかかる。火山の位置は `bake-sengoku-network.mjs` の `peaks`。備えの札は囲炉裏ばなしの `KIND` へ足してある。台風は `south()`（南に外海が開けた海辺）から北東へ、大雪は `YUKI`（雪国の国名）、干ばつは川から遠い城だけ。地図の印は記号でなく、地面の肌（`skin`）・渦の雲（`cloud`）・地吹雪で見せる。名は `drawTitles` で名札より後に描く
+- **出来事の絵（`omen-*.webp`）は `python3 scripts/bake-sengoku-omen.py [名前]` で焼く**（合戦場の写実画に、雪・雨・濁流・ひび割れなどを重ねる。噴火だけ先に `bake-sengoku-volcano.py`＝Blender で山と噴煙を焼き `VOLCANO=` で渡す）。**模型を並べた絵や人形へ戻さない**——「漫画っぽい」（2026-12-28 深澤指摘）
+- **産地の絵は `node scripts/bake-sengoku-scenes.mjs [名前]` で焼く**（立体を影つきで重ねる。GPUが要る。`--quick` で試し焼き）。**Canvas に図形を塗り重ねた絵へ戻さない**——写実の地図の上で「漫画っぽい」（2026-12-26 深澤指摘）。焼き直したら `sengoku-bounty.js` の `scene()` の `?v=` を上げる
 - **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁

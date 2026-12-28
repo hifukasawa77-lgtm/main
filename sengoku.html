@@ -1627,14 +1627,15 @@
 <script src="assets/js/sengoku-march.js?v=1"></script>
 <script src="assets/js/sengoku-tales.js?v=1"></script>
 <script src="assets/js/sengoku-hearth.js?v=2"></script>
-<script src="assets/js/sengoku-omen.js?v=2"></script>
-<script src="assets/js/sengoku-bounty.js?v=5"></script>
+<script src="assets/js/sengoku-omen.js?v=3"></script>
+<script src="assets/js/sengoku-bounty.js?v=6"></script>
 <script src="assets/js/sengoku-towns.js?v=7"></script>
 <script src="assets/js/sengoku-snow.js?v=1"></script>
 <script src="assets/js/sengoku-river.js?v=1"></script>
 <script src="assets/js/sengoku-peaks.js?v=1"></script>
 <script src="assets/js/sengoku-build.js?v=2"></script>
 <script src="assets/js/sengoku-territory.js?v=3"></script>
+<script src="assets/js/sengoku-mapui.js?v=1"></script>
 <script src="assets/js/sengoku-fete.js?v=2"></script>
 <script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=2"></script>
@@ -8444,7 +8445,7 @@ function drawResourceMarker(ctx, marker, x, y, opts={}){
   const style=RESOURCE_MARKER_STYLE[marker.kind] || RESOURCE_MARKER_STYLE.port;
   const labelSize=opts.labelSize || 7, gap=opts.gap || 7;
   const labelH=Math.max(18, Array.from(marker.nameJP||'').length*gap+6);
-  drawVerticalLabelCached(ctx, marker.nameJP, x, y-(opts.lift||0), {size:labelSize, gap, fill:'rgba(8,12,18,0.82)', stroke:'rgba(255,255,255,0.22)', color:'#fff7ed'});
+  if (!opts.noLabel) drawVerticalLabelCached(ctx, marker.nameJP, x, y-(opts.lift||0), {size:labelSize, gap, fill:'rgba(8,12,18,0.82)', stroke:'rgba(255,255,255,0.22)', color:'#fff7ed'});
   if (opts.showIcon !== false){
     const iconKind = TAISHA_MARKER_IDS.has(marker.id) ? 'taisha' : marker.kind;
     drawResourceIcon(ctx, iconKind, x, y+labelH+7, opts.iconSize || 10, style.color);
@@ -10249,6 +10250,7 @@ class TitleScene extends GameKit.Scene {
 
 /* Common button drawing */
 function drawButton(ctx, b, t){
+  if (b.draw){ b.draw(ctx,b,t); return; } // 小地図など、自分で描くもの
   // T()は既定でUI_SCALEを適用しないため、ここでボタン自身のサイズを先に確定する
   // （2行ラベルの積み上げ位置計算にも確定後のサイズを使う）。b.noScale指定時は等倍のまま。
   const uiScale = (b.noScale || OVERLAY_DRAW) ? 1 : UI_SCALE;
@@ -10831,7 +10833,7 @@ class MapScene extends GameKit.Scene {
     updateButtonHot(btns, p);
     // Hover cards are shown only for actual castle, independent-force, and facility markers.
     // Touch devices do not have a persistent hover state.
-    if (!IS_TOUCH && !this.showClans && !this.castleEdit && !this.castleMetaEdit && !this.religiousEdit && pointInRect(p, MAP.clip)){
+    if (!IS_TOUCH && !this.showClans && !this.castleEdit && !this.castleMetaEdit && !this.religiousEdit && pointInRect(p, MAP.clip) && !SengokuMapUi.onMap(this,p) && !btns.some(b=>pointInRect(p,b))){
       const marker=this._pickResourceMarker(p.x,p.y);
       const force=marker?null:this._pickReligiousForce(p.x,p.y);
       const castle=(marker||force)?null:this._pickCastleMarker(p.x,p.y);
@@ -10841,6 +10843,7 @@ class MapScene extends GameKit.Scene {
     }
 
     if (this.pinching){ this.press=null; this.dragLast=null; return; }
+    if (SengokuMapUi.drag(this,p)) return;
     if (this.castleEdit){ this._updateCastleEditor(game, p, btns); return; }
     if (this.castleMetaEdit){ this._updateCastleMetaEditor(game, p, btns); return; }
     if (this.religiousEdit){ this._updateReligiousEditor(game, p, btns); return; }
@@ -11845,6 +11848,7 @@ class MapScene extends GameKit.Scene {
   _pickReligiousForce(x,y){
     if (!pointInRect({x,y}, MAP.clip)) return null;
     if (!this.cam || this.cam.zoom < MAP_FORCE_FACILITY_ZOOM_THRESHOLD) return null;
+    const lab=SengokuMapUi.pickLabel(this,x,y); if (lab) return lab.kind==='religious'?RELIGIOUS_FORCES.find(m=>m.id===lab.id):null;
     let best=null, bestDist=Infinity;
     for (const force of RELIGIOUS_FORCES){
       if (isMarkerDeleted(force.id)) continue;
@@ -11857,6 +11861,7 @@ class MapScene extends GameKit.Scene {
   _pickResourceMarker(x,y){
     if (!pointInRect({x,y}, MAP.clip)) return null;
     if (!this.cam || this.cam.zoom < MAP_FORCE_FACILITY_ZOOM_THRESHOLD) return null;
+    const lab=SengokuMapUi.pickLabel(this,x,y); if (lab) return lab.kind==='resource'?RESOURCE_MARKERS.find(m=>m.id===lab.id):null; // 名札を指したら、その持ち主
     let best=null, bestDist=Infinity;
     for (const marker of RESOURCE_MARKERS){
       if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue;
@@ -11964,6 +11969,7 @@ class MapScene extends GameKit.Scene {
   }
   _pickCastleMarker(x,y,reach=96){
     if (!pointInRect({x,y}, MAP.clip)) return null;
+    const lab=SengokuMapUi.pickLabel(this,x,y); if (lab && lab.kind==='castle' && (this.state.provinces[lab.id]||{}).owner) return DATA.provById[lab.id];
     let best=null, bestScore=Infinity;
     for (const p of DATA.provinces){
       const prov=this.state.provinces[p.id]; if (!prov || !prov.owner) continue;
@@ -14112,6 +14118,7 @@ class MapScene extends GameKit.Scene {
         bs.push({x:Z.x1, y:Z.y, w:Z.w, h:Z.h, skin:'topBar', label:'＋', sz:Z.sz, action:()=>{ this._zoomStep(+1); }, noScale:true});
         bs.push({x:Z.x2, y:Z.y, w:Z.w, h:Z.h, skin:'topBar', label:'－', sz:Z.sz, action:()=>{ this._zoomStep(-1); }, noScale:true});
       }
+      bs.push(...SengokuMapUi.buttons(this,Z)); // 次の城と小地図
     }
     // 以下は製作用の編集ツール。「管理」を開いている間だけ出す
     if (!this.showClans && this.showTools){
@@ -14601,7 +14608,7 @@ class MapScene extends GameKit.Scene {
     // ボタン（一覧オーバーレイより前面に出して操作可能に）
     // タッチ時は左のコマンドメニューが2列に折り返るため、地図が透けて雑然と見える。
     // ボタン群の背後に一枚のパネルを敷いて“ひとまとまりの操作面”として見せ、違和感を抑える。
-    if (!this.overlay && !this.showClans && IS_TOUCH && (!this.castleEdit && !this.castleMetaEdit && !this.religiousEdit)) this._drawTouchMenuBacking(ctx);
+    if (!this.overlay && !this.showClans && !this.state.marching && !this._place && (!this.castleEdit && !this.castleMetaEdit && !this.religiousEdit)) this._drawTouchMenuBacking(ctx);
     if (!this.overlay){ const btns=this._buttons(); for (const b of btns){ if (b._diploClan){ this._drawDiploRow(ctx,b); } else if (b._diploTab){ this._drawDiploTab(ctx,b); } else if (b._armedForce){ this._drawArmedRow(ctx,b); } else drawButton(ctx,b,this.t); } }
     // メッセージトースト
     if (this.messageT>0){
@@ -14641,6 +14648,7 @@ class MapScene extends GameKit.Scene {
     this._drawCastleEditHints(ctx);
     this._drawReligiousEditHints(ctx);
     ctx.restore();
+    if (window.SengokuOmen) SengokuOmen.drawTitles(ctx, this); // 出来事の名（名札より上）
     SengokuBuild.drawMap(ctx, this); // 普請場（工事中の城と町）
     if (window.SengokuBounty) SengokuBounty.kites(ctx, this); // 空の鳶
     this._drawProvinceOverviewLabels(ctx);
@@ -14997,6 +15005,7 @@ class MapScene extends GameKit.Scene {
     const m=64;   // 城名ラベル・家紋の広がりを見込んだ余白（ワールド座標）
     const vx0=Math.min(tl.x,br.x)-m, vx1=Math.max(tl.x,br.x)+m;
     const vy0=Math.min(tl.y,br.y)-m, vy1=Math.max(tl.y,br.y)+m;
+    const LB=SengokuMapUi.begin(this,items), late=[]; // 名札は、絵をすべて描いたあとに重ならない所へ置く
     for (const it of items){
       if (!showSubCastles && getCastleClass(it.id)==='shijo') continue;
       if (it.cx<vx0 || it.cx>vx1 || it.cy<vy0 || it.cy>vy1) continue;
@@ -15005,12 +15014,8 @@ class MapScene extends GameKit.Scene {
       if (showCastleGraphic) SengokuSnow.atWorld(this, it.cx-5, it.cy+9); // 雪の国の城は雪をかぶる
       if (!(showCastleGraphic && SengokuBuild.razing(this.state,it.id))) drawCastleMarker(ctx, it.ddId, it.cx-5, it.cy+9, col, showCastleGraphic, it.castleType, it.name, graphicSizeMult);
       SengokuSnow.off();
-      // zoom 対応ラベル位置: 家紋直上に固定（lscale で拡縮後2px のギャップ）
-      // 衝突回避で決まったラベルの高さを描画にも反映する。
-      const _eff=this.cam.zoom*lscale; // min(zoom, LABEL_ZOOM_CLAMP)
-      const _ny=it.ny+2-2/_eff-lift*17;
-      drawVerticalLabelCached(ctx, it.name, it.nx, _ny, {size:labelSize, gap, fill:it.force?'rgba(8,12,18,0.92)':'rgba(8,12,18,0.70)', stroke:col, color:'#ffffff'});
       if (s!==1) ctx.restore();
+      late.push({kind:'castle', id:it.id, name:it.name, ax:it.cx-5, ay:it.cy+9, x:it.lx, y:it.ly, s, hot:it.force, opts:{size:labelSize, gap, fill:it.force?'rgba(8,12,18,0.95)':'rgba(8,12,18,0.82)', stroke:col, color:'#ffffff'}});
     }
     // 支城は100%以上、武装勢力・施設は150%以上から表示する（深澤要望 2026-08-07）。
     if (showForcesAndFacilities){
@@ -15027,10 +15032,11 @@ class MapScene extends GameKit.Scene {
       if (marker.kind==='onsen' && window.SengokuBounty) SengokuBounty.steam(ctx, cx, cy, 17, this.t||0); // 温泉地から湯気が立つ
       const gold=marker.kind==='gold' && window.SengokuBounty; if (gold) SengokuBounty.gleam(ctx, cx, cy, 24, this.t||0); // 金山は金色に光る
       if (this.cam.zoom >= MAP_SITE_GRAPHIC_ZOOM_THRESHOLD) SengokuSnow.atWorld(this, cx, cy);
-      drawResourceMarker(ctx, marker, cx, cy-labelH-7, {labelSize, gap, lift:lift*13, iconSize:19.5*MAP_ICON_SCALE*graphicSizeMult, showIcon: this.cam.zoom >= MAP_SITE_GRAPHIC_ZOOM_THRESHOLD && !(marker.kind==='gunsmith' && SengokuTowns.artReady('smith'))}); // 鉄砲鍛冶は鍛冶町の絵（SengokuTowns）で見せる
+      drawResourceMarker(ctx, marker, cx, cy-labelH-7, {labelSize, gap, noLabel:true, iconSize:19.5*MAP_ICON_SCALE*graphicSizeMult, showIcon: this.cam.zoom >= MAP_SITE_GRAPHIC_ZOOM_THRESHOLD && !(marker.kind==='gunsmith' && SengokuTowns.artReady('smith'))}); // 鉄砲鍛冶は鍛冶町の絵（SengokuTowns）で見せる
       SengokuSnow.off();
       if (gold) SengokuBounty.glints(ctx, cx, cy, 24, this.t||0);
       if (s!==1) ctx.restore();
+      late.push({kind:'resource', id:marker.id, name:marker.nameJP, ax:cx, ay:cy, x:cx, y:cy-labelH-7-lift*13, s, opts:{size:labelSize, gap, fill:'rgba(8,12,18,0.82)', stroke:'rgba(255,255,255,0.22)', color:'#fff7ed'}});
     }
     for (const force of RELIGIOUS_FORCES){
       if (isMarkerDeleted(force.id)) continue;
@@ -15052,10 +15058,19 @@ class MapScene extends GameKit.Scene {
         }
         SengokuSnow.off();
       }
-      drawVerticalLabelCached(ctx, force.nameJP, cx, cy-size/2-labelH-3-lift*13, {size:lsz, gap:lgap, fill:'rgba(8,12,18,0.82)', stroke:'rgba(255,255,255,0.22)', color:'#fff7ed'});
       if (s!==1) ctx.restore();
+      late.push({kind:'religious', id:force.id, name:force.nameJP, ax:cx, ay:cy, x:cx, y:cy-size/2-labelH-3-lift*13, s, opts:{size:lsz, gap:lgap, fill:'rgba(8,12,18,0.82)', stroke:'rgba(255,255,255,0.22)', color:'#fff7ed'}});
     }
     } // end if (showSubCastles)
+    // 施設 → 城 → 選んでいる城 の順に、あとのものほど上へ
+    const rank=l=>l.kind!=='castle'?0:l.hot?2:1;
+    for (const l of late.sort((a,b)=>rank(a)-rank(b))){
+      const [dx,dy]=SengokuMapUi.shift(this,LB,l.kind,l.id), h=Math.max(18, Array.from(l.name).length*l.opts.gap+6);
+      ctx.save(); if (l.s!==1){ ctx.translate(l.ax,l.ay); ctx.scale(l.s,l.s); ctx.translate(-l.ax,-l.ay); }
+      SengokuMapUi.leader(ctx, l.ax, l.ay, l.x+dx, l.y+dy, h, dx, dy, l.kind==='castle'?l.opts.stroke:null);
+      drawVerticalLabelCached(ctx, l.name, l.x+dx, l.y+dy, l.opts);
+      ctx.restore();
+    }
   }
   _updateCachedCastleLayoutItem(id){
     const item=this._castleLayout && this._castleLayout.items.find(v=>v.id===id);
@@ -15290,19 +15305,19 @@ class MapScene extends GameKit.Scene {
   // ※ 寸法は _menuGeom() を共有するため、片方だけズレることはない。
   _drawTouchMenuBacking(ctx){
     if (!this._menuVisible) return;
-    const G=this._menuGeom(), pad=18;
+    const G=this._menuGeom(), pad=IS_TOUCH?18:10;
     const x=G.menuX-pad, y=G.menuY-pad;
-    const w=G.cols*G.menuW+(G.cols-1)*G.gap+pad*2, h=G.rows*G.menuH+(G.rows-1)*G.gap+pad*2;
+    const w=IS_TOUCH?G.cols*G.menuW+(G.cols-1)*G.gap+pad*2:this._zoomGeom().x2+this._zoomGeom().w+pad-x, h=IS_TOUCH?G.rows*G.menuH+(G.rows-1)*G.gap+pad*2:this._zoomGeom().y+this._zoomGeom().h+14+58+pad-y; // PCは＋－と「次の城」までひと続きに
     ctx.save();
-    ctx.beginPath(); ctx.roundRect(x, y, w, h, 20);
-    ctx.fillStyle='rgba(6,9,16,0.9)'; ctx.fill();
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, IS_TOUCH?20:10);
+    ctx.fillStyle='rgba(6,9,16,0.94)'; ctx.fill();
     ctx.lineWidth=1.6; ctx.strokeStyle='rgba(199,151,66,0.42)'; ctx.stroke();
     ctx.fillStyle='rgba(246,213,138,0.10)'; ctx.fillRect(x+2, y+2, w-4, 3);
     ctx.restore();
   }
   _drawMarkerSidePanel(ctx,info){
     const big=IS_TOUCH, w=big?904:660, h=big?416:292, x=W-w-28, y=H-h-34;
-    ctx.save(); ctx.beginPath(); ctx.roundRect(x,y,w,h,8); ctx.fillStyle='rgba(10,12,16,0.82)'; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle=info.color; ctx.stroke(); ctx.fillStyle='rgba(246,213,138,0.12)'; ctx.fillRect(x+2,y+2,w-4,3); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x,y,w,h,8); ctx.fillStyle='rgba(10,12,16,0.95)'; ctx.fill(); ctx.lineWidth=1.6; ctx.strokeStyle=info.color; ctx.stroke(); ctx.fillStyle='rgba(246,213,138,0.12)'; ctx.fillRect(x+2,y+2,w-4,3); ctx.restore();
     const iconX=x+(big?66:48), iconY=y+(big?98:74);
     ctx.save(); ctx.beginPath(); ctx.arc(iconX,iconY,big?42:31,0,Math.PI*2); ctx.fillStyle='rgba(3,8,16,0.84)'; ctx.fill(); ctx.strokeStyle=info.color; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
     drawResourceIcon(ctx,info.iconKind,iconX,iconY,big?34:25,info.color);
@@ -15332,7 +15347,7 @@ class MapScene extends GameKit.Scene {
     const w=big?904:660, h=(big?416:292)+extraH, x=W-w-28, y=H-h-34;
     ctx.save();
     ctx.beginPath(); ctx.roundRect(x,y,w,h,8);
-    ctx.fillStyle='rgba(10,12,16,0.78)'; ctx.fill();
+    ctx.fillStyle='rgba(10,12,16,0.95)'; ctx.fill();
     ctx.lineWidth=1.6; ctx.strokeStyle='rgba(199,151,66,0.58)'; ctx.stroke();
     ctx.fillStyle='rgba(246,213,138,0.12)'; ctx.fillRect(x+2,y+2,w-4,3);
     ctx.restore();
