@@ -39,7 +39,12 @@ const CATEGORY_TAG = {
 
 // GAMES 1件から X（日本語・英語）と Bluesky（日本語）のスポットライト投稿を組み立てる。
 // verify-social-posts.mjs から直接呼べるよう純関数として export する（生成物の鮮度検査に使う）。
-export function buildSpotlights(GAMES) {
+// 投稿の対象と「◯本」の数え方は、このサイト（/main/）で公開している作品だけ。
+// 外部URLの作品（https://…）は案内チャット用の登録で、告知の対象に入れない。
+export const siteGames = (GAMES) => GAMES.filter(g => !/^https?:/.test(g.href));
+
+export function buildSpotlights(ALL_GAMES) {
+  const GAMES = siteGames(ALL_GAMES);
   const x = [];
   const bluesky = [];
 
@@ -67,7 +72,7 @@ function xWeightedLength(text) {
 }
 
 function main() {
-  const { GAMES } = require(path.join(ROOT, 'assets', 'js', 'agent-data.js'));
+  const GAMES = siteGames(require(path.join(ROOT, 'assets', 'js', 'agent-data.js')).GAMES);
   const { GAME_SPOTLIGHT_X, GAME_SPOTLIGHT_BLUESKY } = buildSpotlights(GAMES);
 
   // 生成前に文字数上限を検査する（キュレーション済みの短い説明文が前提だが、

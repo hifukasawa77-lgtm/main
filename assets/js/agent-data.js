@@ -233,7 +233,7 @@
         { slug:'kart-racer', href:'kart_racer.html', cat:'action', mobile:true,
           title:{ja:'ターボカート・グランプリ',en:'Turbo Kart Grand Prix'}, emoji:'🏎️',
           desc:{ja:'オリジナルキャラのカートで3周レース。擬似3D三人称視点、ドリフトでミニターボ発動、ニトロ・オイル缶・スターショット等のアイテムでライバル5台を抜き去る',en:'3-lap kart race with original characters, pseudo-3D third-person view — drift for mini-turbos and use items to pass 5 rivals'},
-          aliases:{ja:['ターボカート','カートレース','グランプリ','ドリフト','ミニターボ'],en:['turbo kart','kart racer','grand prix','drift']} },
+          aliases:{ja:['ターボカート','カートレース','グランプリ','ドリフト','ミニターボ','レースゲーム','レースのゲーム'],en:['turbo kart','kart racer','racing game','grand prix','drift']} },
         { slug:'iroha-karuta', href:'iroha_karuta.html', cat:'card', thumb:'assets/karuta-gpt/iroha-thumb-gpt-image-2.webp',
           title:{ja:'いろはかるた',en:'Iroha Karuta'}, emoji:'🎴',
           desc:{ja:'江戸いろは48枚。読み札を聞いて絵札を取る伝統のかるた',en:'Traditional Edo iroha karuta — 48 cards, grab the matching picture card'},
@@ -242,6 +242,15 @@
           title:{ja:'トライ陣地',en:'Tri Territory'}, emoji:'🔺',
           desc:{ja:'三角形ピースをひし形の盤に敷き詰める陣取りAI対戦。角タッチルール',en:'Triangle-piece territory game on a hex-diamond board vs AI, corner-touch rule'},
           aliases:{ja:['トライ陣地','トライゴン','三角形','三角ブロックス'],en:['trigon','blokus trigon','triangle territory']} },
+        // ▼ /main/ の外で公開している作品。href は https:// から書く（トップに同じ URL のカードがあること＝agent-evolve-check が照合）
+        { slug:'echigo-3d', href:'https://hide-echigo-3d.pages.dev/', cat:'action', thumb:'assets/thumbs/echigo-3d-harvest.webp',
+          title:{ja:'爆走ばあちゃん 3D｜越後の新米便',en:'Grandma on the Run 3D: Echigo Rice Express'}, emoji:'👵',
+          desc:{ja:'軽トラで新潟の田園地帯を駆け抜ける3Dオープンワールド。おにぎりの配達やみかん泥棒退治をしながら9つの地区を探索。銃撃・暴力表現を含みます',en:'3D open world: drive a kei truck through the Niigata countryside, deliver rice balls, chase mikan thieves and explore nine districts. Contains gunfire and violence'},
+          aliases:{ja:['爆走ばあちゃん','ばあちゃん3D','ばあちゃんのゲーム','越後の新米便','新米便','軽トラ','みかん泥棒','オープンワールド'],en:['grandma on the run','echigo','open world','kei truck']} },
+        { slug:'touge-battle', href:'https://hifukasawa77-lgtm.github.io/touge/', cat:'action', mobile:true, thumb:'assets/thumbs/touge-battle-keyart.webp',
+          title:{ja:'全国峠バトル',en:'Touge Battle Japan'}, emoji:'🏁',
+          desc:{ja:'実在の道路地図と標高データから起こした全国14の峠を走る写実的な3Dレース。ドリフトでライバルと競う。時間帯と天気も選べ、キーボード・ゲームパッド・タッチに対応',en:'Realistic 3D racing on 14 Japanese mountain passes built from real road maps and elevation data. Drift past rivals and pick the time of day and weather; keyboard, gamepad and touch'},
+          aliases:{ja:['峠バトル','峠レース','峠のゲーム','峠を走る','走り屋','ドリフト','レースゲーム','レースのゲーム','3Dレース','いろは坂','弥彦スカイライン','正丸峠'],en:['touge','mountain pass','racing game','drift','3d racing']} },
       ];
       const RECOMMENDS = ['zelda','shogi','mahjong'];
 
