@@ -186,6 +186,7 @@ node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/se
 node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
 node scripts/verify-sengoku-snow.mjs # 雪の国の城・砦・町の雪化粧（assets/js/sengoku-snow.js。地図の雪の式を変えたらこちらの cover も直す）、拡大率500%、湊と名の付く所すべてへの寄港（湊を足したら bake-sengoku-network.mjs の SEA へ寄港地を足して焼き直す）。川の描き方（assets/js/sengoku-river.js）、名山と噴煙（assets/js/sengoku-peaks.js）。--inject で故障注入28件（--part=1/4 で分割）
 python3 scripts/bake-sengoku-peaks.py [山の名] # 名山の絵（assets/sengoku/gpt/peaks/）を高さの地形から焼き直す（要 numpy・scipy）。場所と大きさは bake-sengoku-network.mjs の MOUNTS、煙の口は出力の vent を sengoku-peaks.js の VENT へ写す
+node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿（--inject で故障注入7件）
 node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
 python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
@@ -203,6 +204,11 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **タイトル画面が出た＝起動成功ではない**。描画ループの例外は「背景画像だけ残してUIが出ない」形で現れ、タイトルは無事に出る。必ず `verify-sengoku-boot.mjs` でマップ画面まで入って確かめること（2026-08-02: `_drawRoads` の `preview is not defined` を「アセット読込が重い」「roundRect非対応」と誤診して3コミット費やした）
 - GameKit のループは update/draw の例外を捕捉して継続し `engine.errors` に積む。**そのため `pageerror` だけ見る検査は素通りする**。描画系の検査を書くときは必ず `engine.errors` も合算する
 - 城データの正本は `siro_ichi.csv`。取り込みは追加・更新のみで**削除はしない**ため、行を消しても城はゲーム内に残り座標だけ内蔵値へ戻る。差し替え時は `verify-castle-csv.mjs` の「CSV外の城が残存」警告を必ず確認する
+- **城の位置は実際の経緯度から求める**（2026-12-28 深澤指示）。手で画素を直さず、`scripts/sengoku-geo.mjs` の `CASTLE_GEO` を直して次の順に回す:
+  `node scripts/place-sengoku-castles.mjs`（`--dry` で試算。重なる町・関所・産地・施設もよける）→ `node scripts/bake-sengoku-network.mjs` → もう一度 place → `node scripts/bake-sengoku-relief.mjs` → `node scripts/export-force-list.mjs`。
+  施設を動かしたら前の座標を `MOVED_MARKER_OLD_POS_2` へ足し、焼き直した画像は `?v=` を上げる（sw.js が古い絵を返す）。施設データの lon/lat は古い値が混じるので位置の基準に使わない。
+  隣接は距離で決まるため、位置を直すと道が切れる。元からあった道は `KEPT_CASTLE_LINKS` で残している。源平の拠点は直す前の城の座標を基準にしているので `scripts/genpei-castle-anchors.csv` を読む（`siro_ichi.csv` へ戻さない）。
+- **京は碁盤の目の町、二条御所は御殿の絵**。`python3 scripts/bake-sengoku-kyoto.py city|palace`（要 bpy）で焼き直す。
 - 勢力・施設マーカーの正本は `force_list.csv`。城CSVと違い**行を消す＝削除**で、`MARKER_HIDDEN_SEED` に載せて既定で非表示にする。取込結果は同梱シード（`MARKER_POSITION_SEED` 座標／`MARKER_DAIMYO_SEED` 支配大名／マーカー実体の `nameJP` 名称）へ焼き込むこと。**シードを更新し忘れても例外は出ない**——localStorage 上書きを持つPCだけ正しく見え、初回起動の端末は `geoToScreen` の経緯度近似へ落ちて最大900px以上ずれる。`verify-force-list.mjs` が localStorage を空にして突き合わせる
 - **`force_list.csv` の「近くの城」列は出力専用の派生列**。取込は X,Y を最優先し、この列は X,Y が空欄の行のフォールバックにしか使わない。値は `_nearestCastleId()` が座標から最近傍城を再計算して上書きするので、ここを手で書き換えても反映されない（マーカーを別の城に紐づけたいなら X,Y ごと動かす）
 - 地図画像は絵地図で `geoToScreen` の緯度経度換算と一致しない（九州はx方向に約380pxずれる）。**新しい城の座標は近傍城のCSV値から局所アフィン内挿で起こす**。城どうしの最短間隔は11px程度が下限
@@ -214,7 +220,7 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **日本地図は WebGL（`assets/js/sengoku-map-gl.js`）で拡大率に合わせて細部を描き足す**。素材は `assets/sengoku/map/terrain-*.webp`
   （`node scripts/bake-sengoku-map.mjs`。`terrain-field` は海岸からの距離などを色に詰めた**データ画像**で、見た目の絵ではない）。
   川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`）。**城の位置か原画を変えたら両方焼き直す**。
-  拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は城だけでなく岬・湾・湖の `LANDMARKS` も基準にする——
+  拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は `scripts/sengoku-geo.mjs`（城の経緯度 `CASTLE_GEO` と岬・湾・湖の `LANDMARKS`）が正本——
   城だけだと津軽・九州南端などで外れ、**例外も出ずに**湊が山奥・水軍が海の上に置かれていた（2026-12-26）。動かしたら `MOVED_MARKER_OLD_POS` に前の座標を足す（端末の保存に古い位置が残る）。
   WebGL が使えない端末は下の高精細版へ静かに戻る（だから「絵が出た」では確かめたことにならない）
 - **音は `sengoku-audio.js`、合戦の演出は `sengoku-battle-fx.js`、出来事の動く絵巻は `sengoku-cinema.js`**。変えたら sengoku.html の `?v=` を上げる。
@@ -295,7 +301,7 @@ node scripts/gen-taihei-og.mjs                 # 画面を変えたら共有用�
 node scripts/verify-genpei-boot.mjs     # 起動→地図→内政→合戦の規則
 node scripts/verify-genpei-plus.mjs     # 絵巻15本・効果音の実音・一騎打ち・敵の番・地図の色・恩賞と因縁・手引きと字の大きさ・盤面の絵（約90秒。--only=組名／--inject で故障注入29種、--part=1/4、--fault=名前の一部）
 node scripts/verify-genpei-balance.mjs  # 長期進行
-node scripts/verify-genpei-kyoten.mjs   # 拠点の位置（「水判定の校正 5件」の ✗ は 2026-12-27 の改修前からある）
+node scripts/verify-genpei-kyoten.mjs   # 拠点の位置
 ```
 
 - 部品は `assets/genpei/js/`（gfx＝描画／field＝合戦の盤面／sfx＝音／movies＝絵巻／duel＝一騎打ち／saga＝因縁と成長／onshou＝恩賞と所領）。変えたら `?v=` を上げる。素材の出どころは `assets/genpei/README.md`

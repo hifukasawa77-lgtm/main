@@ -44,7 +44,7 @@ function trace(lab,W0,H0){
   const walk=(n0,d0,loop)=>{ const [l,r]=edge(n0,d0), p=[n0%V,Math.floor(n0/V)]; let n=n0, d=d0; for (;;){ mark(n,d); n+=step[d]; if (loop&&n===n0) break; p.push(n%V,Math.floor(n/V)); if (!loop&&deg(n)!==2) break; let e=-1; for (let q=0;q<4;q++) if (q!==((d+2)&3)&&edge(n,q)) e=q; if (e<0) break; d=e; } arcs.push({l,r,a:n0,b:n,loop,p}); };
   const starts=[]; for (let y=0;y<=H0;y++) for (let x=0;x<=W0;x++){ const a=at(x-1,y-1), b=at(x,y-1), c=at(x-1,y), d=at(x,y); if (a===b&&b===c&&c===d) continue; const n=y*V+x; starts.push(n); if (deg(n)!==2) for (let q=0;q<4;q++) if (edge(n,q)&&!(used[n]>>q&1)) walk(n,q,false); }
   for (const n of starts) for (let q=0;q<4;q++) if (edge(n,q)&&!(used[n]>>q&1)) walk(n,q,true);
-  for (const A of arcs){ const coast=A.l===SEA||A.r===SEA; A.coast=coast; A.p=thin(smooth(Float32Array.from(A.p),A.loop,coast?4:11),A.loop,coast?2:3); }
+  for (const A of arcs){ const coast=A.l===SEA||A.r===SEA; A.coast=coast; A.p=thin(smooth(Float32Array.from(A.p),A.loop,coast?4:14),A.loop,coast?2:3); }
   return arcs;
 }
 /* 点の並びを、中点をつなぐ二次曲線で描く */
@@ -60,7 +60,7 @@ const TONES='#d62828 #f4511e #ff9f1c #ffd60a #b5c800 #4caf2a #0b6e36 #17c3a2 #00
 function lab(h){ let v=labs.get(h); if (v) return v; const [R,G,B]=[1,3,5].map(i=>{ const c=parseInt(h.slice(i,i+2),16)/255; return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4); }), l=Math.cbrt(.4122*R+.5363*G+.0515*B), m=Math.cbrt(.2119*R+.6807*G+.1074*B), q=Math.cbrt(.0883*R+.2817*G+.63*B); labs.set(h,v=[.2105*l+.7936*m-.0041*q,1.978*l-2.4286*m+.4506*q,.0259*l+.7828*m-.8087*q]); return v; }
 const apart=(a,b)=>{ const p=lab(a), q=lab(b); return Math.hypot((p[0]-q[0])*.75,p[1]-q[1],p[2]-q[2]); }; // 明るさの差より色みの差を重く見る（地形の明暗にまぎれるため）
 let near=null;
-function nearCastles(st){ const L=DATA.provinces.filter(p=>st.provinces[p.id]), at=L.map(p=>provinceScreenPoint(p)), key=at.map(a=>Math.round(a[0])+','+Math.round(a[1])).join(';'); if (near&&near.key===key) return touch(near,st); const to={}; L.forEach((p,i)=>{ to[p.id]=new Set(L.map((q,j)=>[Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]),q.id]).sort((a,b)=>a[0]-b[0]).slice(1,NEAR+1).map(v=>v[1]).concat(neighborsOf(p.id).filter(q=>st.provinces[q]))); }); return touch(near={key,to},st); }
+function nearCastles(st){ const L=DATA.provinces.filter(p=>st.provinces[p.id]), at=L.map(p=>castleCrestPoint(p)), key=at.map(a=>Math.round(a[0])+','+Math.round(a[1])).join(';'); if (near&&near.key===key) return touch(near,st); const to={}; L.forEach((p,i)=>{ to[p.id]=new Set(L.map((q,j)=>[Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]),q.id]).sort((a,b)=>a[0]-b[0]).slice(1,NEAR+1).map(v=>v[1]).concat(neighborsOf(p.id).filter(q=>st.provinces[q]))); }); return touch(near={key,to},st); }
 /* 領域を塗り分けたあとは、実際に境を接した城どうしも隣とみなす（海ぞいに細長く届く領域など） */
 function touch(n,st){ if (!zones||n.z===zones) return n; n.z=zones; hue=null; const L=DATA.provinces.filter(p=>st.provinces[p.id]).map(p=>p.id), a=zones.id, W0=zones.W0; for (let i=0;i<a.length-W0-1;i++){ const u=a[i]; if (!u) continue; for (const j of [i+1,i+W0]){ const v=a[j]; if (v&&v!==u&&n.to[L[u-1]]&&n.to[L[v-1]]) n.to[L[u-1]].add(L[v-1]); } } return n; }
 function palette(st){
@@ -91,7 +91,7 @@ function buildShapes(st,Z,list,key){
   return {key,regions,border,arcs,lab,pts};
 }
 function shapesFor(scene){
-  const F=frame(), st=scene.state; if (!F) return null; const list=DATA.provinces.filter(p=>st.provinces[p.id]), f=ASSETS.img.mapLayerField, seats=list.map(p=>{ const q=provinceScreenPoint(p); return [(q[0]-F.x)/F.k,(q[1]-F.y)/F.k]; });
+  const F=frame(), st=scene.state; if (!F) return null; const list=DATA.provinces.filter(p=>st.provinces[p.id]), f=ASSETS.img.mapLayerField, seats=list.map(p=>{ const q=castleCrestPoint(p); return [(q[0]-F.x)/F.k,(q[1]-F.y)/F.k]; });
   const zk=(f&&f.naturalWidth?'F':'')+seats.map(s=>Math.round(s[0])+','+Math.round(s[1])).join(';'); if (!zones||zones.key!==zk){ zones=buildZones(F,seats,zk); shapes=null; }
   const sk=list.map(p=>st.provinces[p.id].owner||'-').join()+'|'+Object.keys(st.daimyo).length; if (!shapes||shapes.key!==sk) shapes=buildShapes(st,zones,list,sk); shapes.F=F; return shapes;
 }

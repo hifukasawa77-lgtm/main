@@ -10,16 +10,16 @@ const INJECT = [
   ['関所があっても間者が捕まらない', TO, "gateAt(st,pid)?.75:besideGate", "gateAt(st,pid)?.15:besideGate", 4],
   ['関所の忍び避けを調略につながない', HT, "0.05, 0.82)*SengokuTowns.sneak(st,tid)", "0.05, 0.82)", 5],
   ['城の収入に往来を掛けない', HT, "*SengokuTowns.flow(st,pid))", ")", 3],
-  ['城下町を城から離す', TO, 'const c=scene._castlePx(t.pid); return {x:c[0]+CASTLE_FOOT[0]', 'const c=scene._castlePx(t.pid); return {x:c[0]+30', 1],
+  ['城下町を城から離す', TO, 'return {x:c[0]+CASTLE_FOOT[0]', 'return {x:c[0]+30', 1],
   ['鍛冶町を描かない', TO, "drawArt(ctx,'smith',s.x,s.y,s.w);", '', 1],
-  ['小田原城を山へ戻す', '/siro_ichi.csv', '北条,10,964,560', '北条,10,953,540', 1],
+  ['小田原城を山へ戻す', '/siro_ichi.csv', '北条,10,957,563', '北条,10,946,543', 1],
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
   ['三国湊を船着きから離す', TO, "'Mikuni',2,886.5,440.5", "'Mikuni',2,876.7,447.1", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
   ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
   ['関所の代金を取らない', TO, "d.gold-=GATE_COST; p.gate=1", "p.gate=1", 3],
-  ['葡萄を山へ戻す', BO, '9,1171,563,"kai"', '9,1234.6,556.2,"kai"', 6],
+  ['葡萄を山へ戻す', BO, '9,1181.9,561.5,"kai"', '9,1234.6,556.2,"kai"', 6],
   ['特産品を150%から出す', BO, "FROM_PCT=250", "FROM_PCT=150", 6],
   ['湯気を描かない', HT, "SengokuBounty.steam(ctx, cx, cy, 17, this.t||0)", "0", 6],
   ['金山を光らせない', HT, "kind==='gold' && window.SengokuBounty", "kind==='x' && window.SengokuBounty", 6],
@@ -42,7 +42,7 @@ async function run(inj, reduce) {
 
   let r = await part(1, async () => {
     const Y = SengokuTowns, s = fresh(), st = s.state, o = {}, N = SENGOKU_NETWORK; const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, sdf = (a, b) => (d[(Math.round(b) * N.w + Math.round(a)) * 4] - 128) / 8;
-    const want = { castle: '小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 十三湊 三国湊 美保関湊' };
+    const want = { castle: '京 小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 十三湊 三国湊 美保関湊' };
     o.miss = Object.entries(want).flatMap(([k, v]) => v.split(' ').filter(n => !Y.TOWNS.some(t => t.jp === n && t.kind === k))); o.pid = Y.TOWNS.filter(t => !st.provinces[t.pid] || !DATA.provById[t.pid]).map(t => t.jp).concat(Object.keys(Y.SITES).filter(k => !st.provinces[k])); o.uniq = new Set(Y.TOWNS.map(t => t.id)).size === Y.TOWNS.length;
     o.sea = Y.TOWNS.filter(t => sdf(t.x, t.y) < 1).concat(Object.values(Y.SITES).filter(t => sdf(t.x, t.y) < 1)).map(t => t.jp); o.dry = Y.TOWNS.filter(t => t.kind === 'port' && sdf(t.x, t.y) > 5.5).map(t => t.jp + sdf(t.x, t.y).toFixed(1));
     const all = Y.TOWNS.concat(SengokuBounty.GOODS); o.near = []; Y.TOWNS.forEach(a => all.forEach(b => { if (a !== b && Math.abs(a.x - b.x) < 9 && Math.abs(a.y - b.y) < 6) o.near.push(a.jp + '×' + b.jp); }));

@@ -274,7 +274,7 @@ async function run(browser, fault, quiet, only) {
     await done(p);
   })());
   if (want(9)) jobs.push((async () => {
-    const p = await open({}, () => localStorage.setItem('sengokuResourceMarkerPositions:v1', JSON.stringify({ tsuchizaki_minato: { x: 1693, y: 400 }, ashio_copper_mine: { x: 1520, y: 676 } })));
+    const p = await open({}, () => localStorage.setItem('sengokuResourceMarkerPositions:v1', JSON.stringify({ tsuchizaki_minato: { x: 1693, y: 400 }, ashio_copper_mine: { x: 1530, y: 671 } })));
     const r = await p.evaluate(async () => {
       __map(); await new Promise(r => setTimeout(r, 1500)); const im = ASSETS.img.map, w = MAP.world, N = window.SENGOKU_NETWORK, k = N.w / w.w, y0 = w.y + (w.h - im.naturalHeight / (im.naturalWidth / w.w)) / 2;
       const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode();
@@ -283,7 +283,7 @@ async function run(browser, fault, quiet, only) {
       const px = a => [(a[0] - w.x) * k, (a[1] - y0) * k], sites = [], coast = [], sea = [], wet = [], hop = [];
       for (const m of RESOURCE_MARKERS.concat(RELIGIOUS_FORCES)) { if (isMarkerDeleted(m.id)) continue; const a = RELIGIOUS_FORCES.includes(m) ? religiousForcePoint(m) : resourceMarkerPoint(m), q = px(a), s = sdf(...q); sites.push([m.nameJP, q, 5.6 * k]);
         if (/port|fishing|pirate/.test(m.kind || '') && s > 5) coast.push(m.nameJP + ' ' + s.toFixed(1)); if (s < 0) sea.push(m.nameJP + ' ' + s.toFixed(1)); }
-      DATA.provinces.forEach(q => { const a = provinceScreenPoint(q), n = castleNameForProvince(q); if (sdf(...px(a)) < 0) sea.push(n); sites.push([n, px([a[0] - 5, a[1] + 9]), 8.6 * k]); });
+      DATA.provinces.forEach(q => { const a = provinceScreenPoint(q), n = castleNameForProvince(q); if (sdf(...px([a[0] - 5, a[1] + 9])) < 0) sea.push(n); sites.push([n, px([a[0] - 5, a[1] + 9]), 8.6 * k]); });
       const dist = (q, a, b) => { const X = b[0] - a[0], Y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * X + (q[1] - a[1]) * Y) / (X * X + Y * Y || 1))); return Math.hypot(q[0] - a[0] - X * t, q[1] - a[1] - Y * t); };
       for (const [n, q, R] of sites) for (const v of N.rivers) if (v.p.some((b, i) => i && dist(q, v.p[i - 1], b) < R * .5)) wet.push(n + '×' + v.ja);
       for (const v of [...N.roads.filter(v => v.k !== 9), ...N.rivers]) for (let i = 1; i < v.p.length - (v.w ? 6 : 0); i++) { const a = v.p[i - 1], b = v.p[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); let q = 0; for (let j = 0; j <= n; j++) if (sdf(a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n) < -1) q++; if (q) { hop.push(v.ja); break; } }
