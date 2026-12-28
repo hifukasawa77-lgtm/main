@@ -93,7 +93,7 @@ const dot=(x,X,Y,rx,ry,c,rot=0)=>{ x.fillStyle=c; x.beginPath(); x.ellipse(X,Y,r
 const shade=(x,X,Y,rx,ry)=>{ const g=x.createRadialGradient(0,0,0,0,0,1); g.addColorStop(0,'rgba(12,14,6,.5)'); g.addColorStop(.6,'rgba(12,14,6,.28)'); g.addColorStop(1,'rgba(12,14,6,0)'); x.save(); x.translate(X,Y); x.scale(rx,ry); x.fillStyle=g; x.beginPath(); x.arc(0,0,1,0,6.2832); x.fill(); x.restore(); };
 function beast(x,X,Y,s,c,m,ox,dir=1){ x.save(); x.translate(X,Y); x.scale(dir,1); shade(x,s*.1,0,s*.8,s*.16); for (const l of [-.38,-.28,.26,.36]) line(x,c,s*.09,[l*s,-s*.42],[l*s+s*.02,0]); dot(x,0,-s*.55,s*.48,s*.22,c); dot(x,-s*.08,-s*.64,s*.36,s*.09,'rgba(255,235,205,.16)'); if (ox){ poly(x,c,[s*.32,-s*.72],[s*.62,-s*.72],[s*.78,-s*.44],[s*.62,-s*.36],[s*.36,-s*.42]); line(x,'#d8cba8',s*.045,[s*.56,-s*.7],[s*.7,-s*.86]); } else { poly(x,c,[s*.24,-s*.6],[s*.54,-s*1.06],[s*.86,-s*.86],[s*.82,-s*.76],[s*.6,-s*.8],[s*.44,-s*.42]); line(x,m,s*.1,[s*.24,-s*.7],[s*.5,-s*1.06]); } line(x,m,s*.07,[-s*.46,-s*.6],[-s*.56,-s*.2]); x.restore(); }
 const SW=480, SH=330, SMOKE={kiln:[293,72],forge:[230,100],salt:[365,96]}, sprites={};
-const scene=name=>{ let i=sprites[name]; if (!i){ i=sprites[name]=new Image(); i.src='assets/sengoku/scenes/'+name+'.webp?v=1'; } return i.complete&&i.naturalWidth?i:null; };
+const scene=name=>{ let i=sprites[name]; if (!i){ i=sprites[name]=new Image(); i.src='assets/sengoku/scenes/'+name+'.webp?v=2'; } return i.complete&&i.naturalWidth?i:null; };
 const sprite=art=>scene('goods-'+art);
 /* 畑で鍬を振るう人。立つ場所は絵の座標（480×330） */
 const FIELD=/ramie|cotton|flower|indigo|rush|tea|mikan|ume|kuri|grape|silk/, CREW=[[142,168,30,'#40566b'],[286,150,28,'#8a3f3a'],[206,228,32,'#5d6b3a'],[262,196,30,'#7a4b3a']];
