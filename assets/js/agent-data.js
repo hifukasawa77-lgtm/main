@@ -249,8 +249,8 @@
           aliases:{ja:['爆走ばあちゃん','ばあちゃん3D','ばあちゃんのゲーム','越後の新米便','新米便','軽トラ','みかん泥棒','オープンワールド'],en:['grandma on the run','echigo','open world','kei truck']} },
         { slug:'touge-battle', href:'https://hifukasawa77-lgtm.github.io/touge/', cat:'action', mobile:true, thumb:'assets/thumbs/touge-battle-keyart.webp',
           title:{ja:'全国峠バトル',en:'Touge Battle Japan'}, emoji:'🏁',
-          desc:{ja:'実在の道路地図と標高データから起こした全国14の峠を走る写実的な3Dレース。ドリフトでライバルと競う。時間帯と天気も選べ、キーボード・ゲームパッド・タッチに対応',en:'Realistic 3D racing on 14 Japanese mountain passes built from real road maps and elevation data. Drift past rivals and pick the time of day and weather; keyboard, gamepad and touch'},
-          aliases:{ja:['峠バトル','峠レース','峠のゲーム','峠を走る','走り屋','ドリフト','レースゲーム','レースのゲーム','3Dレース','いろは坂','弥彦スカイライン','正丸峠'],en:['touge','mountain pass','racing game','drift','3d racing']} },
+          desc:{ja:'実在の道路地図と標高データから起こした全国18の峠を走る写実的な3Dレース。ドリフトでライバルと競う。時間帯と天気も選べ、キーボード・ゲームパッド・タッチに対応',en:'Realistic 3D racing on 18 Japanese mountain passes built from real road maps and elevation data. Drift past rivals and pick the time of day and weather; keyboard, gamepad and touch'},
+          aliases:{ja:['峠バトル','峠レース','峠のゲーム','峠を走る','走り屋','ドリフト','レースゲーム','レースのゲーム','3Dレース','いろは坂','弥彦スカイライン','正丸峠','筑波パープルライン','パープルライン','奥多摩周遊道路','ヤビツ峠','ビーナスライン'],en:['touge','mountain pass','racing game','drift','3d racing']} },
       ];
       const RECOMMENDS = ['zelda','shogi','mahjong'];
 
