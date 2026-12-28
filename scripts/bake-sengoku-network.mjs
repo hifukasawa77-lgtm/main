@@ -186,9 +186,14 @@ const sdf = (x, y) => { x = Math.max(0, Math.min(W - 1.01, x)); y = Math.max(0, 
 
 /* 北前船の道すじ（西廻り航路）。松前から日本海を下り、下関を回って瀬戸内を大坂へ。寄港地は河村瑞賢が定めた
    小木・福浦・柴山・温泉津・下関・大坂を軸に、北前船の主な湊を順にたどる。戦国の世の話なので、画面の名は「上方への船路」とする。
+   ほかに、堺から紀伊・伊勢・伊豆・房総を回って奥州へ向かう「東国への船路」と、九州の西と南を回る「西海の船路」。
+   地図にある湊は、かならずどれかの船路の寄港地にする（検査: verify-sengoku-towns.mjs）。
    @x,y は地図の画素（絵地図が実際の経緯度とずれる所） */
 const SEA = `
-上方への船路|Sea road to Kamigata|松前@1384,36 十三湊140.33,41.03 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 輪島136.90,37.42 福浦136.68,37.09 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 博多130.40,33.60 平戸129.55,33.37 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66
+上方への船路|Sea road to Kamigata|松前@1384,36 十三湊140.33,41.03 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 柏崎湊138.55,37.37 輪島136.90,37.42 福浦136.68,37.09 金沢湊136.60,36.57 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 博多130.40,33.60 平戸129.55,33.37 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66 堺135.47,34.58
+東国への船路|Sea road to the East|堺135.47,34.58 田辺135.37,33.72 新宮135.99,33.72 大湊136.75,34.52 桑名136.70,35.07 清水湊138.51,35.01 土肥湊138.79,34.89 下田138.95,34.67 三崎湊139.61,35.13 神奈川湊139.63,35.47 木更津湊139.92,35.38 館山139.85,34.98 勝浦湊140.32,35.15 銚子140.87,35.73 松島湊141.07,38.38 気仙沼湊141.57,38.90
+西海の船路|Western sea road|平戸129.55,33.37 長崎129.87,32.74 山川湊130.65,31.27 油津131.40,31.58 府内131.65,33.25 下関@262,585
+備後への船路|Sea road to Bingo|御手洗@418,606 尾道133.20,34.40
 `;
 /* 薄板スプライン（少しならして、1城だけずれた座標に引きずられないようにする） */
 const ctl = CONTROL.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+)$/); const p = G.castles[m[1]]; if (!p) throw new Error('城が見つからない: ' + m[1]); return { n: m[1], u: [(+m[2] - 135.5) * Math.cos(35.5 * Math.PI / 180), +m[3] - 35.5], p }; });
@@ -301,9 +306,47 @@ function seaPath(a, b) {
 }
 /* 噴火の舞台になる実在の火の山（経度,緯度） */
 const peaks = '岩木山140.30,40.66 鳥海山140.05,39.10 磐梯山140.07,37.60 那須岳139.96,37.12 浅間山138.52,36.41 焼岳137.59,36.23 白山136.77,36.16 富士山138.73,35.36 雲仙岳130.30,32.76 阿蘇山131.10,32.88 桜島130.66,31.59'.split(' ').map(q => { const m = q.match(/^(.+?)([\d.]+),([\d.]+)$/); return { ja: m[1], p: r1([toLand(map(+m[2], +m[3]), 3)])[0] }; });
-const toSea = p => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < -1.2) { z = d; b = q; } } return b; };
+/* 名高い山（絵は scripts/bake-sengoku-peaks.py、描くのは assets/js/sengoku-peaks.js）。id|名|英名|経度,緯度|高さm|地図での幅(0=高さから決める)|煙(1)
+   城や社寺の絵と重なる所は、近くの空いた所へ少しずらす */
+const MOUNTS = `iwaki|岩木山|Mt. Iwaki|140.30,40.66|1625|0|0
+hakkoda|八甲田山|Mt. Hakkoda|140.88,40.66|1585|0|0
+iwate|岩手山|Mt. Iwate|141.00,39.85|2038|0|0
+chokai|鳥海山|Mt. Chokai|140.05,39.10|2236|0|0
+gassan|月山|Mt. Gassan|140.03,38.55|1984|0|0
+zao|蔵王山|Mt. Zao|140.44,38.14|1841|29|0
+bandai|磐梯山|Mt. Bandai|140.07,37.60|1816|0|0
+nasu|那須岳|Mt. Nasu|139.96,37.12|1915|0|1
+nantai|男体山|Mt. Nantai|139.49,36.76|2486|0|0
+tsukuba|筑波山|Mt. Tsukuba|140.10,36.22|877|0|0
+akagi|赤城山|Mt. Akagi|139.19,36.56|1828|0|0
+asama|浅間山|Mt. Asama|138.52,36.41|2568|0|1
+myoko|妙高山|Mt. Myoko|138.11,36.89|2454|0|0
+tateyama|立山|Mt. Tateyama|137.62,36.58|3015|0|0
+hotaka|穂高岳|Mt. Hotaka|137.65,36.29|3190|0|0
+ontake|御嶽山|Mt. Ontake|137.48,35.89|3067|0|0
+hakusan|白山|Mt. Hakusan|136.77,36.16|2702|0|0
+yatsugatake|八ヶ岳|Mt. Yatsugatake|138.37,35.97|2899|0|0
+fuji|富士山|Mt. Fuji|138.73,35.36|3776|0|0
+ibuki|伊吹山|Mt. Ibuki|136.41,35.42|1377|0|0
+daisen|大山|Mt. Daisen|133.54,35.37|1729|0|0
+ishizuchi|石鎚山|Mt. Ishizuchi|133.12,33.77|1982|0|0
+tsurugi|剣山|Mt. Tsurugi|134.09,33.85|1955|0|0
+aso|阿蘇山|Mt. Aso|131.10,32.88|1592|40|1
+unzen|雲仙岳|Mt. Unzen|130.30,32.76|1483|0|0
+kirishima|霧島山|Mt. Kirishima|130.86,31.93|1700|27|0
+sakurajima|桜島|Sakurajima|130.66,31.59|1117|0|1
+kaimon|開聞岳|Mt. Kaimon|130.53,31.18|924|0|0`;
+const mounts = MOUNTS.split('\n').map(l => { const [id, ja, en, ll, h, w0, hot] = l.split('|'), [lon, lat] = ll.split(',').map(Number), w = +w0 || +(17 + 29 * Math.pow(h / 3776, 1.6)).toFixed(1); return { id, ja, en, h: +h, w, hot: +hot, at: map(lon, lat) }; }).sort((a, b) => b.w - a.w), put = [];
+for (const m of mounts) { let b = null; for (let y = -16; y <= 16; y++) for (let x = -16; x <= 16; x++) { const X = m.at[0] + x, Y = m.at[1] + y, d = Math.hypot(x, y); if (d > 16 || sdf(X, Y) < Math.min(6, m.w * .22)) continue; let c = d * .35;
+    for (const s of G.sites) { const u = Math.hypot((s.c[0] - X) / (m.w * .36 + 5), (s.c[1] - Y) / ((m.w * .22 + 7) / 1.5)); if (u < 1) c += (1 - u) * 26; }
+    for (const q of put) { const u = Math.hypot((q.p[0] - X) / ((q.w + m.w) * .40), (q.p[1] - Y) / ((q.w + m.w) * .20)); if (u < 1) c += (1 - u) * 30; }
+    for (const r of rivers) { const e = near([X, Y], r.p)[0]; if (e < m.w * .2) c += (1 - e / (m.w * .2)) * 6; }
+    if (!b || c < b.c) b = { c, X, Y, d }; }
+  if (!b) throw new Error('山の置き場所が無い: ' + m.ja); m.p = [+b.X.toFixed(1), +b.Y.toFixed(1)]; m.cost = b.c; m.moved = b.d; put.push(m); }
+console.log('名山', mounts.map(m => `${m.ja}${m.p} 幅${m.w} ずれ${m.moved.toFixed(0)} 重なり${m.cost.toFixed(1)}`).join(' / ')); mounts.forEach(m => { delete m.at; delete m.cost; delete m.moved; }); for (const q of peaks) { const m = mounts.find(v => v.ja === q.ja); if (m) q.p = [m.p[0], +(m.p[1] - m.w * .07).toFixed(1)]; } // 噴火の煙は絵の山頂から
+const toSea = (p, deep = -1.2) => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < deep) { z = d; b = q; } } if (deep < -.5 && z > 8) return toSea(p, -.3) || b; /* 尾道のような狭い瀬戸の湊 */ return b; };
 /* 港町のある湊は、町の絵の目の前の海へ船を着ける（町の場所は SengokuTowns.TOWNS。動かしたら焼き直す） */
-const PORT_TOWN = { 博多: 'hakata', 平戸: 'hirado', 十三湊: 'tosa', 新潟: 'niigata', 三国湊: 'mikuni', 敦賀湊: 'tsuruga', 小浜: 'obama', 美保関: 'mihonoseki', 鞆の浦: 'tomo', 兵庫津: 'hyogo' };
+const PORT_TOWN = { 博多: 'hakata', 平戸: 'hirado', 十三湊: 'tosa', 新潟: 'niigata', 三国湊: 'mikuni', 敦賀湊: 'tsuruga', 小浜: 'obama', 美保関: 'mihonoseki', 鞆の浦: 'tomo', 兵庫津: 'hyogo', 尾道: 'onomichi', 堺: 'sakai', 大湊: 'ominato', 桑名: 'kuwana' };
 const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), town = G.towns[PORT_TOWN[m[1]]], site = town ? { c: town } : G.sites.find(s => s.n === m[1]); if (PORT_TOWN[m[1]] && !town) throw new Error('港町が無い: ' + m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
   let P = [ports[0].at]; const idx = [0], bad = [];
   for (let i = 1; i < ports.length; i++) { let q = seaPath(ports[i - 1].at, ports[i].at); if (!q) throw new Error('海でつながらない: ' + ports[i].n); q = q.filter((p, k) => k % 3 === 0 || k === q.length - 1);
@@ -317,7 +360,7 @@ const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'),
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し
    sea=海の航路（ports: 湊の名, 点の番号, 1=地図に拠点がある） */
-window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea, peaks })};\n`);
+window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea, peaks, mounts })};\n`);
 const wetRoad = roads.filter(r => r.k !== 9).map(r => [r.ja, r.p.filter(p => sdf(...p) < 0).length]).filter(x => x[1]);
 const hop = [...roads.filter(r => r.k !== 9), ...rivers].map(r => [r.ja, r.p.slice(1, r.k ? undefined : -6).filter((p, i) => crosses(r.p[i], p, -.3)).length]).filter(x => x[1]);
 const dry = rivers.filter(r => !/渡良瀬|鬼怒|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);
