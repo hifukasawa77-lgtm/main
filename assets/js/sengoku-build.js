@@ -56,6 +56,19 @@ function ground(){ if (field) return field; const f=ASSETS.img.mapLayerField; if
 const at=(x,y,ch)=>{ const g=ground(); if (!g) return ch?0:200; return g[(clamp(Math.round(y),0,940)*1672+clamp(Math.round(x),0,1671))*4+ch]; }, land=(x,y)=>at(x,y,0)>=129, coast=(x,y)=>(at(x,y,0)-129)/8;
 function steep(x,y,r=5){ let s=0,n=0; for (let a=-r;a<=r;a+=2) for (let b=-r;b<=r;b+=2) if (land(x+a,y+b)){ s+=at(x+a,y+b,1); n++; } return n?s/n:0; }
 function groundType(x,y){ const s=steep(x,y); return s>135?'yamajiro':s>45?'hirayamajiro':coast(x,y)<6?'umajiro':'hirajiro'; }
+/* つくった湊町へも船が寄るよう、いちばん近い船路から町の前の海まで枝の船路を引く（海の上だけを通る） */
+const lanesOf={};
+function lane(t){
+  const key=[t.id,t.x,t.y].join(); if (key in lanesOf) return lanesOf[key]; const N=window.SENGOKU_NETWORK; if (!ground()||!N||!N.sea) return null;
+  const GW=1672, GH=941, sea=i=>field[i*4]<126, goal=new Uint8Array(GW*GH); for (const l of N.sea) l.p.forEach((p,i)=>{ const q=l.p[i+1]||p; for (let k=0;k<=8;k++) goal[Math.round(p[1]+(q[1]-p[1])*k/8)*GW+Math.round(p[0]+(q[0]-p[0])*k/8)]=1; });
+  let s=-1, bd=1e9; for (let y=-9;y<=9;y++) for (let x=-9;x<=9;x++){ const X=Math.round(t.x)+x, Y=Math.round(t.y)+y, d=Math.hypot(x,y); if (X<1||Y<1||X>=GW-1||Y>=GH-1||d>=bd) continue; const i=Y*GW+X; if (field[i*4]<118){ bd=d; s=i; } } if (s<0) return lanesOf[key]=null;
+  const D=new Float32Array(GW*GH).fill(1e9), P=new Int32Array(GW*GH).fill(-1), B=[[s]]; D[s]=0; let end=-1;
+  for (let q=0;q<B.length&&end<0;q++) for (const i of B[q]||[]){ if (Math.floor(D[i])!==q) continue; if (goal[i]){ end=i; break; } const x=i%GW, y=i/GW|0; for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ const X=x+dx, Y=y+dy; if ((!dx&&!dy)||X<1||Y<1||X>=GW-1||Y>=GH-1) continue; const j=Y*GW+X; if (!sea(j)||(dx&&dy&&(!sea(y*GW+X)||!sea(Y*GW+x)))) continue; const c=D[i]+Math.hypot(dx,dy)*(field[j*4]>104?3:1.2); if (c<D[j]){ D[j]=c; P[j]=i; const k=Math.floor(c); (B[k]=B[k]||[]).push(j); } } }
+  if (end<0) return lanesOf[key]=null; const all=[]; for (let j=end;j>=0;j=P[j]) all.push([j%GW,j/GW|0]); let p=all.filter((_,i)=>i%2===0||i===all.length-1); if (p.length<2) p=[p[0],[p[0][0]+.5,p[0][1]]];
+  for (let k=0;k<6;k++) p=p.map((a,i)=>{ if (!i||i===p.length-1) return a; const m=[(p[i-1][0]+a[0]*2+p[i+1][0])/4,(p[i-1][1]+a[1]*2+p[i+1][1])/4]; return at(m[0],m[1],0)<120?m:a; });
+  return lanesOf[key]={ja:'',en:'',town:t.id,p,ports:[[t.jp,p.length-1,1]]};
+}
+const portTowns=st=>st&&st.build&&Array.isArray(st.build.towns)?st.build.towns.filter(t=>t.kind==='port'):[], lanes=st=>portTowns(st).map(lane).filter(Boolean), lanesKey=st=>portTowns(st).map(t=>t.id+','+t.x+','+t.y).join(';')+(field?1:0);
 function nearest(st,x,y,own){ let b=[null,1e9]; DATA.provinces.forEach(p=>{ if (!st.provinces[p.id]||(own&&st.provinces[p.id].owner!==me(st))) return; const c=px(p.id), d=Math.hypot(c[0]-x,c[1]-y); if (d<b[1]) b=[p.id,d]; }); return b; }
 /* 手を結んでいない家か（MapScene._isFoe と同じ見方） */
 const foe=(st,o)=>{ const m=me(st); if (!o||o===m) return false; const d=getDip(st,m,o); return !(d.ally||d.married||(d.vassalUntil||0)>st.turn||d.truceUntil>=st.turn||(st.daimyo[o]&&st.daimyo[o].vassalOf===m)||(st.daimyo[m]&&st.daimyo[m].vassalOf===o)); };
@@ -159,8 +172,8 @@ const puff=(x,X,Y,r,a,c='196,176,140')=>{ const g=x.createRadialGradient(X,Y,0,X
 function site(x,key,town,X,Y,w,p,t,o={}){
   const A=art(key,town), h=A?w*A.h/A.w:w*.6, L=X-w/2, T0=Y-h/2, sq=o.sq||1, now=calm()?1.3:t; if (!A) return false; x.save(); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
   const g0=ease(p/.1), q=town?clamp((p-.12)/.88,0,1):clamp((p-.1)/.9,0,1); if (p<1&&!town&&key!=='umajiro') puff(x,X,Y+h*.18,w*.5,.35*g0,'140,118,80');
-  if (A.bare&&p<1){ x.globalAlpha=o.raze?1:g0; x.drawImage(A.bare,L,T0,w,h); x.globalAlpha=1; } else if (town&&p<1){ x.save(); x.translate(X,Y); x.scale(1,h/w); puff(x,0,0,w*.52,.6*g0,'150,128,88'); x.restore(); }
-  const R=town?q*1.1:q*1.02; if (q>0) x.drawImage(cutTo(A.full,A,p>=1?2:R,0),L,T0,w,h); if (p<1&&q>0||p>.06&&p<.12) x.drawImage(cutTo(A.frame,A,R,town?.16:.17),L,T0,w,h);
+  if (A.bare&&p<1){ x.globalAlpha=o.raze?1:g0; x.drawImage(SengokuSnow.img(A.bare),L,T0,w,h); x.globalAlpha=1; } else if (town&&p<1){ x.save(); x.translate(X,Y); x.scale(1,h/w); puff(x,0,0,w*.52,.6*g0,'150,128,88'); x.restore(); }
+  const R=town?q*1.1:q*1.02; if (q>0) x.drawImage(cutTo(SengokuSnow.img(A.full),A,p>=1?2:R,0),L,T0,w,h); if (p<1&&q>0||p>.06&&p<.12) x.drawImage(cutTo(A.frame,A,R,town?.16:.17),L,T0,w,h);
   if (p<1){
     if (p<.16&&!o.raze){ const a=ease(p/.02+.35)*(1-ease((p-.12)/.04)); x.globalAlpha=a; const P=[[.12,.62],[.5,.42],[.88,.62],[.5,.9]].map(v=>[L+w*v[0],T0+h*v[1]]); x.strokeStyle='#efe2bf'; x.lineWidth=Math.max(.3,w*.004); x.beginPath(); P.forEach((v,i)=>x[i?'lineTo':'moveTo'](v[0],v[1]-w*.03/sq)); x.closePath(); x.stroke(); P.forEach(v=>{ x.strokeStyle='#8b6238'; x.lineWidth=w*.009; x.beginPath(); x.moveTo(v[0],v[1]); x.lineTo(v[0],v[1]-w*.05/sq); x.stroke(); }); x.globalAlpha=1; }
     if (o.work!==false){ const s=w*(o.big?.058:.075), n=o.big?14:5; for (let i=0;i<n;i++){ const sp=.055+.03*rnd(i), l=(rnd(i+20)+now*sp)%2, back=l>1, u=back?2-l:l, ham=i%3===2, hx=ham?L+w*(.2+.6*rnd(i+4)):L+w*(.04+.92*u), hy=T0+h*(ham?clamp(1-R*.8,.45,.94):.86+.14*rnd(i+11)); x.save(); x.translate(hx,hy); x.scale(1,1/sq); man(x,0,0,s,back?-1:1,now+i*1.7,ham?2:i%2,i); x.restore(); }
@@ -180,7 +193,7 @@ function badge(ctx,X,Y,w,p,col){ const r=IS_TOUCH?30:22; ctx.beginPath(); ctx.ar
 function drawMap(ctx,scene){
   const st=scene.state, b=st.build, z=scene.cam.zoom; let n=0; if (b&&b.works) for (const w of b.works){
     const s=scr(scene,w.x,w.y), C=MAP.clip; if (s.x<C.x-160||s.x>C.x+C.w+160||s.y<C.y-160||s.y>C.y+C.h+160) continue; n++; const p=shownP(scene,w), key=keyOf(w), town=w.kind==='town'||w.kind==='grow'; let up=34;
-    if (z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6&&!(w.kind==='raze'&&z<MAP_CASTLE_GRAPHIC_ZOOM_THRESHOLD)&&!(w.travel>0)){ const q=scene._mapPx(), W0=town?15*q.k:mapSize(scene,key); ctx.save(); scene._camApply(ctx); const ok=site(ctx,key,town,q.x+w.x*q.k,q.y+w.y*q.k,W0,p,scene.t,{sq:MAP_VERTICAL_STRETCH,raze:w.kind==='raze'}); ctx.restore(); if (ok){ const A=art(key,town); up=W0*A.h/A.w/2*z*MAP_VERTICAL_STRETCH+34; } }
+    if (z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6&&!(w.kind==='raze'&&z<MAP_CASTLE_GRAPHIC_ZOOM_THRESHOLD)&&!(w.travel>0)){ const q=scene._mapPx(), W0=town?15*q.k:mapSize(scene,key); ctx.save(); scene._camApply(ctx); SengokuSnow.at(scene,w.x,w.y); const ok=site(ctx,key,town,q.x+w.x*q.k,q.y+w.y*q.k,W0,p,scene.t,{sq:MAP_VERTICAL_STRETCH,raze:w.kind==='raze'}); SengokuSnow.off(); ctx.restore(); if (ok){ const A=art(key,town); up=W0*A.h/A.w/2*z*MAP_VERTICAL_STRETCH+34; } }
     else if (w.travel>0&&z>=1){ const c=DATA.provById[w.from]&&px(w.from); if (c){ const u=clamp((w.way-w.travel+.35)/(w.way+.35),0,1), a=scr(scene,c[0],c[1]), P=[a.x+(s.x-a.x)*u,a.y+(s.y-a.y)*u]; ctx.save(); ctx.setLineDash([8,8]); ctx.strokeStyle='rgba(248,226,170,.75)'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(s.x,s.y); ctx.stroke(); ctx.restore(); for (let i=0;i<4;i++) man(ctx,P[0]-i*17*Math.sign(s.x-a.x||1),P[1]+(i%2)*6,32,s.x>=a.x?1:-1,(calm()?1:scene.t)+i,i%2,i); } }
     if (w.kind==='raze') up=Math.max(up,30); badge(ctx,s.x,s.y-up,w,w.done/w.total,w.kind==='raze'?'#f0a08a':town?'#a9dcf0':'#e8c07a'); T(ctx,w.name+'　あと'+left(w)+'か月',s.x,s.y-up-46,{size:IS_TOUCH?28:24,weight:'bold',color:'#f8efd8',align:'center',shadow:true}); (scene._buildHit=scene._buildHit||{})[w.id]=[s.x,s.y-up];
   }
@@ -256,5 +269,5 @@ function draw(ctx,scene){
 }
 /* 出来上がった城や町を、ほかの窓が閉じてから一つずつ見せる */
 function ask(scene){ const q=scene._buildDone; if (!q||!q.length||scene.overlay||scene.state.awaitingFinalize) return false; open(scene,{v:'view',w:q.shift()}); SFX.play('advice'); return true; }
-window.SengokuBuild={SCALE,TOWN,TOWN_COST,GROUND,MAX_WORKS,MAX_CASTLES,sync,clear,refresh,rec,why,plan,start,stop,raze,razeWhy,razeCost,razable,grow,monthly,away,razing,builders,groundType,steep,coast,nearest,px,suggest,clean,site,art,shownP,target,drawMap,tap,toMap,placeButtons,open,buttons,draw,ask,get current(){ return current; }};
+window.SengokuBuild={SCALE,TOWN,TOWN_COST,GROUND,MAX_WORKS,MAX_CASTLES,sync,clear,refresh,rec,why,plan,start,stop,raze,razeWhy,razeCost,razable,grow,monthly,away,razing,builders,groundType,steep,coast,lanes,lanesKey,nearest,px,suggest,clean,site,art,shownP,target,drawMap,tap,toMap,placeButtons,open,buttons,draw,ask,get current(){ return current; }};
 })();

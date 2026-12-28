@@ -46,7 +46,7 @@ const FAULTS = [
   ['雨でも火がつく', KE, "WET.includes(b.weather)?'雨や雪で火", "false?'雨や雪で火", 17], ['火が広がらない', KE, "'forest'?.95:.5", "'forest'?0:0", 17], ['潜んだ隊が狙われる', 'sengoku.html', "&& !s._lurk).forEach(a=>{", ").forEach(a=>{", 17], ['伏兵が出ない', 'sengoku.html', 'SengokuKei.spring(this, game);', '0;', 17], ['見破られても機が増えない', KE, 'else { K.ki[foeSide(side)]=', 'else { K.ki.none=', 17], ['敵が計を使わない', KE, 'auto(b,game,b.aiSide,.4)', '0', 17], ['鎖の船が動く', 'sengoku.html', 'if (e._chainT>0) return;', '', 17], ['隙が効かない', 'sengoku.html', 'commandAtk*=1.35; // 偽退却', 'commandAtk*=1; // 偽退却', 17],
   ['地図の描き足しが動かない', GL, "cv.getContext('webgl',", "cv.getContext('webgl-x',", 1],
   ['川と街道のデータが届かない', NET, 'window.SENGOKU_NETWORK=', 'window.SENGOKU_NETWORK_X=', 2],
-  ['川が水色に戻る', HT, '#355a56', '#38bdf8', 2],
+  ['川が水色に戻る', '/assets/js/sengoku-river.js', "'rgba(76,112,100,.80)'", "'rgba(56,189,248,.95)'", 2],
   ['川が海へ突き出す', HT, 'window.SengokuMapGL.drawSea(ctx);', ';', 2],
   ['湊が山奥にある', HT, /sakata_port:\[\d+,\d+\], hakata/, 'sakata_port:[1632,458], hakata', 9],
   ['拠点が海の上にある', HT, /chihaya_kouzan:\[915,914\],/, 'chihaya_kouzan:[1019,979],', 9],
@@ -194,7 +194,7 @@ async function run(browser, fault, quiet, only) {
     const wet = r.none ? 1e9 : await p.evaluate(async P => { const im = new Image(); im.src = 'assets/sengoku/map/terrain-field.webp'; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const D = x.getImageData(0, 0, c.width, c.height).data, k = c.width / 1672; let n = 0; for (let i = 1; i < P.length; i++) for (let j = 0; j <= 8; j++) { const X = Math.round((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * j / 8) * k), Y = Math.round((P[i - 1][1] + (P[i][1] - P[i - 1][1]) * j / 8) * k); if (D[(Y * c.width + X) * 4] > 130) n++; } return n; }, r.p);
     if (calm) say(10, Math.min(r.move, r.move2) < .2 && r.moved === 0, '「動きを減らす」では波も船も止まる', `波の変化 ${(r.move ?? 0).toFixed(2)} 動いた船 ${r.moved}`);
     else { say(10, r.move > 1.2 && r.move2 > 1.2 && r.landMove < .05, '海の波が動き続け、陸は動かない', `海の変化 ${(r.move ?? 0).toFixed(1)}→${(r.move2 ?? 0).toFixed(1)} 陸 ${((r.landMove ?? 0) * 100).toFixed(1)}%`);
-      const must = ['松前', '酒田湊', '小木', '福浦', '柴山', '温泉津', '下関', '兵庫津', '大坂'], at = must.map(n => r.names.indexOf(n)); say(10, at.every((v, i) => v >= 0 && (!i || v > at[i - 1])) && at[0] === 0 && at[8] === r.ports - 1 && r.legs.every(l => l[1] < 2.4), '船路が松前から下関を回って大坂まで、北前船の湊を順にたどる', r.names.join('→') + ' 遠回り: ' + (r.legs.filter(l => l[1] >= 2.4).map(l => l[0]).join() || 'なし')); say(10, wet === 0 && r.ports >= 15 && r.moved >= r.ships * .5, '船路が海だけを通り、船が進む', `湊${r.ports} 陸に触れる点${wet} 動いた船${r.moved}/${r.ships}`); }
+      const must = ['松前', '酒田湊', '小木', '福浦', '柴山', '温泉津', '下関', '兵庫津', '大坂', '堺'], at = must.map(n => r.names.indexOf(n)); say(10, at.every((v, i) => v >= 0 && (!i || v > at[i - 1])) && at[0] === 0 && at[9] === r.ports - 1 && r.legs.every(l => l[1] < 2.4), '船路が松前から下関を回って大坂・堺まで、北前船の湊を順にたどる', r.names.join('→') + ' 遠回り: ' + (r.legs.filter(l => l[1] >= 2.4).map(l => l[0]).join() || 'なし')); say(10, wet === 0 && r.ports >= 15 && r.moved >= r.ships * .5, '船路が海だけを通り、船が進む', `湊${r.ports} 陸に触れる点${wet} 動いた船${r.moved}/${r.ships}`); }
     await done(p);
   })());
   if (want(11)) jobs.push((async () => {

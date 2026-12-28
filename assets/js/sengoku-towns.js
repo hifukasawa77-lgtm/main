@@ -125,7 +125,7 @@ function photo(key,w){
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
   let i=0; while (i+1<p.mip.length&&p.mip[i+1].width>=w) i++; return p.mip[i];
 }
-function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=photo(key,w*Math.hypot(m.a,m.b)); if (!c) return; const h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
+function drawArt(ctx,key,x,y,w){ const m=ctx.getTransform(), c=SengokuSnow.img(photo(key,w*Math.hypot(m.a,m.b))); if (!c) return; const h=w*(c.naturalHeight||c.height)/(c.naturalWidth||c.width); ctx.drawImage(c,x-w/2,y-h/2,w,h); }
 
 /* ---- 地図 ---- 町と関所は、ほかの拠点と同じ150%から見せる。名は200%から */
 const SIZE=15, CSIZE=26, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
@@ -141,14 +141,15 @@ const CASTLE_FOOT=[-1.4,5.1], sizeOf=t=>t.kind==='castle'?CSIZE:SIZE;
 function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); return {x:c[0]+CASTLE_FOOT[0],y:c[1]+CASTLE_FOOT[1]}; }
 const whereTown=(scene,t)=>where(scene,spotOf(scene,t),sizeOf(t));
 function where(scene,o,size){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+o.x*q.k,q.y+o.y*q.k); s.w=size*q.k*scene.cam.zoom; return s; }
+const snowAt=(scene,s)=>{ const p=scene._screenToWorld(s.x,s.y); SengokuSnow.atWorld(scene,p.x,p.y); };
 const seen=s=>{ const C=MAP.clip; return s.x>C.x-s.w&&s.x<C.x+C.w+s.w&&s.y>C.y-s.w&&s.y<C.y+C.h+s.w; };
 function label(ctx,z,txt,x,y,col){ const f=clamp(10+z*.75,16,24); ctx.font='700 '+f+'px "Hiragino Mincho ProN","Yu Mincho",serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=f*.24; ctx.lineJoin='round'; ctx.strokeStyle='rgba(16,14,8,.85)'; ctx.strokeText(txt,x,y); ctx.fillStyle=col; ctx.fillText(txt,x,y); }
 function gatesOn(st){ return Object.keys(st.provinces).filter(pid=>DATA.provById[pid]&&built(st,pid)); }
 function drawMap(ctx,scene){
   const z=scene.cam.zoom; if (!shown(z)) return 0; const st=scene.state, me=st.playerDaimyo, named=z>=zoomFromPct(NAME_PCT)-1e-6; let n=0; ctx.save();
-  for (const t of TOWNS){ if (!ok(st,t.pid)) continue; const s=whereTown(scene,t); if (!seen(s)) continue; n++; drawArt(ctx,artOf(t),s.x,s.y,s.w); if (named) label(ctx,z,t.jp,s.x,s.y+s.w*(t.kind==='castle'?.36:.37),st.provinces[t.pid].owner===me?KIND[t.kind].col:'#e9e4d4'); }
-  for (const m of smiths()){ const s=where(scene,smithSpot(scene,m),SMSIZE); if (!seen(s)) continue; n++; drawArt(ctx,'smith',s.x,s.y,s.w); }
-  for (const pid of gatesOn(st)){ const s=where(scene,gateSpot(scene,pid),GSIZE); if (!seen(s)) continue; n++; const on=ownGate(st,pid); drawArt(ctx,on?'gate':'gate:shut',s.x,s.y,s.w); if (named) label(ctx,z*.8,SITES[pid]?SITES[pid].jp:'関所',s.x,s.y+s.w*.4,st.provinces[pid].owner===me?(on?'#ffe9b4':'#b9b3a0'):'#e9e4d4'); }
+  for (const t of TOWNS){ if (!ok(st,t.pid)) continue; const s=whereTown(scene,t); if (!seen(s)) continue; n++; snowAt(scene,s); drawArt(ctx,artOf(t),s.x,s.y,s.w); SengokuSnow.off(); if (named) label(ctx,z,t.jp,s.x,s.y+s.w*(t.kind==='castle'?.36:.37),st.provinces[t.pid].owner===me?KIND[t.kind].col:'#e9e4d4'); }
+  for (const m of smiths()){ const s=where(scene,smithSpot(scene,m),SMSIZE); if (!seen(s)) continue; n++; snowAt(scene,s); drawArt(ctx,'smith',s.x,s.y,s.w); SengokuSnow.off(); }
+  for (const pid of gatesOn(st)){ const s=where(scene,gateSpot(scene,pid),GSIZE); if (!seen(s)) continue; n++; const on=ownGate(st,pid); snowAt(scene,s); drawArt(ctx,on?'gate':'gate:shut',s.x,s.y,s.w); SengokuSnow.off(); if (named) label(ctx,z*.8,SITES[pid]?SITES[pid].jp:'関所',s.x,s.y+s.w*.4,st.provinces[pid].owner===me?(on?'#ffe9b4':'#b9b3a0'):'#e9e4d4'); }
   ctx.restore(); return n;
 }
 /* 鉄砲鍛冶（国友・雑賀）は鍛冶町として描く。名札と押したときの窓は、これまでの拠点のまま */
