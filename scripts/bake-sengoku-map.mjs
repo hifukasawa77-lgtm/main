@@ -23,8 +23,10 @@ const SRC = path.join(ROOT, 'assets/sengoku/gpt/sengoku-japan-map-user-v2.webp')
 const OUT = path.join(ROOT, 'assets/sengoku/map');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const page = await browser.newPage(); page.on('console', m => console.log(m.text()));
+const win = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'assets/js/sengoku-lakes.js'), 'utf8'))(win); // もとの絵に無い湖（諏訪湖・浜名湖など）
+const lakes = []; for (const o of win.SengokuLakes.LIST) if (o.p) for (let y = Math.floor((o.y - o.ry - 5) * 2); y <= (o.y + o.ry + 5) * 2; y++) for (let x = Math.floor((o.x - o.rx - 5) * 2); x <= (o.x + o.rx + 5) * 2; x++) lakes.push([x, y, +win.SengokuLakes.dist(x / 2, y / 2, [o]).toFixed(3)]);
 const flat = Buffer.from(await plains(page)).toString('base64');
-const res = await page.evaluate(async ([src, flat]) => {
+const res = await page.evaluate(async ([src, flat, lakes]) => {
   const im = new Image(); im.src = src; await im.decode();
   const W = im.width * 2, H = im.height * 2, N = W * H;
   const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
@@ -54,6 +56,7 @@ const res = await page.evaluate(async ([src, flat]) => {
   // 元の絵では関門海峡が数画素ぶん陸でつながっている。本州と九州の間を細く開ける（元絵の画素で x,y の折れ線。幅は約4画素）
   const KANMON = [[246, 587], [251, 588.4], [256, 588.6], [261, 588]], HW = 2;
   for (let y = 1160; y < 1192; y++) for (let x = 480; x < 536; x++) { let d = 99; for (let k = 1; k < KANMON.length; k++) { const [ax, ay] = KANMON[k - 1], [bx, by] = KANMON[k], u = bx - ax, v = by - ay, t = Math.max(0, Math.min(1, ((x / 2 - ax) * u + (y / 2 - ay) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x / 2 - ax - u * t, y / 2 - ay - v * t)); } const i = y * W + x; f[i] = Math.min(f[i], Math.max(-1, (d - HW) / 1.5)); }
+  for (const [x, y, d] of lakes) { const i = y * W + x; if (d < 3) f[i] = Math.min(f[i], Math.max(-1, d / 1.5)); }
   // 海岸線までの距離（副画素の精度を f の傾きから持たせる）
   const INF = 1e9;
   const edt = (inside) => {
@@ -82,7 +85,8 @@ const res = await page.evaluate(async ([src, flat]) => {
   };
   const bad = new Float32Array(N); for (let i = 0; i < N; i++) bad[i] = sdf[i] > 2.6 && raw[i] < 0.05 ? -1 : 0;
   const clean = blur(bad, 4);
-  const land = spread(i => sdf[i] > 2.6 && raw[i] > 0.12 && clean[i] > -0.02, true), sea = spread(i => sdf[i] < -2.2, false);
+  const land = spread(i => sdf[i] > 2.6 && raw[i] > 0.12 && clean[i] > -0.02, true), sea = spread(i => sdf[i] < -2.2 && raw[i] < 0, false);
+  { const o = (1088 * W + 1715) * 4; for (const [x, y, d] of lakes) if (d < 4) for (let c = 0; c < 3; c++) sea[(y * W + x) * 4 + c] = sea[o + c]; } // 足した湖は海から遠く、延ばした海の色が濁る。琵琶湖の水の色にそろえる
   // 山らしさ（緑が濃く暗い）と起伏（明るさの大きなうねり）
   let mt = new Float32Array(N), lum = new Float32Array(N);
   for (let i = 0; i < N; i++) { const r = land[i * 4], g = land[i * 4 + 1], b = land[i * 4 + 2]; const l = r * .3 + g * .59 + b * .11; lum[i] = l; mt[i] = Math.max(0, Math.min(1, (g * 1.04 - r) / 26)) * Math.max(0, Math.min(1, (150 - l) / 45)); }
@@ -103,7 +107,7 @@ const res = await page.evaluate(async ([src, flat]) => {
   for (let i = 0; i < N; i++) { field[i * 4] = 128 + sdf[i] * 4; field[i * 4 + 1] = mt[i] * 255; field[i * 4 + 2] = 128 + (l1[i] - l8[i]) * 1.6; field[i * 4 + 3] = 255; }
   const enc = async (data, w, h, q) => { const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(data, W, H), 0, 0); let o = c; if (w !== W) { o = new OffscreenCanvas(w, h); const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); } const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   return { 'terrain-land.webp': await enc(land, W, H, .9), 'terrain-sea.webp': await enc(sea, W / 4, H / 4 | 0, .95), 'terrain-field.webp': await enc(field, W, H, .95) };
-}, ['data:image/webp;base64,' + fs.readFileSync(SRC).toString('base64'), flat]);
+}, ['data:image/webp;base64,' + fs.readFileSync(SRC).toString('base64'), flat, lakes]);
 await browser.close();
 fs.mkdirSync(OUT, { recursive: true });
 for (const [n, b] of Object.entries(res)) { const buf = Buffer.from(b, 'base64'); fs.writeFileSync(path.join(OUT, n), buf); console.log(n, (buf.length / 1024 | 0) + 'KB'); }

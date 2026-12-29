@@ -5,7 +5,7 @@
 (()=>{
 'use strict';
 const D=window.SENGOKU_HAMLETS||{joka:{},mura:[],paths:{}}, DIR='assets/sengoku/scenes/site-', V='?v=2', pics={}, live={};
-const FROM=150, JOKA=13.5, CELL=2.35 /* 町家一枠の幅（画素） */, MURA=9.5, hash=s=>{ let h=7; for (const c of String(s)) h=(h*31+c.charCodeAt(0))>>>0; return h; }, hyp=Math.hypot;
+const FROM=150, JOKA=13.5, CELL=2.35 /* 町家一枠の幅（画素） */, MURA=9.5, KEEP=.7 /* 村の数 */, hash=s=>{ let h=7; for (const c of String(s)) h=(h*31+c.charCodeAt(0))>>>0; return h; }, hyp=Math.hypot;
 
 /* ---- 城の絵 ---- 石垣と天守の城は安土のころから。山の上の城は、峰を削った土の城の絵にする */
 const PEAK=/^(七尾|岩殿|観音寺|月山富田|吉田郡山|小谷|岩村|稲葉山|岐阜)城$/, YAMA=['mapCastleYama1','mapCastleYama2','mapCastleYama3'];
@@ -117,7 +117,10 @@ function chooseVillages(scene,B){
   const N=window.SENGOKU_NETWORK, C=[], out=[];
   for (let y=20;y<930;y+=3) for (let x=30;x<1650;x+=3){ const l=land(x,y); if (l[0]<3.4||l[1]>.21) continue; let ok=true; for (const [u,w] of [[-5,0],[5,0],[0,-3.6],[0,3.6]]){ const q=land(x+u,y+w); if (q[0]<2||q[1]>.27){ ok=false; break; } } if (!ok||B.some(b=>gap(x,y,4.4,3.2,b)<1.06)) continue;
     const rv=lineGap(N.rivers,x,y,5.4); if (rv<5.4) continue; const rd=lineGap(N.roads,x,y,3.4); if (rd<3.4) continue; C.push([x,y,Math.abs(rd-5.5)*.28+(hash(x+':'+y)%100)/22]); }
-  C.sort((a,b)=>a[2]-b[2]); for (const c of C) if (out.every(o=>hyp(o[0]-c[0],(o[1]-c[1])*1.2)>(sparse(c)&&sparse(o)?40:13))) out.push([c[0],c[1],1+hash(c[0]*7+c[1])%3]); return out.sort((a,b)=>a[0]-b[0]);
+  C.sort((a,b)=>a[2]-b[2]); for (const c of C) if (out.every(o=>hyp(o[0]-c[0],(o[1]-c[1])*1.2)>(sparse(c)&&sparse(o)?40:13))) out.push([c[0],c[1],1+hash(c[0]*7+c[1])%3]);
+  // 混んでいる所から順に外して、置ける数の7割にする（2026-12-29 深澤指示「村が多いので3割減らして」）
+  const n=Math.round(out.length*KEEP), D=(a,b)=>hyp(a[0]-b[0],(a[1]-b[1])*1.2); while (out.length>n){ let w=0, m=1e9; out.forEach((a,i)=>{ const d=out.filter(b=>b!==a).map(b=>D(a,b)).sort((p,q)=>p-q), v=d[0]+d[1]*.5+d[2]*.25; if (v<m){ m=v; w=i; } }); out.splice(w,1); }
+  return out.sort((a,b)=>a[0]-b[0]);
 }
 /* 砦から、いちばん楽に街道へ出られる道をたどる（海は通れず、山と川はきらう） */
 function choosePath(s){
@@ -171,7 +174,7 @@ function drawMap(ctx,scene){
   // 遊んでいるうちに建った城や町に掛かる村・城下は引っこめる
   const made=window.SengokuTowns.TOWNS.filter(t=>/^made_/.test(t.id)).map(t=>[t.x,t.y,7,5]), M=made.slice(); for (const pid in st.provinces) if (DATA.provById[pid]&&!D.joka[pid]&&!hasTown(pid)){ const c=scene._castlePx(pid), t=townOf(scene,pid); M.push([c[0],c[1],8,6]); if (t){ t.h.forEach(h=>M.push([h[0],h[1],1.2,.9])); if (t.mode==='near') M.push([t.x,t.y,5.8,4]); } }
   for (const v of D.mura) if (!M.some(b=>gap(v[0],v[1],4,2.8,b)<1)) n+=put(ctx,scene,'mura'+v[2],v[0],v[1],MURA);
-  for (const pid in st.provinces){ if (!DATA.provById[pid]||(!sub&&getCastleClass(pid)==='shijo')||SengokuBuild.razing(st,pid)) continue; const t=townOf(scene,pid); if (t) n+=drawTown(ctx,scene,t,made); }
+  if (window.SengokuTowns.near(scene.cam.zoom)) for (const pid in st.provinces){ if (!DATA.provById[pid]||(!sub&&getCastleClass(pid)==='shijo')||SengokuBuild.razing(st,pid)) continue; const t=townOf(scene,pid); if (t) n+=drawTown(ctx,scene,t,made); }
   ctx.restore(); return n;
 }
 window.SengokuHamlets={LAY,castleKey,near,reach,setback,isBig,touch,river,crest,photo,plan,townOf,pathOf,forts,hasTown,land,field,blockers,gap,drawPaths,drawMap,drawTown,CELL,MURA,FROM,VS,data:D};
