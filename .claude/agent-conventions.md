@@ -91,6 +91,7 @@ SWが理由を消す／0%で永久に待つ）。だから完了の定義は「�
 | `kotonoha.html` / `kotonoha-lang.js`（ことのは・自作言語の学習環境） | `node scripts/verify-kotonoha.mjs`（`--inject` で故障注入10種／`--core-only` は言語コアのみでブラウザ不要） |
 | `hyakki.html` / `assets/hyakki/`（百鬼演武録） | `node scripts/verify-hyakki.mjs`（`--inject` で故障注入11種） |
 | `mahjong.html` / `assets/js/mahjong/**` / `assets/mahjong-table/`（AI麻雀） | `node scripts/verify-mahjong.mjs`（`--inject` で故障注入26種／`--core-only` はルールとAIだけ） |
+| `kart_racer.html` / `assets/kart/` / `scripts/kart/`（ターボカート・グランプリ） | `node scripts/verify-kart.mjs`（`--only=組` で分割。`--inject` で故障注入18種） |
 | `pinball.html` / `assets/pinball/` / `scripts/pinball-bake/`（NEON PINBALL） | `node scripts/verify-pinball.mjs`（焼いた絵と当たり判定のずれ。`--inject` で故障注入10種）＋ `node scripts/test-pinball.mjs` ＋ `node scripts/test-pinball-browser.mjs` |
 | `estate-tycoon.html` / `assets/block-baron/` / `scripts/estate-media/`（街区王） | `node scripts/verify-estate-tycoon.mjs`（`--only=core,art,ui` で分割、`--inject` で故障注入10種） |
 | `receipt-ocr.html` | `node scripts/verify-receipt-ocr.mjs`（OCRの精度に手を入れたら `--ocr` も） |

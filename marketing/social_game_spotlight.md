@@ -1832,7 +1832,7 @@ Free in your browser, no install required.
 ```
 🏎️ ターボカート・グランプリ
 
-オリジナルキャラのカートで3周レース。擬似3D三人称視点、ドリフトでミニターボ発動、ニトロ・オイル缶・スターショット等のアイテムでライバル5台を抜き去る
+写実的な3Dのオリジナルカートレース。世界9コースを8台で3周。ドリフトで加速をため、ニトロ・追尾ドローン・電磁パルスなど9種の道具で逆転。グランプリ3大会、ゴーストと競うタイムアタック、スマホ・ゲームパッド対応
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
@@ -1844,7 +1844,7 @@ Free in your browser, no install required.
 ```
 🏎️ Turbo Kart Grand Prix
 
-3-lap kart race with original characters, pseudo-3D third-person view — drift for mini-turbos and use items to pass 5 rivals
+An original kart racer in realistic 3D: 8 karts, 9 circuits around the world, drift boosts, 9 items, 3 cups, ghost time attack
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
@@ -1855,7 +1855,7 @@ Free in your browser, no install required.
 ### game-kart-racer-bsky-ja
 ```
 🏎️ ターボカート・グランプリ
-オリジナルキャラのカートで3周レース。擬似3D三人称視点、ドリフトでミニターボ発動、ニトロ・オイル缶・スターショット等のアイテムでライバル5台を抜き去る
+写実的な3Dのオリジナルカートレース。世界9コースを8台で3周。ドリフトで加速をため、ニトロ・追尾ドローン・電磁パルスなど9種の道具で逆転。グランプリ3大会、ゴーストと競うタイムアタック、スマホ・ゲームパッド対応
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
 #ブラウザゲーム #個人開発 #アクションゲーム
