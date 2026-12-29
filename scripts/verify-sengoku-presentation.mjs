@@ -289,7 +289,7 @@ async function run(browser, fault, quiet, only) {
       const sdf = (a, b) => (d[(Math.max(0, Math.min(N.h - 1, Math.round(b))) * N.w + Math.max(0, Math.min(N.w - 1, Math.round(a)))) * 4] - 128) / 8; // 海岸までの画素（+が陸）
       const px = a => [(a[0] - w.x) * k, (a[1] - y0) * k], sites = [], coast = [], sea = [], wet = [], hop = [];
       for (const m of RESOURCE_MARKERS.concat(RELIGIOUS_FORCES)) { if (isMarkerDeleted(m.id)) continue; const a = RELIGIOUS_FORCES.includes(m) ? religiousForcePoint(m) : resourceMarkerPoint(m), q = px(a), s = sdf(...q); sites.push([m.nameJP, q, 5.6 * k]);
-        if (/port|fishing|pirate/.test(m.kind || '') && s > 5) coast.push(m.nameJP + ' ' + s.toFixed(1)); if (s < 0) sea.push(m.nameJP + ' ' + s.toFixed(1)); }
+        if (/port|fishing|pirate/.test(m.kind || '') && s > 5) coast.push(m.nameJP + ' ' + s.toFixed(1)); if (s < 0 && m.kind !== 'scenic' /* 天橋立と松島は、もともと海の上の景勝地（場所は landmarks の検査が見る） */) sea.push(m.nameJP + ' ' + s.toFixed(1)); }
       DATA.provinces.forEach(q => { const a = provinceScreenPoint(q), n = castleNameForProvince(q); if (sdf(...px([a[0] - 5, a[1] + 9])) < 0) sea.push(n); sites.push([n, px([a[0] - 5, a[1] + 9]), 8.6 * k]); });
       const dist = (q, a, b) => { const X = b[0] - a[0], Y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * X + (q[1] - a[1]) * Y) / (X * X + Y * Y || 1))); return Math.hypot(q[0] - a[0] - X * t, q[1] - a[1] - Y * t); };
       for (const [n, q, R] of sites) for (const v of N.rivers) if (v.p.some((b, i) => i && dist(q, v.p[i - 1], b) < R * .5)) wet.push(n + '×' + v.ja);

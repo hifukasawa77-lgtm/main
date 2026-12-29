@@ -19,7 +19,7 @@ const INJECT = [
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id) || SengokuTowns.hides(this,marker)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
   ['三国湊を船着きから離す', TO, "'Mikuni',2,886.5,440.5", "'Mikuni',2,876.7,447.1", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
-  ['下田湊を書き忘れる', TO, "['shimoda','port'", "['shimoda','monzen'", 1], ['品川湊を江戸街に重ねる', TO, "'Shinagawa',2,1317.7,587.7", "'Shinagawa',2,1313.7,582.2", 1], ['厳島神社を本土へ戻す', HT, 'itsukushima_jinja:[486,843]', 'itsukushima_jinja:[500,843]', 1],
+  ['下田湊を書き忘れる', TO, "['shimoda','port'", "['shimoda','monzen'", 1], ['品川湊を江戸街に重ねる', TO, "'Shinagawa',2,1317.7,587.7", "'Shinagawa',2,1313.7,582.2", 1], ['厳島神社を本土へ戻す', HT, 'itsukushima_jinja:[486,848]', 'itsukushima_jinja:[455,848]', 1],
   ['交易の相場を描くたびに引き直す', HT, 'const market = st.tradeMarket.v;', 'const market = 0.75 + srand(st)*0.5;', 2], ['交易の釦に古い額を出す', HT, "（利益 '+ts.tradeValue", "（利益 '+(ts.tradeValue+9)", 2], ['今川の家紋を外す', HT, "imagawa:'imagawa mogami", "imagawa:'mogami", 1], ['毛利の家紋を外す', HT, "mori:'mori nikaho'", "mori:'nikaho'", 1], ['家紋の絵の名を間違える', HT, "tatemokko:'takigawa'", "tatemoko:'takigawa'", 1], ['土岐家に斎藤家の紋を出す', HT, "'土岐' ? 'toki' : clanId", "'土岐' ? 'saito' : clanId", 1],
   ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],

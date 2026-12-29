@@ -38,9 +38,9 @@ function lineGap(L,x,y,stop){ let m=99; for (const o of L){ const p=o.p; for (le
 function blockers(scene,st){
   const B=[], T=window.SengokuTowns, G=window.SengokuBounty;
   DATA.provinces.forEach(p=>{ const c=scene._castlePx(p.id), big=castleKey(castleTypeForProvince(p.id,st.provinces[p.id]),castleNameForProvince(p)); B.push([c[0],c[1],big?10.5:7,big?7:6,p.id]); });
-  RESOURCE_MARKERS.forEach(m=>{ if (!isMarkerDeleted(m.id)&&!T.covers(m.id)){ const c=px(scene,resourceMarkerPoint(m)); B.push([c[0],c[1],5,5]); } });
-  RELIGIOUS_FORCES.forEach(m=>{ if (!isMarkerDeleted(m.id)){ const c=px(scene,religiousForcePoint(m)); B.push([c[0],c[1]+2,5,5]); } });
-  T.TOWNS.forEach(t=>{ if (t.kind==='castle'&&t.id!=='kyo') return; const s=T.spotOf(scene,t); B.push(t.id==='kyo'?[s.x,s.y,12,9]:[s.x,s.y,7.5,5.5]); }); Object.values(T.SITES).forEach(g=>B.push([g.x,g.y,4.5,3.5])); if (G) G.GOODS.forEach(g=>B.push([g.x,g.y,7,5]));
+  RESOURCE_MARKERS.forEach(m=>{ if (!isMarkerDeleted(m.id)&&!T.covers(m.id)){ const c=px(scene,resourceMarkerPoint(m)); B.push(LANDMARK_ART[m.id]?[c[0],c[1]+1,8,5]:[c[0],c[1],5,5]); } });
+  RELIGIOUS_FORCES.forEach(m=>{ if (!isMarkerDeleted(m.id)){ const c=px(scene,religiousForcePoint(m)); B.push(LANDMARK_ART[m.id]?[c[0],c[1]+2,8,5]:[c[0],c[1]+2,5,5]); } });
+  T.TOWNS.forEach(t=>{ if (t.kind==='castle'&&t.id!=='kyo') return; const s=T.spotOf(scene,t); B.push(t.id==='kyo'?[s.x,s.y,9,7]:[s.x,s.y,7.5,5.5]); }); Object.values(T.SITES).forEach(g=>B.push([g.x,g.y,4.5,3.5])); if (G) G.GOODS.forEach(g=>B.push([g.x,g.y,7,5]));
   (window.SENGOKU_NETWORK.mounts||[]).forEach(m=>{ const p=m.p||[m.x,m.y]; if (p[0]!==undefined) B.push([p[0],p[1],6,5]); });
   return B;
 }
