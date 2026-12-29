@@ -53,9 +53,9 @@ const res = await page.evaluate(async ([src, flat, lakes]) => {
     while (sp) { const p = st[--sp]; q++; if (q <= 60) mem.push(p); const x = p % W; for (const j of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (j >= 0 && j < N && !lab[j] && (f[j] > 0) === land) { lab[j] = n; st[sp++] = j; } }
     if (q <= 60 && (land ? q < 14 : true)) for (const p of mem) f[p] = land ? -0.2 : 0.2;
   }
-  // 元の絵では関門海峡が数画素ぶん陸でつながっている。本州と九州の間を細く開ける（元絵の画素で x,y の折れ線。幅は約4画素）
-  const KANMON = [[246, 587], [251, 588.4], [256, 588.6], [261, 588]], HW = 2;
-  for (let y = 1160; y < 1192; y++) for (let x = 480; x < 536; x++) { let d = 99; for (let k = 1; k < KANMON.length; k++) { const [ax, ay] = KANMON[k - 1], [bx, by] = KANMON[k], u = bx - ax, v = by - ay, t = Math.max(0, Math.min(1, ((x / 2 - ax) * u + (y / 2 - ay) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x / 2 - ax - u * t, y / 2 - ay - v * t)); } const i = y * W + x; f[i] = Math.min(f[i], Math.max(-1, (d - HW) / 1.5)); }
+  // 元の絵では陸つづきになっている海を細く開ける（元絵の画素で x,y の折れ線と、片側の幅）。関門海峡と、厳島のまわり（大野瀬戸で広島湾を開き、東は江田島との間）
+  const CUTS = [[2, [246, 587], [251, 588.4], [256, 588.6], [261, 588]], [1.5, [403, 584], [399.5, 586.8], [394, 589]], [1.7, [406, 584], [410.5, 588], [414.2, 592], [414.6, 596], [411.5, 601.5], [406, 608]]];
+  for (const [hw, ...L] of CUTS) { const X = L.map(p => p[0] * 2), Y = L.map(p => p[1] * 2); for (let y = Math.floor(Math.min(...Y)) - 14; y < Math.max(...Y) + 14; y++) for (let x = Math.floor(Math.min(...X)) - 14; x < Math.max(...X) + 14; x++) { let d = 99; for (let k = 1; k < L.length; k++) { const [ax, ay] = L[k - 1], [bx, by] = L[k], u = bx - ax, v = by - ay, t = Math.max(0, Math.min(1, ((x / 2 - ax) * u + (y / 2 - ay) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x / 2 - ax - u * t, y / 2 - ay - v * t)); } if (d > hw + 3) continue; const i = y * W + x; f[i] = Math.min(f[i], Math.max(-1, (d - hw) / 1.5)); } }
   for (const [x, y, d] of lakes) { const i = y * W + x; if (d < 3) f[i] = Math.min(f[i], Math.max(-1, d / 1.5)); }
   // 海岸線までの距離（副画素の精度を f の傾きから持たせる）
   const INF = 1e9;

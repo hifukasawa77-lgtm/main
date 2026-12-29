@@ -187,7 +187,7 @@ const sdf = (x, y) => { x = Math.max(0, Math.min(W - 1.01, x)); y = Math.max(0, 
    @x,y は地図の画素（絵地図が実際の経緯度とずれる所） */
 const SEA = `
 上方への船路|Sea road to Kamigata|松前@1384,36 十三湊140.33,41.03 鰺ヶ沢140.20,40.79 深浦139.90,40.66 能代湊139.98,40.22 土崎湊140.03,39.77 酒田湊139.81,38.94 新潟139.05,37.97 小木@1176,322 柏崎湊138.55,37.37 輪島136.90,37.42 福浦136.68,37.09 金沢湊136.60,36.57 三国湊136.12,36.24 敦賀湊136.06,35.68 小浜135.73,35.52 柴山134.66,35.66 隠岐@492,404 美保関133.33,35.58 温泉津132.34,35.10 浜田132.05,34.92 萩131.39,34.46 博多130.40,33.60 平戸129.55,33.37 下関@262,585 上関@352,622 御手洗@418,606 鞆の浦133.38,34.38 兵庫津135.17,34.66 大坂135.43,34.66 堺135.47,34.58
-東国への船路|Sea road to the East|堺135.47,34.58 田辺135.37,33.72 新宮135.99,33.72 大湊136.75,34.52 桑名136.70,35.07 清水湊138.51,35.01 土肥湊138.79,34.89 下田138.95,34.67 三崎湊139.61,35.13 神奈川湊139.63,35.47 木更津湊139.92,35.38 館山139.85,34.98 勝浦湊140.32,35.15 銚子140.87,35.73 松島湊141.07,38.38 気仙沼湊141.57,38.90
+東国への船路|Sea road to the East|堺135.47,34.58 田辺135.37,33.72 新宮135.99,33.72 大湊136.75,34.52 桑名136.70,35.07 津島湊136.74,35.09 清水湊138.51,35.01 土肥湊138.79,34.89 下田138.95,34.67 三崎湊139.61,35.13 神奈川湊139.63,35.47 品川湊139.75,35.61 木更津湊139.92,35.38 館山139.85,34.98 勝浦湊140.32,35.15 銚子140.87,35.73 那珂湊140.60,36.34 松島湊141.07,38.38 気仙沼湊141.57,38.90
 西海の船路|Western sea road|平戸129.55,33.37 長崎129.87,32.74 山川湊130.65,31.27 油津131.40,31.58 府内131.65,33.25 下関@262,585
 備後への船路|Sea road to Bingo|御手洗@418,606 尾道133.20,34.40
 `;
@@ -328,7 +328,7 @@ for (const m of mounts) { let b = null; for (let y = -16; y <= 16; y++) for (let
 console.log('名山', mounts.map(m => `${m.ja}${m.p} 幅${m.w} ずれ${m.moved.toFixed(0)} 重なり${m.cost.toFixed(1)}`).join(' / ')); mounts.forEach(m => { delete m.at; delete m.cost; delete m.moved; }); for (const q of peaks) { const m = mounts.find(v => v.ja === q.ja); if (m) q.p = [m.p[0], +(m.p[1] - m.w * .07).toFixed(1)]; } // 噴火の煙は絵の山頂から
 const toSea = (p, deep = -1.2) => { let b = null, z = 1e9; for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const q = [Math.round(p[0]) + x, Math.round(p[1]) + y], d = Math.hypot(x, y); if (d < z && q[0] > 6 && q[1] > 6 && q[0] < W - 6 && q[1] < H - 6 && sdf(...q) < deep) { z = d; b = q; } } if (deep < -.5 && z > 8) return toSea(p, -.3) || b; /* 尾道のような狭い瀬戸の湊 */ return b; };
 /* 港町のある湊は、町の絵の目の前の海へ船を着ける（町の場所は SengokuTowns.TOWNS。動かしたら焼き直す） */
-const PORT_TOWN = { 博多: 'hakata', 平戸: 'hirado', 十三湊: 'tosa', 新潟: 'niigata', 三国湊: 'mikuni', 敦賀湊: 'tsuruga', 小浜: 'obama', 美保関: 'mihonoseki', 鞆の浦: 'tomo', 兵庫津: 'hyogo', 尾道: 'onomichi', 堺: 'sakai', 大湊: 'ominato', 桑名: 'kuwana' };
+const PORT_TOWN = { 博多: 'hakata', 平戸: 'hirado', 十三湊: 'tosa', 新潟: 'niigata', 三国湊: 'mikuni', 敦賀湊: 'tsuruga', 小浜: 'obama', 美保関: 'mihonoseki', 鞆の浦: 'tomo', 兵庫津: 'hyogo', 尾道: 'onomichi', 堺: 'sakai', 大湊: 'ominato', 桑名: 'kuwana', 那珂湊: 'nakaminato', 銚子: 'choshi', 館山: 'tateyama', 品川湊: 'shinagawa', 下田: 'shimoda', 津島湊: 'tsushima', 新宮: 'shingu', 大坂: 'osaka', 下関: 'shimonoseki', 長崎: 'nagasaki', 油津: 'aburatsu' };
 const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'), ports = ps.split(' ').map(q => { const m = q.match(/^(.+?)(@?)([\d.]+),([\d.]+)$/), town = G.towns[PORT_TOWN[m[1]]], site = town ? { c: town } : G.sites.find(s => s.n === m[1]); if (PORT_TOWN[m[1]] && !town) throw new Error('港町が無い: ' + m[1]); const at = toSea(site ? site.c : m[2] ? [+m[3], +m[4]] : map(+m[3], +m[4])); if (!at) throw new Error('湊が海に面していない: ' + m[1]); return { n: m[1], at, known: !!site }; });
   let P = [ports[0].at]; const idx = [0], bad = [];
   for (let i = 1; i < ports.length; i++) { let q = seaPath(ports[i - 1].at, ports[i].at); if (!q) throw new Error('海でつながらない: ' + ports[i].n); q = q.filter((p, k) => k % 3 === 0 || k === q.length - 1);
@@ -340,10 +340,10 @@ const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'),
   console.log('航路', ja, P.length + '点', '陸に触れる区間', wet, '湊', ports.map(p => p.n + (p.known ? '*' : '') + p.at).join(' ')); if (wet) throw new Error('航路が陸を通っている');
   return { ja, en, p: r1(P), ports: ports.map((p, i) => [p.n, idx[i], p.known ? 1 : 0]) }; });
 const only = (process.argv.find(v => v.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
-if (only.length) { // 名指しした川だけ新しい線にする
-  const win = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), 'utf8'))(win); const old = win.SENGOKU_NETWORK, none = only.filter(n => !rivers.some(r => r.ja === n)); if (none.length) throw new Error('そんな川は無い: ' + none);
+if (only.length) { // 名指しした川と船路だけ新しい線にする
+  const win = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), 'utf8'))(win); const old = win.SENGOKU_NETWORK, none = only.filter(n => !rivers.concat(sea).some(r => r.ja === n)); if (none.length) throw new Error('そんな川・船路は無い: ' + none);
   const next = [...old.rivers.map(r => only.includes(r.ja) ? rivers.find(v => v.ja === r.ja) : r), ...rivers.filter(r => only.includes(r.ja) && !old.rivers.some(v => v.ja === r.ja))];
-  rivers.splice(0, rivers.length, ...next); roads.splice(0, roads.length, ...old.roads); sea.splice(0, sea.length, ...old.sea); peaks.splice(0, peaks.length, ...old.peaks); mounts.splice(0, mounts.length, ...old.mounts);
+  rivers.splice(0, rivers.length, ...next); roads.splice(0, roads.length, ...old.roads); sea.splice(0, sea.length, ...sea.map(l => only.includes(l.ja) ? l : old.sea.find(v => v.ja === l.ja) || l)); peaks.splice(0, peaks.length, ...old.peaks); mounts.splice(0, mounts.length, ...old.mounts);
 }
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し
