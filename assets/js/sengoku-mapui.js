@@ -20,16 +20,16 @@ function place(labs,icons){
 const boxH=(n,gap)=>Math.max(18,n*gap+6), len=t=>Array.from(t||'').length;
 /* いまの拡大率で出ている名札と絵の一覧を作り、置き場所を決めて覚える。地図を動かしても変わらない */
 function layout(scene,items){
-  const z=scene.cam.zoom, MK=IS_TOUCH?1.3:1, s=+(Math.min(1,4/z)*MK).toFixed(3), sub=z>=MAP_SUBCASTLE_ZOOM_THRESHOLD, fac=z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD, pic=z>=MAP_CASTLE_GRAPHIC_ZOOM_THRESHOLD, lift=+Math.max(0,z/zoomFromPct(325)-1).toFixed(2), gm=mapGraphicSizeMultForZoom(z), edit=scene.castleEdit||scene.religiousEdit||scene.castleMetaEdit, key=[s,sub,fac,pic,lift,gm.toFixed(2),!!edit].join();
+  const z=scene.cam.zoom, MK=IS_TOUCH?1.3:1, s=+(Math.min(1,4/z)*MK).toFixed(3), sub=z>=MAP_SUBCASTLE_ZOOM_THRESHOLD, fac=z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD, pic=z>=MAP_CASTLE_GRAPHIC_ZOOM_THRESHOLD, lift=+Math.max(0,z/zoomFromPct(325)-1).toFixed(2), gm=mapGraphicSizeMultForZoom(z), edit=scene.castleEdit||scene.religiousEdit||scene.castleMetaEdit, key=[s,sub,fac,pic,SengokuTowns.near(z),lift,gm.toFixed(2),!!edit].join();
   const M=scene._labels; if (M&&M.key===key&&M.items===items) return M; const labs=[], icons=[];
   for (const it of items){ if (!sub&&getCastleClass(it.id)==='shijo') continue; const ax=it.cx-5, ay=it.cy+9, h=boxH(len(it.name),7), peak=pic?SengokuHamlets.crest(it.castleType,it.name,gm):0, top=Math.min(it.crestY-2-(h-1)+3-lift*17,peak?ay-peak-h+3:Infinity); it.lx=ax; it.ly=top;
     labs.push({id:it.id,kind:'castle',ax,ay,s,x:ax-6.5*s,y:ay+(top-3-ay)*s,w:13*s,h:h*s,pri:(getCastleClass(it.id)==='shijo'?100:300)+(it.force?0:0)});
     const r=pic?CASTLE_GRAPHIC_WORLD*gm*(/^春日山城/.test(it.name)?1.5:.8):8.5; /* 春日山城は絵が大きい */ icons.push(pic?{id:it.id,x:ax-r*.8*s,y:ay-r*.5*s,w:r*1.6*s,h:r*1.1*s,k:26}:{id:it.id,x:ax-r*s,y:ay-r*s,w:r*2*s,h:r*2*s,k:90}); }
   if (fac){ const add=(id,name,ax,ay,size,top,kind)=>{ const h=boxH(len(name),size); labs.push({id,kind,ax,ay,s,x:ax-(size/2+3)*s,y:ay+(top-3-ay)*s,w:(size+6)*s,h:h*s,pri:0}); if (pic) icons.push({id,x:ax-9*s,y:ay-7*s,w:18*s,h:15*s,k:26}); };
-    RESOURCE_MARKERS.forEach(m=>{ if (isMarkerDeleted(m.id)||SengokuTowns.covers(m.id)) return; const [x,y]=resourceMarkerPoint(m), q=m.nameJP.length>=6?6:7; add(m.id,m.nameJP,x,y,q,y-boxH(len(m.nameJP),q)-7-lift*13,'resource'); });
+    RESOURCE_MARKERS.forEach(m=>{ if (isMarkerDeleted(m.id)||SengokuTowns.covers(m.id)||SengokuTowns.hides(scene,m)) return; const [x,y]=resourceMarkerPoint(m), q=m.nameJP.length>=6?6:7; add(m.id,m.nameJP,x,y,q,y-boxH(len(m.nameJP),q)-7-lift*13,'resource'); });
     RELIGIOUS_FORCES.forEach(m=>{ if (isMarkerDeleted(m.id)) return; const [x,y]=religiousForcePoint(m); add(m.id,m.nameJP,x,y,7,y-14-boxH(len(m.nameJP),7)-3-lift*13,'religious'); });
     if (pic){ const q=scene._mapPx(); SengokuBounty.GOODS.forEach(g=>icons.push({x:q.x+(g.x-6.5)*q.k,y:q.y+(g.y-3)*q.k,w:13*q.k,h:6*q.k,k:90})); }
-  if (pic){ const q=scene._mapPx(); for (const it of items){ const t=SengokuHamlets.townOf(scene,it.id); if (t&&t.mode!=='big') icons.push({x:q.x+(t.x-t.rx)*q.k,y:q.y+(t.y-t.ry)*q.k,w:t.rx*2*q.k,h:t.ry*2*q.k,k:8}); } } }
+  if (SengokuTowns.near(z)){ const q=scene._mapPx(); for (const it of items){ const t=SengokuHamlets.townOf(scene,it.id); if (t&&t.mode!=='big') icons.push({x:q.x+(t.x-t.rx)*q.k,y:q.y+(t.y-t.ry)*q.k,w:t.rx*2*q.k,h:t.ry*2*q.k,k:8}); } } }
   if (!edit) place(labs,icons); else labs.forEach(l=>{ l.dx=l.dy=0; }); // 位置の編集中は動かさない
   const by=new Map(labs.map(l=>[l.kind+':'+l.id,l])); return scene._labels={key,items,labs,by};
 }
