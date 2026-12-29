@@ -14,7 +14,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { castleGeo, geoToPx, FOOT } from './sengoku-geo.mjs';
+import { castleGeo, geoToPx, FOOT, SHIFT } from './sengoku-geo.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /* 川: 名前|英名|幅(1〜3)|上流 → 河口 */
@@ -189,7 +189,7 @@ const SEA = `
 西海の船路|Western sea road|平戸129.55,33.37 長崎129.87,32.74 山川湊130.65,31.27 油津131.40,31.58 府内131.65,33.25 下関@262,585
 備後への船路|Sea road to Bingo|御手洗@418,606 尾道133.20,34.40
 `;
-const map = geoToPx, gates = Object.entries(G.castles).filter(([n]) => castleGeo[n]).map(([n, p]) => ({ g: castleGeo[n], p: [p[0] - 4.25 + FOOT[0], p[1] + 7.66 + FOOT[1]] }));
+const map = geoToPx, gates = Object.entries(G.castles).filter(([n]) => castleGeo[n]).map(([n, p]) => ({ g: castleGeo[n], p: [p[0] - 4.25 + FOOT[0] - (SHIFT[n] || [0])[0], p[1] + 7.66 + FOOT[1] - (SHIFT[n] || [0, 0])[1]] }));
 const parse = t => t.trim().split('\n').map(l => { const [ja, en, k, pts] = l.split('|'); return { ja, en, k: +k, ll: pts.split(' ').map(q => q.split(',').map(Number)) }; });
 const toLand = (p, need) => { let [x, y] = p; for (let i = 0; i < 60 && sdf(x, y) < need; i++) { const gx = sdf(x + 1.5, y) - sdf(x - 1.5, y), gy = sdf(x, y + 1.5) - sdf(x, y - 1.5), l = Math.hypot(gx, gy); if (l < .01) break; x += gx / l * .5; y += gy / l * .5; } return [x, y]; };
 const spline = (P, step) => { const o = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i - 1] || P[i], b = P[i], c = P[i + 1], d = P[i + 2] || c, n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = q => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t); o.push([f(0), f(1)]); } } o.push(P[P.length - 1]); return o; };

@@ -1,7 +1,7 @@
 /* 戦国風雲記の城の位置（実際の経緯度と合うか）と、京の町・二条御所の御殿の検査。
    node scripts/verify-sengoku-castle-geo.mjs ／ 故障注入: --inject */
 import { chromium } from 'playwright'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { castleGeo, geoToPx, FOOT, marks } from './sengoku-geo.mjs';
+import { castleGeo, geoToPx, SHIFT, FOOT, marks } from './sengoku-geo.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), HT = '/sengoku.html', TO = '/assets/js/sengoku-towns.js', CS = '/siro_ichi.csv';
 const shift = (n, dx, dy) => s => s.replace(new RegExp(`^(${n},(?:[^,]*,){10})(\\d+),(\\d+)`, 'm'), (_, a, x, y) => a + (+x + dx) + ',' + (+y + dy));
 const INJECT = [
@@ -26,7 +26,7 @@ async function run(inj) {
     // 御殿は町の空き地のまん中に描かれる
     const k = s._mapPx(); o.gap = []; for (const pct of [250, 325, 500]) { s.cam.zoom = zoomFromPct(pct); s.cam.cx = k.x + t.x * k.k; s.cam.cy = k.y + t.y * k.k; s._clampCam(); const m = document.createElement('canvas'); m.width = W; m.height = H; const z = m.getContext('2d'); let at = null; const org = drawMapCastleImage; drawMapCastleImage = (c2, key, X, Y, S) => { if (key === 'mapPalaceNijo') { const T = c2.getTransform(); at = [T.a * X + T.e, T.d * Y + T.f, S * 2.05 * T.a]; } return true; }; z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); drawMapCastleImage = org; const b = SengokuTowns.whereTown(s, t); o.gap.push(at ? [+((at[0] - b.x) / b.w).toFixed(3), +((at[1] - b.y) / b.w).toFixed(3), +(at[2] / b.w).toFixed(3)] : null); } return o;
   });
-  const V = g.C.map(c => { const t = castleGeo[c.n] && geoToPx(...castleGeo[c.n]), f = [c.p[0] + FOOT[0], c.p[1] + FOOT[1]]; return { ...c, f, d: t ? Math.hypot(f[0] - t[0], f[1] - t[1]) : 99 }; }), far = V.filter(v => v.d > (/平戸城/.test(v.n) ? 26 : 11)), by = n => V.find(v => v.n === n), kiso = g.rivers.find(r => r.ja === '木曽川').p, at = x => kiso.reduce((m, q) => Math.abs(q[0] - x) < Math.abs(m[0] - x) ? q : m)[1];
+  const V = g.C.map(c => { const t = castleGeo[c.n] && geoToPx(...castleGeo[c.n]).map((v, i) => v + (SHIFT[c.n] || [0, 0])[i]), f = [c.p[0] + FOOT[0], c.p[1] + FOOT[1]]; return { ...c, f, d: t ? Math.hypot(f[0] - t[0], f[1] - t[1]) : 99 }; }), far = V.filter(v => v.d > (/平戸城/.test(v.n) ? 26 : 11)), by = n => V.find(v => v.n === n), kiso = g.rivers.find(r => r.ja === '木曽川').p, at = x => kiso.reduce((m, q) => Math.abs(q[0] - x) < Math.abs(m[0] - x) ? q : m)[1];
   say(1, V.length >= 169 && !far.length, `城 ${V.length} がすべて、実際の経緯度から求めた位置にある`, far.map(v => v.n + v.d.toFixed(0)).join(' '));
   const iu = by('犬山城'), kd = Math.min(...kiso.map(q => Math.hypot(q[0] - iu.f[0], q[1] - iu.f[1]))); say(1, iu.f[1] > at(iu.f[0]) && kd < 14 && by('稲葉山城').f[1] < at(by('稲葉山城').f[0]) && by('清洲城').f[1] > at(by('清洲城').f[0]), '犬山城は木曽川の南岸、稲葉山城は北、清洲城は南', `犬山から川まで${kd.toFixed(1)}`);
   const wet = V.filter(v => v.h < 2), hit = []; V.forEach((a, i) => V.slice(0, i).forEach(b => { if (Math.hypot((a.f[0] - b.f[0]) / 12, (a.f[1] - b.f[1]) / 14) < .85) hit.push(a.n + '×' + b.n); })); say(1, !wet.length && !hit.length, '城は陸の上にあり、絵が重ならない', [...wet.map(v => v.n + v.h), ...hit].join(' '));

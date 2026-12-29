@@ -51,7 +51,7 @@ for (let s = 0; s < STEPS; s++) {
   if (s < STEPS - 1) for (let r = 0; r < 1; r++) { const g = Float32Array.from(h); for (const i of cells) h[i] = g[i] + .09 * (g[i - 1] + g[i + 1] + g[i - W] + g[i + W] - 4 * g[i]); }
   if (s % 10 === 9) console.log('step', s + 1, 'max', h.reduce((a, b) => Math.max(a, b), 0).toFixed(1));
 }
-fs.writeFileSync(process.env.RELIEF_RAW || '/dev/null', Buffer.concat([Buffer.from(h.buffer), Buffer.from(area.buffer)]));
+if (process.env.RELIEF_RAW) fs.writeFileSync(process.env.RELIEF_RAW, Buffer.concat([Buffer.from(h.buffer), Buffer.from(area.buffer)]));
 // 光と谷筋
 const hs = h.slice(), one = blur(h, 1), out = Buffer.alloc(N * 3); let hmax = 0; { const v = cells.filter((_, k) => k % 50 === 0).map(i => h[i]).sort((a, b) => a - b); hmax = v[Math.floor(v.length * .995)]; }
 for (let i = 0; i < N; i++) hs[i] = h[i] * .55 + one[i] * .45;
