@@ -219,6 +219,14 @@ async function newPage(browser, pageErrors, init) {
       await askAgent(page, 'サッカーのゲームある？');
       const findReply = (await msgText()).slice(textBeforeFind.length);
       report('7e. 題材の語でゲームを探すのは従来どおり（サッカーのゲーム）', /クラブロード/.test(findReply), findReply.slice(0, 60).replace(/\s+/g, ' '));
+
+      // /main/ の外で公開している作品も、正しいURLと読める画像のカードで紹介する
+      for (const [q, href] of [['全国峠バトルで遊びたい', 'https://hifukasawa77-lgtm.github.io/touge/'], ['爆走ばあちゃんを教えて', 'https://hide-echigo-3d.pages.dev/']]) {
+        await askAgent(page, q);
+        const card = page.locator('#agent-messages .game-card-mini').last();
+        const got = await card.evaluate(async (a) => { const i = a.querySelector('img'); if (i) await i.decode().catch(() => {}); return { href: a.href, w: i ? i.naturalWidth : 0 }; });
+        report(`7f. 外部公開の作品を紹介（${q}）`, got.href === href && got.w > 0, `${got.href} 画像幅${got.w}`);
+      }
       await ctx.close();
     }
 

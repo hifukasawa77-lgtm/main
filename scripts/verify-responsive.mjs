@@ -39,7 +39,7 @@ const BASELINE_FILE = path.join(ROOT, 'scripts', 'responsive-baseline.json');
 let baseline = {};
 try { baseline = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')); } catch { baseline = {}; }
 const measured = {};
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
 /** 故障注入で使う、メモリ上だけのページ（ファイルは作らない） */

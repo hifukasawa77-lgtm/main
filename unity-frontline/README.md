@@ -1,5 +1,8 @@
 # FRONTLINE ZERO（Unity 6 / WebGL）
 
+> **旧版のソース（保管用）**。公開中の `frontline-zero/` は 2026-12 に Three.js 版へ置き換えた（`assets/frontline/README.md`）。
+> 下の手順でビルドすると `../frontline-zero/` の新版を上書きするので、出力先を変えてから行う。
+
 オリジナルの陣取り型チームFPS。5つの拠点を奪い合い、チケット（持ち点）を先に0にされた側が負け。
 表面テクスチャーは生成画像、形状・音・HUDはコード生成。Battlefield 等の既存IPは使っていない。
 

@@ -1,319 +1,166 @@
 /* 三国志・天下三分 シナリオ定義 / Scenario setups for "Sanguo: Three Kingdoms Divided".
-   sanguo.html より前に classic script として読み込む。
-   Loaded as a classic script before sanguo.html's IIFE (ES Modules are not usable under file://).
+   sanguo.html より前に classic script として読み込む（file:// でも動くよう ES Modules は使わない）。
 
-   配置の正は [[sanguo_基本設計]] 3.4「シナリオ別 勢力配置」の表。全20都市をフル記述する（差分方式は不採用）。
-   City ownership is transcribed from the canonical table in the basic design doc; every scenario
-   lists all 20 cities explicitly (no diff/patch layering).
+   49都市 × 8つの時代。勢力の持ち場は、その年その月に誰がそこを押さえていたかで決めている。
+   Who held each of the 49 cities at the opening of each scenario.
 
-   1件の構造 / Shape of one entry:
-   {
-     id:'red_cliffs', year:208, playable:['wei','shu','wu'],
-     victory:{ratio:0.75, hint:'…'},
-     gold:{def:600, by:{wei:900}}, food:{def:1200, by:{wei:2000}},
-     relations:[['shu','wu','alliance']],
-     wildSeed:'red_cliffs', notes:'…',
-     cities:{ chang_an:['wei',70,60,['zhong_yao']], … 全20都市を必ず列挙 … }
-   }
-
-   cities のタプル / City tuple: [owner, garrison, prosperity, fixedGeneralIds[]]
-   generals には「史実上その都市にいなければ嘘になる者」のみを置く。残りは在野プールへ回し
-   distributeWild() が決定論的に配分する。
-   Only historically load-bearing generals are pinned here; everyone else falls to the wild pool.
-
-   ※ zhang_jiao（張角）/ cao_zhen（曹真）は GENERAL_IDS に未収録。追記すると肖像アトラスの
-     インデックス対応が壊れるため、statFor() の決定論フォールバックに任せる。
-     Not present in GENERAL_IDS on purpose — statFor() generates their stats deterministically.
-*/
-window.SANGUO_SCENARIOS = [
-
-  /* ── 184 黄巾の乱 / The Yellow Turban Rebellion ───────────────────────────── */
-  {
-    id:'yellow_turban',
-    year:184,
-    playable:['turban','wei','shu','wu','yuan','dong','han'],
-    victory:{ratio:0.70, hint:'蒼天已死。天下の七割を制し、乱世の主となれ / Seize 70% of the realm and become master of the age'},
-    gold:{def:400, by:{turban:700, dong:600, han:500, yuan:350, wei:300, wu:300, shu:200}},
-    food:{def:800, by:{turban:1400, dong:1100, han:1000, yuan:700, wei:600, wu:600, shu:400}},
-    // 漢朝討伐連合。序盤10ターンだけ官軍側が休戦する / The loyalist coalition holds for ten turns
-    relations:[['han','wei','truce',10],['han','shu','truce',10],['han','wu','truce',10],['han','yuan','truce',10],['han','dong','truce',10]],
-    wildSeed:'yellow_turban',
-    notes:'D-02: 劉備は史実では無領地だが playable 化のため平原を保持させる。太平道の蜂起地は鄴・宛・江陵・長沙に集約。朝廷直轄・地方太守はすべて han（中立枠）。',
-    cities:{
-      chang_an:  ['dong',   60, 70, ['dong_zhuo','li_ru']],
-      luo_yang:  ['han',    70, 80, ['wang_yun']],
-      ye:        ['turban', 90, 55, ['zhang_jiao']],
-      ping_yuan: ['shu',    30, 42, ['liu_bei','guan_yu','zhang_fei']],
-      xu_chang:  ['wei',    45, 46, ['cao_cao']],
-      wan:       ['turban', 70, 56, []],
-      han_zhong: ['han',    40, 50, []],
-      cheng_du:  ['han',    55, 68, []],
-      zi_tong:   ['han',    35, 50, []],
-      jiang_zhou:['han',    30, 40, []],
-      xiang_yang:['han',    45, 60, []],
-      jiang_ling:['turban', 55, 58, []],
-      jiang_xia: ['han',    38, 50, []],
-      chang_sha: ['turban', 50, 50, []],
-      wuchang:   ['han',    35, 52, []],
-      jian_ye:   ['han',    40, 55, []],
-      he_fei:    ['han',    35, 46, []],
-      poyang:    ['han',    28, 40, []],
-      kuai_ji:   ['wu',     40, 50, ['sun_jian']],
-      liao_dong: ['yuan',   45, 34, ['gongsun_zan']]
-    }
-  },
-
-  /* ── 190 反董卓連合 / The Coalition against Dong Zhuo ─────────────────────── */
-  {
-    id:'anti_dong_zhuo',
-    year:190,
-    playable:['dong','yuan','wei','shu','wu','biao','han'],
-    victory:{ratio:0.60, hint:'洛陽の炎を越え、天下の六割を掌握せよ / Rise from the ashes of Luoyang and hold 60% of the realm'},
-    gold:{def:500, by:{dong:900, yuan:700, biao:600, wei:450, wu:450, han:400, shu:250}},
-    food:{def:1000, by:{dong:1800, yuan:1400, biao:1200, wei:900, wu:900, shu:500}},
-    // 反董卓連合 / The anti-Dong coalition
-    relations:[['wei','yuan','alliance'],['wei','shu','truce',12],['yuan','shu','truce',12],['yuan','wu','truce',10]],
-    wildSeed:'anti_dong_zhuo',
-    notes:'D-03: 荊州軍 biao を新設し、襄陽・江陵・江夏・長沙を劉表領へ補正（旧データの董卓領・蜀領は史実乖離）。D-04: 益州の劉焉・漢中の張魯は han に集約。',
-    cities:{
-      chang_an:  ['dong', 90, 68, ['dong_zhuo','li_ru']],
-      luo_yang:  ['dong', 80, 72, ['lu_bu']],
-      ye:        ['yuan', 85, 62, ['yuan_shao']],
-      ping_yuan: ['shu',  35, 44, ['liu_bei','guan_yu','zhang_fei']],
-      xu_chang:  ['wei',  55, 50, ['cao_cao','xun_yu']],
-      wan:       ['dong', 60, 56, []],
-      han_zhong: ['han',  45, 50, ['zhang_lu']],
-      cheng_du:  ['han',  60, 68, []],
-      zi_tong:   ['han',  38, 50, []],
-      jiang_zhou:['han',  32, 40, []],
-      xiang_yang:['biao', 65, 64, ['liu_biao']],
-      jiang_ling:['biao', 55, 60, []],
-      jiang_xia: ['biao', 45, 52, []],
-      chang_sha: ['biao', 45, 52, []],
-      wuchang:   ['wu',   45, 54, []],
-      jian_ye:   ['wu',   60, 58, ['sun_jian']],
-      he_fei:    ['wei',  40, 48, []],
-      poyang:    ['wu',   35, 42, []],
-      kuai_ji:   ['wu',   45, 50, []],
-      liao_dong: ['yuan', 40, 34, ['gongsun_zan']]
-    }
-  },
-
-  /* ── 198 呂布討伐 / The Campaign against Lu Bu ───────────────────────────── */
-  {
-    id:'lu_bu_campaign',
-    year:198,
-    playable:['wei','lubu','yuan','shu','biao','wu'],
-    victory:{ratio:0.60, hint:'飛将を討ち、中原の六割を押さえよ / Bring down the Flying General and hold 60% of the realm'},
-    gold:{def:500, by:{yuan:900, wei:800, biao:650, wu:550, lubu:350, shu:250}},
-    food:{def:1000, by:{yuan:1900, wei:1600, biao:1300, wu:1100, lubu:700, shu:500}},
-    // 曹操・劉備の共同討伐 / Cao Cao and Liu Bei jointly besiege Lu Bu
-    relations:[['wei','shu','alliance'],['wei','yuan','truce',8]],
-    wildSeed:'lu_bu_campaign',
-    notes:'D-01: 呂布の本拠を下邳ではなく合肥とする（徐州・淮南の都市が存在しないため）。合肥は許昌・武昌・建業に隣接し四面楚歌を再現できる。D-04: 劉璋・張魯は han に集約。長安の李傕・郭汜残党も han 扱い。',
-    cities:{
-      chang_an:  ['han',  50, 52, []],
-      luo_yang:  ['wei',  55, 50, ['xiahou_dun']],
-      ye:        ['yuan', 90, 70, ['yuan_shao','tian_feng']],
-      ping_yuan: ['shu',  32, 46, ['liu_bei','guan_yu','zhang_fei']],
-      xu_chang:  ['wei',  85, 68, ['cao_cao','guo_jia','xun_yu']],
-      wan:       ['wei',  55, 56, ['zhang_xiu']],
-      han_zhong: ['han',  48, 52, ['zhang_lu']],
-      cheng_du:  ['han',  62, 70, ['liu_zhang']],
-      zi_tong:   ['han',  40, 52, []],
-      jiang_zhou:['han',  34, 42, []],
-      xiang_yang:['biao', 70, 66, ['liu_biao','huang_zhong']],
-      jiang_ling:['biao', 58, 62, []],
-      jiang_xia: ['biao', 48, 52, []],
-      chang_sha: ['biao', 46, 54, []],
-      wuchang:   ['wu',   50, 56, []],
-      jian_ye:   ['wu',   70, 60, ['sun_ce','zhou_yu']],
-      he_fei:    ['lubu', 75, 50, ['lu_bu','chen_gong']],
-      poyang:    ['wu',   38, 44, []],
-      kuai_ji:   ['wu',   48, 52, []],
-      liao_dong: ['yuan', 42, 34, []]
-    }
-  },
-
-  /* ── 200 官渡の戦い / The Battle of Guandu ───────────────────────────────── */
-  {
-    id:'guandu',
-    year:200,
-    playable:['wei','yuan','shu','biao','wu'],
-    victory:{ratio:0.65, hint:'黄河の覇権を決し、天下の六割五分を制せよ / Decide the Yellow River and hold 65% of the realm'},
-    gold:{def:500, by:{yuan:1100, wei:850, biao:650, wu:600, shu:250}},
-    food:{def:1000, by:{yuan:2200, wei:1500, biao:1300, wu:1200, shu:450}},
-    // 劉備は袁紹に身を寄せ、孫権は曹操と表面上の和睦 / Liu Bei shelters with Yuan Shao; Sun Quan feigns peace
-    relations:[['shu','yuan','alliance'],['wu','wei','truce',8]],
-    wildSeed:'guandu',
-    notes:'D-04: 益州の劉璋・漢中の張魯・関中の馬騰はすべて han（中立枠）。劉備は史実の汝南に相当する都市が無いため長沙に置く（荊南の客将として扱う）。',
-    cities:{
-      chang_an:  ['han',  45, 50, ['ma_teng']],
-      luo_yang:  ['wei',  55, 54, []],
-      ye:        ['yuan', 95, 74, ['yuan_shao','tian_feng','ju_shou']],
-      ping_yuan: ['yuan', 60, 46, ['yan_liang','wen_chou']],
-      xu_chang:  ['wei',  90, 72, ['cao_cao','guo_jia','xun_yu','xu_chu']],
-      wan:       ['wei',  55, 58, []],
-      han_zhong: ['han',  50, 52, ['zhang_lu']],
-      cheng_du:  ['han',  65, 72, ['liu_zhang']],
-      zi_tong:   ['han',  42, 52, []],
-      jiang_zhou:['han',  35, 42, []],
-      xiang_yang:['biao', 70, 68, ['liu_biao']],
-      jiang_ling:['biao', 58, 62, []],
-      jiang_xia: ['biao', 50, 54, []],
-      chang_sha: ['shu',  35, 52, ['liu_bei','guan_yu','zhang_fei']],
-      wuchang:   ['wu',   52, 56, []],
-      jian_ye:   ['wu',   75, 62, ['sun_quan','zhou_yu']],
-      he_fei:    ['wei',  50, 48, []],
-      poyang:    ['wu',   40, 44, []],
-      kuai_ji:   ['wu',   50, 52, ['taishi_ci']],
-      liao_dong: ['yuan', 45, 34, []]
-    }
-  },
-
-  /* ── 207 三顧の礼 / Three Visits to the Thatched Hut ─────────────────────── */
-  {
-    id:'three_visits',
-    year:207,
-    playable:['wei','biao','shu','wu'],
-    victory:{ratio:0.70, hint:'臥龍を得て天下三分の計を成し、七割を掌握せよ / Win the Sleeping Dragon and hold 70% of the realm'},
-    gold:{def:550, by:{wei:1000, wu:700, biao:650, han:500, shu:300}},
-    food:{def:1100, by:{wei:2000, wu:1400, biao:1300, shu:550}},
-    // 劉備は劉表の客将 / Liu Bei serves as Liu Biao's guest-general
-    relations:[['shu','biao','alliance']],
-    wildSeed:'three_visits',
-    notes:'D-03: 荊州は劉表（biao）が襄陽・江陵・江夏を保持。D-04: 益州・漢中・関中は han。劉備の駐屯地は史実の新野に相当する都市が無いため長沙に置き、劉表領に隣接させる。',
-    cities:{
-      chang_an:  ['han',  50, 55, ['ma_teng','han_sui']],
-      luo_yang:  ['wei',  60, 60, []],
-      ye:        ['wei',  80, 70, ['cao_pi']],
-      ping_yuan: ['wei',  50, 48, []],
-      xu_chang:  ['wei',  95, 76, ['cao_cao','sima_yi']],
-      wan:       ['wei',  60, 58, []],
-      han_zhong: ['han',  52, 54, ['zhang_lu']],
-      cheng_du:  ['han',  68, 74, ['liu_zhang']],
-      zi_tong:   ['han',  45, 54, []],
-      jiang_zhou:['han',  36, 44, []],
-      xiang_yang:['biao', 68, 70, ['liu_biao','huang_zhong']],
-      jiang_ling:['biao', 58, 64, []],
-      jiang_xia: ['biao', 50, 54, []],
-      chang_sha: ['shu',  35, 54, ['liu_bei','guan_yu','zhang_fei','zhao_yun','xu_shu']],
-      wuchang:   ['wu',   55, 58, []],
-      jian_ye:   ['wu',   80, 66, ['sun_quan','zhou_yu','lu_su']],
-      he_fei:    ['wei',  55, 50, []],
-      poyang:    ['wu',   42, 46, []],
-      kuai_ji:   ['wu',   52, 54, []],
-      liao_dong: ['wei',  45, 36, []]
-    }
-  },
-
-  /* ── 208 赤壁の戦い / The Battle of Red Cliffs ───────────────────────────── */
-  {
-    id:'red_cliffs',
-    year:208,
-    playable:['wei','shu','wu'],
-    victory:{ratio:0.80, hint:'長江を制し、天下の八割を統一せよ / Command the Yangtze and unify 80% of the realm'},
-    gold:{def:600, by:{wei:900, wu:700, han:500, shu:350}},
-    food:{def:1200, by:{wei:2000, wu:1400, han:900, shu:600}},
-    // 孫劉同盟 — 本シナリオの主題 / The Sun-Liu alliance is the premise of this scenario
-    relations:[['shu','wu','alliance']],
-    wildSeed:'red_cliffs',
-    notes:'D-06: 劉備は江夏1都市のみ（史実の夏口）。1都市からの逆転が本シナリオの主題で難易度は★★★。D-04: 荊南（長沙＝韓玄）と益州・漢中は han。曹操は10都市を持つが1都市あたりの兵力は抑え、孫劉同盟で覆せる比率に調整した。',
-    cities:{
-      chang_an:  ['wei', 55, 58, []],
-      luo_yang:  ['wei', 55, 62, []],
-      ye:        ['wei', 70, 70, ['cao_pi']],
-      ping_yuan: ['wei', 45, 48, []],
-      xu_chang:  ['wei', 75, 78, ['xun_yu']],
-      wan:       ['wei', 50, 58, []],
-      han_zhong: ['han', 52, 54, ['zhang_lu']],
-      cheng_du:  ['han', 68, 76, ['liu_zhang']],
-      zi_tong:   ['han', 45, 54, []],
-      jiang_zhou:['han', 36, 44, []],
-      xiang_yang:['wei', 80, 68, ['cao_cao','xiahou_dun','zhang_liao']],
-      jiang_ling:['wei', 65, 62, ['cao_ren']],
-      jiang_xia: ['shu', 40, 54, ['liu_bei','guan_yu','zhang_fei','zhuge_liang','zhao_yun']],
-      chang_sha: ['han', 45, 56, ['huang_zhong']],
-      wuchang:   ['wu',  70, 60, ['zhou_yu','huang_gai','gan_ning']],
-      jian_ye:   ['wu',  80, 68, ['sun_quan','lu_su']],
-      he_fei:    ['wei', 50, 50, []],
-      poyang:    ['wu',  45, 46, []],
-      kuai_ji:   ['wu',  52, 54, []],
-      liao_dong: ['wei', 35, 36, []]
-    }
-  },
-
-  /* ── 214 益州平定 / The Pacification of Yi Province ──────────────────────── */
-  {
-    id:'yi_province',
-    year:214,
-    playable:['wei','shu','wu'],
-    victory:{ratio:0.75, hint:'三分の一角を固め、天下の七割五分を制せよ / Secure your third of the realm, then take 75% of it'},
-    gold:{def:600, by:{wei:1000, wu:800, shu:600, han:400}},
-    food:{def:1200, by:{wei:2200, wu:1600, shu:1300, han:700}},
-    // 荊州の帰属をめぐり孫劉同盟は軋む / The Sun-Liu alliance strains over Jing province
-    relations:[['shu','wu','truce',12]],
-    wildSeed:'yi_province',
-    notes:'D-04: 漢中の張魯のみ han として残る（215年に曹操が接収する史実の直前）。荊南は湘水の盟の前段として蜀領（長沙）と呉領（江夏）に分割した。',
-    cities:{
-      chang_an:  ['wei', 70, 64, ['cao_cao','sima_yi']],
-      luo_yang:  ['wei', 62, 66, []],
-      ye:        ['wei', 75, 72, ['cao_pi']],
-      ping_yuan: ['wei', 48, 50, []],
-      xu_chang:  ['wei', 85, 78, []],
-      wan:       ['wei', 55, 58, []],
-      han_zhong: ['han', 55, 54, ['zhang_lu']],
-      cheng_du:  ['shu', 80, 74, ['liu_bei','zhuge_liang','fa_zheng']],
-      zi_tong:   ['shu', 55, 54, ['zhang_fei','ma_chao']],
-      jiang_zhou:['shu', 42, 46, []],
-      xiang_yang:['wei', 72, 68, ['cao_ren']],
-      jiang_ling:['shu', 60, 64, ['guan_yu']],
-      jiang_xia: ['wu',  50, 56, []],
-      chang_sha: ['shu', 45, 56, []],
-      wuchang:   ['wu',  60, 60, []],
-      jian_ye:   ['wu',  82, 70, ['sun_quan','lu_meng']],
-      he_fei:    ['wei', 65, 52, ['zhang_liao']],
-      poyang:    ['wu',  45, 48, []],
-      kuai_ji:   ['wu',  52, 54, []],
-      liao_dong: ['wei', 38, 38, []]
-    }
-  },
-
-  /* ── 223 五路侵攻 / The Five-Pronged Invasion ────────────────────────────── */
-  {
-    id:'five_routes',
-    year:223,
-    playable:['shu','wei','wu','nanman'],
-    victory:{ratio:0.75, hint:'五路の兵を退け、天下の七割五分を取り戻せ / Turn back the five armies and reclaim 75% of the realm'},
-    gold:{def:600, by:{wei:1100, wu:900, shu:550, nanman:300}},
-    food:{def:1200, by:{wei:2400, wu:1800, shu:1100, nanman:600}},
-    // 魏が南蛮を唆して五路の一とする。呉とは鄧芝の使いで再同盟が成る前夜
-    // Wei incites the Nanman as one of the five routes; the Shu-Wu accord is not yet restored
-    relations:[['wei','nanman','alliance'],['shu','wu','truce',8]],
-    wildSeed:'five_routes',
-    notes:'D-05: 南中に相当する都市が無いため南蛮に江州を割り当てる（成都・梓潼に隣接し蜀の南方脅威として機能する）。劉備没直後の設定のため蜀は3都市のみで最も苦しい立ち上がりになる。',
-    cities:{
-      chang_an:  ['wei',    78, 68, ['sima_yi','cao_zhen']],
-      luo_yang:  ['wei',    70, 70, ['cao_pi']],
-      ye:        ['wei',    72, 72, []],
-      ping_yuan: ['wei',    48, 50, []],
-      xu_chang:  ['wei',    82, 76, []],
-      wan:       ['wei',    58, 58, []],
-      han_zhong: ['shu',    60, 56, ['wei_yan','ma_dai']],
-      cheng_du:  ['shu',    70, 72, ['zhuge_liang','zhao_yun']],
-      zi_tong:   ['shu',    45, 54, []],
-      jiang_zhou:['nanman', 55, 44, ['meng_huo','lady_zhurong']],
-      xiang_yang:['wei',    70, 66, []],
-      jiang_ling:['wu',     65, 64, []],
-      jiang_xia: ['wu',     52, 56, []],
-      chang_sha: ['wu',     48, 56, []],
-      wuchang:   ['wu',     68, 62, []],
-      jian_ye:   ['wu',     80, 70, ['sun_quan','lu_xun']],
-      he_fei:    ['wei',    68, 54, []],
-      poyang:    ['wu',     48, 48, []],
-      kuai_ji:   ['wu',     55, 56, []],
-      liao_dong: ['wei',    40, 38, []]
-    }
+   1件の書き方 / Shape of one entry:
+     names : { 勢力ID:[名, 君主, 旗の一字, 英名] }  その時代の呼び名（190年の曹操は「魏」ではない）
+     own   : [ [勢力ID, 兵の基準, '都市 都市 …'], … ]  49都市を必ず1回ずつ（scripts/verify-sanguo-history.mjs が検査）
+     gens  : { 都市ID:[武将ID…] }  史実上そこにいなければ嘘になる者だけ。残りは在野へ回る
+     gar   : { 都市ID:兵 }         基準から外れる城だけ
+     notes : 史実との突き合わせと、あえて単純にしたところ
+   中立の「諸郡太守」（han）は、どの群雄にも属さない太守の寄せ集め。自領を守るだけで攻めない（passive）。
+   名鑑（GENERAL_IDS）に無い君主（張角・韓馥・公孫度・士燮など）は、旗と君主名だけで表す。
+   名鑑へ足すと肖像アトラスの並びがずれるため。 */
+window.SANGUO_SCENARIOS = (function () {
+  // 都市の豊かさ（時代ごとの係数 rich を掛ける）/ Base prosperity
+  const PROS = { wu_wei:38, tian_shui:42, an_ding:38, chang_an:62, jin_yang:48, shang_dang:42, ji:52, bei_ping:40, liao_dong:38, nan_pi:54,
+    ye:72, ping_yuan:50, bei_hai:52, pu_yang:52, chen_liu:58, xiao_pei:48, xia_pi:58, guang_ling:52, luo_yang:74, xu_chang:66, wan:62, ru_nan:56,
+    shou_chun:60, he_fei:48, lu_jiang:50, xin_ye:44, xiang_yang:68, jiang_ling:62, jiang_xia:52, wuchang:54, chang_sha:54, wu_ling:44, ling_ling:42,
+    gui_yang:42, nan_hai:44, jiao_zhi:48, han_zhong:54, shang_yong:38, zi_tong:52, cheng_du:74, jiang_zhou:46, yong_an:42, jian_ning:40,
+    zang_ke:34, yong_chang:36, jian_ye:62, wu:62, kuai_ji:56, poyang:50 };
+  // その年までに世を去った人（在野にも出さない。その年に没した人は、城に置いた場合だけ登場する）/ Year of death
+  const DIED = { sun_jian:191, dong_zhuo:192, wang_yun:192, li_ru:192, tao_qian:194, dian_wei:197, lu_bu:198, chen_gong:198, yuan_shu:199, gongsun_zan:199,
+    yan_liang:200, wen_chou:200, tian_feng:200, ju_shou:200, sun_ce:200, chen_deng:201, yuan_shao:202, zhang_xiu:207, guo_jia:207, sun_yi:204, sun_kuang:207, tian_chou:214, taishi_ci:206, liu_biao:208,
+    liu_qi:209, zhou_yu:210, ma_teng:212, xun_yu:212, xun_you:214, pang_tong:214, dong_xi:213, chen_wu:215, han_sui:215, zhang_lu:216, lu_su:217, ling_tong:217, yue_jin:218, li_dian:215,
+    xiahou_yuan:219, guan_yu:219, guan_ping:219, zhao_lei:219, wang_fu:222, lu_meng:219, liu_zhang:219, cai_mao:212, jiang_qin:219, huo_jun:217, xiahou_dun:220, huang_zhong:220, fa_zheng:220, liu_feng:220, cao_cao:220, cheng_yu:220, yu_jin:221,
+    zhang_fei:221, mi_zhu:221, gan_ning:220, zhang_liao:222, ma_chao:222, ma_liang:222, zhang_nan:222, feng_xi:222, fu_tong:222, cao_zhang:223, cao_ren:223, liu_bei:223, jia_xu:223, cheng_pu:215, huang_gai:215, xu_kun:200 };
+  // 生年。元服前（15歳未満）の人はまだ登場しない / Year of birth
+  const BORN = { zhuge_liang:181, sima_yi:179, lu_xun:183, sun_quan:182, sun_shangxiang:188, cao_pi:187, cao_zhi:192, cao_zhang:189, jiang_wei:202, deng_ai:197, zhong_hui:225, guan_ping:178, guan_xing:200, zhang_bao:200, liu_feng:190, ma_su:190, ma_liang:187,
+    ding_feng:190, zhu_ran:182, ling_tong:189, liu_cong:185, pang_tong:179, lu_meng:178, sun_yi:184, sun_kuang:186, sun_huan:198, sun_shao:188, sun_deng:209, sun_luban:208, sun_hao:242, sun_jun:219, sun_chen:231, lu_kang:226, zhuge_ke:203, zhuge_zhan:227,
+    sima_shi:208, sima_zhao:211, sima_fu:180, wang_ji:190, chen_tai:200, hu_zun:195, wen_yang:238, deng_zhong:225, guanqiu_jian:200, zhuge_dan:200, jia_chong:217, wang_chang:190, cao_shuang:195, jiang_ji:188, wang_shuang:195, hao_zhao:185, guo_huai:187, cao_xiu:175, cao_zhen:180,
+    wang_ping:190, zhang_yi:195, liao_hua:185, jiang_wan:188, fei_yi:195, dong_yun:195, huo_yi:205, luo_xian:218, dong_jue:205, yan_yu:205, hu_ji:195, gao_xiang:190, chen_shi:185, zhu_ju:194, quan_cong:198, xue_zong:180, meng_huo:185, lady_zhurong:188, ma_zhong:185, da_qiao:180, xiao_qiao:182, huo_jun:178 };
+  const NEUTRAL = ['諸郡太守', '各地の太守', '守', 'LOCAL GOVERNORS'];
+  function build(s) {
+    const cities = {};
+    s.own.forEach(([fid, base, list]) => list.split(/\s+/).forEach(id => {
+      cities[id] = [fid, (s.gar && s.gar[id]) || base, Math.min(95, Math.round(PROS[id] * (s.rich || 1) * ((s.waste && s.waste[id]) || 1))), (s.gens && s.gens[id]) || []];
+    }));
+    s.gone = Object.keys(DIED).filter(k => DIED[k] < s.year || (DIED[k] === s.year && !Object.values(cities).some(c => c[3].includes(k)))).concat(Object.keys(BORN).filter(k => s.year - BORN[k] < 15));
+    s.names = Object.assign({ han: NEUTRAL }, s.names); s.cities = cities; s.passive = s.passive || ['han'];
+    const held = s.own.map(o => o[0]); s.playable = s.playable || held.filter((f, i) => held.indexOf(f) === i && s.passive.indexOf(f) < 0);
+    return s;
   }
+  return [
 
-];
+  /* ── 184年2月 黄巾の乱 / The Yellow Turban Rebellion ── */
+  { id:'yellow_turban', year:184, rich:.96, passive:[],
+    playable:['wei','shu','wu','yuan','dong','turban','han','ma','zhanglu'],
+    victory:{ ratio:.55, hint:'蒼天已死。天下の五割五分を制し、乱世の主となれ / Seize 55% of the realm and become master of the age' },
+    gold:{ def:400, by:{ turban:700, dong:550, han:700, yuan:400, wei:380, wu:380, shu:300 } },
+    food:{ def:800, by:{ turban:1500, dong:1000, han:1800, yuan:800, wei:750, wu:750, shu:600 } },
+    relations:[['han','wei','alliance'],['han','shu','truce',12],['han','wu','truce',12],['han','yuan','alliance'],['han','dong','truce',12],['wei','yuan','truce',12],['shu','wu','truce',12],['wei','shu','truce',10]],
+    wildSeed:'yellow_turban',
+    names:{ turban:['黄巾賊','張角','黄','YELLOW TURBANS'], han:['漢室','霊帝','漢','HAN COURT'], wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備義勇軍','劉備','備','LIU BEI'], wu:['孫堅軍','孫堅','孫','SUN JIAN'], yuan:['袁紹軍','袁紹','袁','YUAN SHAO'], dong:['董卓軍','董卓','董','DONG ZHUO'], ma:['涼州叛軍','韓遂','韓','LIANG REBELS'], zhanglu:['五斗米道','張魯','張','FIVE PECKS OF RICE'] },
+    notes:'張角は鉅鹿（鄴・南皮の間）、波才は潁川（許昌）、彭脱は汝南、張曼成は南陽（宛）、卜己は東郡（濮陽）で蜂起。劉備は涿郡（薊）で挙兵、孫堅は下邳の丞。董卓・袁紹・曹操は都の官だが、動かせるように縁の地（安定・平原・陳留）へ置いた。同年冬の涼州の乱（韓遂）と漢中の五斗米道も最初から置く。',
+    own:[ ['turban',62,'ye nan_pi xu_chang ru_nan wan pu_yang'],
+      ['han',44,'luo_yang chang_an tian_shui jin_yang shang_dang bei_ping liao_dong bei_hai xiao_pei guang_ling shou_chun he_fei lu_jiang xin_ye xiang_yang jiang_ling jiang_xia wuchang chang_sha wu_ling ling_ling gui_yang nan_hai jiao_zhi shang_yong zi_tong cheng_du jiang_zhou yong_an jian_ning zang_ke yong_chang jian_ye wu kuai_ji poyang'],
+      ['wei',62,'chen_liu'], ['yuan',58,'ping_yuan'], ['shu',52,'ji'], ['wu',60,'xia_pi'], ['dong',72,'an_ding'], ['ma',56,'wu_wei'], ['zhanglu',52,'han_zhong'] ],
+    gar:{ ye:95, wan:75, luo_yang:92, chang_an:60, liao_dong:34, jiao_zhi:32, nan_hai:30, yong_chang:26, zang_ke:26, jian_ning:28 },
+    gens:{ luo_yang:['wang_yun'], chen_liu:['cao_cao','cao_ren','cao_hong','xiahou_dun','xiahou_yuan'], ping_yuan:['yuan_shao'], ji:['liu_bei','guan_yu','zhang_fei'], xia_pi:['sun_jian','cheng_pu','huang_gai','han_dang'], an_ding:['dong_zhuo','li_ru'], wu_wei:['han_sui'], han_zhong:['zhang_lu'], bei_ping:['gongsun_zan'], guang_ling:['tao_qian'], tian_shui:['ma_teng'] } },
+
+  /* ── 190年1月 反董卓連合 / The Coalition against Dong Zhuo ── */
+  { id:'anti_dong_zhuo', year:190,
+    victory:{ ratio:.50, hint:'洛陽の炎を越え、天下の五割を掌握せよ / Rise from the ashes of Luoyang and hold half of the realm' },
+    gold:{ def:450, by:{ dong:900, yuan:550, hanfu:700, yuanshu:650, biao:600, yizhou:700, wei:480, wu:480, shu:350 } },
+    food:{ def:900, by:{ dong:1900, hanfu:1500, yuanshu:1300, biao:1200, yizhou:1500, wei:950, wu:950, shu:700 } },
+    relations:[['wei','yuan','alliance'],['yuan','hanfu','truce',4],['wei','yuanshu','truce',10],['wu','yuanshu','alliance'],['shu','gongsunzan','alliance'],['yuan','yuanshu','truce',6],['wei','tao','truce',6],['shu','yuan','truce',6],['gongsunzan','liuyu','truce',4],['wei','hanfu','truce',10]],
+    wildSeed:'anti_dong_zhuo', waste:{ luo_yang:.92 },
+    names:{ dong:['董卓軍','董卓','董','DONG ZHUO'], yuan:['袁紹軍','袁紹','袁','YUAN SHAO'], wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], wu:['孫堅軍','孫堅','孫','SUN JIAN'], biao:['劉表軍','劉表','表','LIU BIAO'], yuanshu:['袁術軍','袁術','術','YUAN SHU'], ma:['馬騰・韓遂軍','馬騰','馬','MA TENG'], yizhou:['劉焉軍','劉焉','焉','LIU YAN'] },
+    notes:'袁紹は渤海太守（南皮）、冀州牧の韓馥が鄴。曹操は陳留の張邈のもとで挙兵、袁術は南陽（宛）、孫堅は長沙太守、陶謙は徐州、孔融は北海、劉表は荊州へ赴任、公孫瓚は右北平、劉虞は幽州牧（薊）、公孫度は遼東、張燕の黒山賊は太行山（上党）。劉備は公孫瓚の客将で、平原へ入るのは翌年だが遊べるように平原へ置いた。',
+    own:[ ['dong',70,'luo_yang chang_an an_ding'], ['yuan',68,'nan_pi'], ['hanfu',52,'ye'], ['wei',66,'chen_liu'], ['shu',56,'ping_yuan'], ['wu',70,'chang_sha'], ['yuanshu',56,'wan ru_nan'],
+      ['gongsunzan',68,'bei_ping'], ['liuyu',50,'ji'], ['liaodong',52,'liao_dong'], ['heishan',56,'shang_dang'], ['kong',46,'bei_hai'], ['tao',50,'xia_pi xiao_pei guang_ling'],
+      ['biao',54,'xiang_yang xin_ye jiang_ling jiang_xia'], ['ma',56,'wu_wei tian_shui'], ['zhanglu',52,'han_zhong'], ['yizhou',52,'cheng_du zi_tong jiang_zhou yong_an'],
+      ['han',38,'jin_yang pu_yang xu_chang shou_chun he_fei lu_jiang wuchang wu_ling ling_ling gui_yang nan_hai shang_yong jian_ning zang_ke yong_chang jian_ye wu kuai_ji poyang'], ['shixie',44,'jiao_zhi'] ],
+    gar:{ luo_yang:100, chang_an:82, xiang_yang:66, cheng_du:68, wan:68, pu_yang:46, xu_chang:46 },
+    gens:{ luo_yang:['dong_zhuo','lu_bu','li_ru'], chang_an:['wang_yun'], nan_pi:['yuan_shao','yan_liang','wen_chou'], ye:['ju_shou','tian_feng','zhang_he'], chen_liu:['cao_cao','xiahou_dun','xiahou_yuan','cao_ren','cao_hong','yue_jin'], ping_yuan:['liu_bei','guan_yu','zhang_fei'], chang_sha:['sun_jian','cheng_pu','huang_gai','han_dang'], wan:['yuan_shu'], bei_ping:['gongsun_zan','zhao_yun'], ji:['tian_chou'], xia_pi:['tao_qian','mi_zhu'], xiang_yang:['liu_biao','cai_mao'], wu_wei:['ma_teng','han_sui'], han_zhong:['zhang_lu'], cheng_du:['yan_yan'] } },
+
+  /* ── 198年1月 呂布討伐 / The Campaign against Lu Bu ── */
+  { id:'lu_bu_campaign', year:198,
+    victory:{ ratio:.50, hint:'飛将を討ち、天下の五割を押さえよ / Bring down the Flying General and hold half of the realm' },
+    gold:{ def:450, by:{ yuan:950, wei:850, biao:700, wu:600, yizhou:700, lubu:450, shu:350 } },
+    food:{ def:900, by:{ yuan:2000, wei:1700, biao:1500, wu:1200, yizhou:1500, lubu:900, shu:650 } },
+    relations:[['wei','shu','alliance'],['wei','yuan','truce',6],['biao','zhangxiu','alliance'],['wu','wei','truce',6],['gongsunzan','heishan','alliance'],['lubu','yuanshu','truce',6],['shu','lubu','truce',2]],
+    wildSeed:'lu_bu_campaign', waste:{ luo_yang:.55, chang_an:.65, shou_chun:.8, ji:.85 },
+    names:{ wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], lubu:['呂布軍','呂布','呂','LU BU'], yuan:['袁紹軍','袁紹','袁','YUAN SHAO'], wu:['孫策軍','孫策','孫','SUN CE'], biao:['劉表軍','劉表','表','LIU BIAO'], dong:['李傕・郭汜軍','李傕','李','LI JUE'], yuanshu:['仲（袁術）','袁術','術','YUAN SHU'], ma:['馬騰・韓遂軍','馬騰','馬','MA TENG'], yizhou:['劉璋軍','劉璋','璋','LIU ZHANG'] },
+    notes:'呂布は徐州（下邳・広陵）、劉備は小沛。袁術は寿春で帝を称し、張繡は宛で劉表と結ぶ。袁紹は冀・青・并の三州、公孫瓚は易京（薊で代表）に籠もり、北平は鮮于輔ら旧劉虞軍。長安は李傕・郭汜。孫策は江東三郡、豫章（鄱陽）は華歆。長沙・零陵・桂陽は劉表に背いた張羨。',
+    own:[ ['wei',62,'xu_chang chen_liu pu_yang luo_yang ru_nan'], ['shu',50,'xiao_pei'], ['lubu',72,'xia_pi guang_ling'], ['yuan',64,'ye nan_pi ping_yuan bei_hai jin_yang'], ['gongsunzan',62,'ji'], ['heishan',54,'shang_dang'],
+      ['yuanshu',52,'shou_chun he_fei lu_jiang'], ['zhangxiu',66,'wan'], ['dong',54,'chang_an'], ['ma',56,'wu_wei tian_shui an_ding'], ['biao',54,'xiang_yang xin_ye jiang_ling jiang_xia wuchang wu_ling'], ['wu',62,'jian_ye wu kuai_ji'],
+      ['yizhou',52,'cheng_du zi_tong jiang_zhou yong_an jian_ning'], ['zhanglu',54,'han_zhong'], ['liaodong',54,'liao_dong'], ['shixie',44,'jiao_zhi nan_hai'], ['han',40,'bei_ping chang_sha ling_ling gui_yang shang_yong poyang zang_ke yong_chang'] ],
+    gar:{ xu_chang:88, ye:92, xia_pi:88, xiang_yang:70, jian_ye:70, cheng_du:66, shou_chun:62, luo_yang:44 },
+    gens:{ xu_chang:['cao_cao','guo_jia','xun_yu','xu_chu'], luo_yang:['zhong_yao'], ru_nan:['man_chong'], chen_liu:['xiahou_dun','cao_ren'], pu_yang:['cheng_yu','yu_jin'], xiao_pei:['liu_bei','guan_yu','zhang_fei','mi_zhu'], xia_pi:['lu_bu','chen_gong','zhang_liao','zang_ba'], guang_ling:['chen_deng'], ye:['yuan_shao','tian_feng','ju_shou','yan_liang','wen_chou','zhang_he'], ji:['gongsun_zan','zhao_yun'], bei_ping:['tian_chou'], shou_chun:['yuan_shu'], wan:['zhang_xiu','jia_xu'], wu_wei:['ma_teng','ma_chao','ma_dai'], tian_shui:['han_sui'], xiang_yang:['liu_biao','cai_mao'], jiang_xia:['gan_ning'], jian_ye:['sun_ce','zhou_yu','cheng_pu','huang_gai'], kuai_ji:['zhang_zhao','sun_quan'], cheng_du:['liu_zhang','fa_zheng'], zi_tong:['yan_yan'], han_zhong:['zhang_lu'] } },
+
+  /* ── 200年1月 官渡の戦い / The Battle of Guandu ── */
+  { id:'guandu', year:200,
+    victory:{ ratio:.50, hint:'黄河の覇権を決し、天下の五割を制せよ / Decide the Yellow River and hold half of the realm' },
+    gold:{ def:450, by:{ yuan:1100, wei:950, biao:750, wu:650, yizhou:700, shu:380 } },
+    food:{ def:900, by:{ yuan:2400, wei:1700, biao:1600, wu:1300, yizhou:1500, shu:700 } },
+    relations:[['shu','yuan','alliance'],['wu','wei','truce',8],['ma','wei','truce',10],['biao','yuan','truce',10],['liaodong','yuan','truce',6]],
+    wildSeed:'guandu', waste:{ luo_yang:.6, chang_an:.7, shou_chun:.75 },
+    names:{ wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], yuan:['袁紹軍','袁紹','袁','YUAN SHAO'], wu:['孫策軍','孫策','孫','SUN CE'], biao:['劉表軍','劉表','表','LIU BIAO'], ma:['馬騰・韓遂軍','馬騰','馬','MA TENG'], yizhou:['劉璋軍','劉璋','璋','LIU ZHANG'] },
+    notes:'公孫瓚は前年に滅び、袁紹が冀・青・幽・并の四州を得る。劉備は車冑を斬って徐州（下邳・小沛）で曹操に背いたばかり。張繡は前年に曹操へ降った。孫策は廬江・豫章まで広げ、この年の四月に没する。関中は鍾繇が押さえ、馬騰・韓遂は涼州。荊州南部は劉表が張羨を破って平定へ向かう頃。',
+    own:[ ['wei',62,'xu_chang chen_liu pu_yang luo_yang chang_an wan ru_nan shou_chun he_fei guang_ling'], ['shu',62,'xia_pi xiao_pei'], ['yuan',64,'ye nan_pi ping_yuan bei_hai jin_yang shang_dang ji bei_ping'],
+      ['ma',56,'wu_wei tian_shui an_ding'], ['biao',54,'xiang_yang xin_ye jiang_ling jiang_xia wuchang wu_ling chang_sha ling_ling gui_yang'], ['wu',62,'jian_ye wu kuai_ji lu_jiang poyang'],
+      ['yizhou',52,'cheng_du zi_tong jiang_zhou yong_an jian_ning'], ['zhanglu',56,'han_zhong'], ['liaodong',56,'liao_dong'], ['shixie',46,'jiao_zhi nan_hai'], ['han',38,'shang_yong zang_ke yong_chang'] ],
+    gar:{ xu_chang:90, chen_liu:84, ye:105, nan_pi:72, xiang_yang:72, jian_ye:74, cheng_du:68, chang_an:50, luo_yang:50, ling_ling:40, gui_yang:40 },
+    gens:{ xu_chang:['cao_cao','guo_jia','xun_yu','xu_chu','xu_huang'], chen_liu:['xun_you','zhang_liao','yue_jin','yu_jin'], pu_yang:['cheng_yu'], luo_yang:['xiahou_dun'], chang_an:['zhong_yao'], ru_nan:['man_chong'], wan:['zhang_xiu','jia_xu'], he_fei:['liu_ye'], guang_ling:['chen_deng'], xia_pi:['guan_yu','mi_zhu'], xiao_pei:['liu_bei','zhang_fei'], ye:['yuan_shao','tian_feng','ju_shou','yan_liang','wen_chou','zhang_he'], wu_wei:['ma_teng','ma_chao','ma_dai'], tian_shui:['han_sui'], xiang_yang:['liu_biao','cai_mao'], jiang_xia:['gan_ning'], chang_sha:['huang_zhong'], jian_ye:['sun_ce','sun_quan','zhang_zhao','cheng_pu'], lu_jiang:['zhou_yu'], poyang:['taishi_ci'], cheng_du:['liu_zhang','fa_zheng'], zi_tong:['yan_yan'], han_zhong:['zhang_lu'], ji:['tian_chou'] } },
+
+  /* ── 207年9月 三顧の礼 / Three Visits to the Thatched Hut ── */
+  { id:'three_visits', year:207,
+    victory:{ ratio:.55, hint:'臥龍を得て天下三分の計を成し、五割五分を掌握せよ / Win the Sleeping Dragon and hold 55% of the realm' },
+    gold:{ def:480, by:{ wei:1100, wu:800, biao:800, yizhou:750, shu:400 } },
+    food:{ def:950, by:{ wei:2400, wu:1600, biao:1600, yizhou:1600, shu:700 } },
+    relations:[['shu','biao','alliance'],['ma','wei','truce',8],['liaodong','wei','alliance'],['wu','shixie','truce',10]],
+    wildSeed:'three_visits', waste:{ luo_yang:.75, chang_an:.8 },
+    names:{ wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], wu:['孫権軍','孫権','孫','SUN QUAN'], biao:['劉表軍','劉表','表','LIU BIAO'], ma:['馬騰・韓遂軍','馬騰','馬','MA TENG'], liaodong:['公孫康軍','公孫康','遼','GONGSUN KANG'], yizhou:['劉璋軍','劉璋','璋','LIU ZHANG'] },
+    notes:'曹操は袁氏を滅ぼし烏桓を破って河北を統一。袁尚らの首を送った公孫康とは和す。劉備は劉表の客将として新野に駐屯し、隆中（襄陽の西）に諸葛亮を訪ねる。江夏は劉表の将・黄祖。',
+    own:[ ['wei',60,'xu_chang chen_liu pu_yang luo_yang chang_an wan ru_nan shou_chun he_fei guang_ling xia_pi xiao_pei ye nan_pi ping_yuan bei_hai jin_yang shang_dang ji bei_ping'], ['shu',68,'xin_ye'],
+      ['biao',56,'xiang_yang jiang_ling jiang_xia wu_ling chang_sha ling_ling gui_yang'], ['wu',64,'jian_ye wu kuai_ji lu_jiang poyang wuchang'], ['ma',60,'wu_wei tian_shui an_ding'],
+      ['yizhou',56,'cheng_du zi_tong jiang_zhou yong_an jian_ning'], ['zhanglu',62,'han_zhong'], ['liaodong',60,'liao_dong'], ['shixie',48,'jiao_zhi nan_hai'], ['han',40,'shang_yong zang_ke yong_chang'] ],
+    gar:{ xu_chang:92, ye:86, xiang_yang:78, jian_ye:80, cheng_du:72, wan:66, ji:48, bei_ping:44, jin_yang:46, nan_pi:46, ping_yuan:44, bei_hai:44, jiang_xia:64 },
+    gens:{ xu_chang:['cao_cao','xun_yu','sima_yi','xu_chu'], ye:['cao_pi','jia_xu','xun_you'], wan:['cao_ren'], chang_an:['zhong_yao'], he_fei:['liu_ye'], ru_nan:['man_chong','li_dian'], luo_yang:['xiahou_dun','xiahou_yuan'], bei_hai:['zang_ba'], chen_liu:['zhang_liao','yu_jin','xu_huang','zhang_he'], xin_ye:['liu_bei','guan_yu','zhang_fei','zhao_yun','xu_shu','mi_zhu'], xiang_yang:['liu_biao','cai_mao','liu_cong','wen_pin'], jiang_xia:['liu_qi'], chang_sha:['huang_zhong','wei_yan'], jian_ye:['sun_quan','zhang_zhao','lu_su'], wuchang:['zhou_yu','lu_meng','gan_ning','ling_tong'], poyang:['huang_gai','cheng_pu'], wu_wei:['ma_teng','ma_chao','ma_dai'], tian_shui:['han_sui'], cheng_du:['liu_zhang','fa_zheng','huang_quan'], zi_tong:['yan_yan'], han_zhong:['zhang_lu'] } },
+
+  /* ── 208年 赤壁の戦い / The Battle of Red Cliffs ── */
+  { id:'red_cliffs', year:208,
+    victory:{ ratio:.60, hint:'長江を制し、天下の六割を統一せよ / Command the Yangtze and unify 60% of the realm' },
+    gold:{ def:480, by:{ wei:1000, wu:900, yizhou:750, shu:450 } },
+    food:{ def:950, by:{ wei:2400, wu:1800, yizhou:1600, shu:850 } },
+    relations:[['shu','wu','alliance'],['ma','wei','truce',8],['liaodong','wei','alliance'],['wu','shixie','truce',10],['yizhou','wei','truce',8]],
+    wildSeed:'red_cliffs', waste:{ luo_yang:.8, chang_an:.8 },
+    names:{ wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], wu:['孫権軍','孫権','孫','SUN QUAN'], ma:['馬超・韓遂軍','馬超','馬','MA CHAO'], liaodong:['公孫康軍','公孫康','遼','GONGSUN KANG'], yizhou:['劉璋軍','劉璋','璋','LIU ZHANG'] },
+    notes:'劉表が没し、劉琮が降って荊州北部は曹操の手に落ちた。劉備は劉琦と夏口（江夏）、周瑜は柴桑から武昌（樊口）へ出る。荊南四郡は韓玄（長沙）・劉度（零陵）・趙範（桂陽）・金旋（武陵）。馬騰は入朝して鄴へ移り、子の馬超が兵を継いだ。',
+    own:[ ['wei',56,'xu_chang chen_liu pu_yang luo_yang chang_an wan ru_nan shou_chun he_fei guang_ling xia_pi xiao_pei ye nan_pi ping_yuan bei_hai jin_yang shang_dang ji bei_ping xin_ye xiang_yang jiang_ling'], ['shu',74,'jiang_xia'],
+      ['wu',66,'jian_ye wu kuai_ji lu_jiang poyang wuchang'], ['ma',62,'wu_wei tian_shui an_ding'], ['yizhou',56,'cheng_du zi_tong jiang_zhou yong_an jian_ning'], ['zhanglu',62,'han_zhong'], ['liaodong',60,'liao_dong'], ['shixie',48,'jiao_zhi nan_hai'],
+      ['han',42,'wu_ling chang_sha ling_ling gui_yang shang_yong zang_ke yong_chang'] ],
+    gar:{ xu_chang:72, ye:70, xiang_yang:88, jiang_ling:96, jian_ye:80, wuchang:92, cheng_du:72, ji:44, bei_ping:42, jin_yang:44, nan_pi:42, ping_yuan:42, bei_hai:42, guang_ling:48 },
+    gens:{ jiang_ling:['cao_cao','jia_xu','zhang_liao','cai_mao','xu_chu'], xiang_yang:['cao_ren','xu_huang','wen_pin','liu_cong'], xu_chang:['xun_yu'], ye:['cao_pi','ma_teng'], luo_yang:['xiahou_dun'], chang_an:['zhong_yao'], he_fei:['li_dian','yue_jin'], ru_nan:['man_chong'], bei_hai:['zang_ba'], jiang_xia:['liu_bei','guan_yu','zhang_fei','zhuge_liang','zhao_yun','liu_qi','mi_zhu'], wuchang:['zhou_yu','cheng_pu','huang_gai','gan_ning','lu_meng','ling_tong'], jian_ye:['sun_quan','lu_su','zhang_zhao'], chang_sha:['huang_zhong','wei_yan'], wu_wei:['ma_chao','ma_dai'], tian_shui:['han_sui'], cheng_du:['liu_zhang','fa_zheng','huang_quan'], jiang_zhou:['yan_yan'], han_zhong:['zhang_lu'] } },
+
+  /* ── 214年6月 益州平定 / The Pacification of Yi Province ── */
+  { id:'yi_province', year:214, rich:1.04,
+    victory:{ ratio:.55, hint:'三分の一角を固め、天下の五割五分を制せよ / Secure your third of the realm, then take 55% of it' },
+    gold:{ def:480, by:{ wei:1100, wu:950, shu:850 } }, food:{ def:950, by:{ wei:2500, wu:1900, shu:1700 } },
+    relations:[['shu','wu','truce',6],['liaodong','wei','alliance'],['wu','shixie','alliance']],
+    wildSeed:'yi_province', waste:{ luo_yang:.88, chang_an:.85, an_ding:.9 },
+    names:{ wei:['曹操軍','曹操','曹','CAO CAO'], shu:['劉備軍','劉備','備','LIU BEI'], wu:['孫権軍','孫権','孫','SUN QUAN'], ma:['韓遂軍','韓遂','韓','HAN SUI'], liaodong:['公孫康軍','公孫康','遼','GONGSUN KANG'] },
+    notes:'劉備は成都を落として益州牧となり、荊州は関羽が江陵で留守を守る。長沙・桂陽を孫権へ割くのは翌年の湘水の盟なので、まだ劉備領。江夏は文聘が守る北岸（曹操領）と武昌側の南岸（孫権領）に分かれる。皖城（廬江）はこの年五月に孫権が落とした。馬超は涼州を追われて劉備に降り、韓遂だけが残る。士燮は孫権に従う。',
+    own:[ ['wei',58,'xu_chang chen_liu pu_yang luo_yang chang_an wan ru_nan shou_chun he_fei guang_ling xia_pi xiao_pei ye nan_pi ping_yuan bei_hai jin_yang shang_dang ji bei_ping xin_ye xiang_yang jiang_xia an_ding tian_shui'],
+      ['shu',62,'cheng_du zi_tong jiang_zhou yong_an jian_ning jiang_ling wu_ling chang_sha ling_ling gui_yang'], ['wu',66,'jian_ye wu kuai_ji lu_jiang poyang wuchang nan_hai'], ['zhanglu',74,'han_zhong shang_yong'], ['ma',58,'wu_wei'],
+      ['liaodong',62,'liao_dong'], ['shixie',52,'jiao_zhi'], ['han',42,'zang_ke yong_chang'] ],
+    gar:{ xu_chang:78, ye:80, xiang_yang:80, he_fei:78, jian_ye:86, wuchang:78, cheng_du:86, jiang_ling:86, shang_yong:46, ji:44, bei_ping:42, jin_yang:46, nan_pi:42, ping_yuan:42, bei_hai:42, ling_ling:46, gui_yang:46, jian_ning:44 },
+    gens:{ ye:['cao_cao','cao_pi','jia_xu','xun_you'], chang_an:['xiahou_yuan','zhang_he','xu_huang'], tian_shui:['guo_huai'], xu_chang:['cheng_yu','sima_yi'], xiang_yang:['cao_ren','man_chong'], jiang_xia:['wen_pin'], he_fei:['zhang_liao','li_dian','yue_jin'], shou_chun:['xiahou_dun'], cheng_du:['liu_bei','zhuge_liang','fa_zheng','zhao_yun','huang_zhong'], zi_tong:['ma_chao','ma_dai','huo_jun'], jiang_zhou:['zhang_fei','yan_yan'], jiang_ling:['guan_yu','guan_ping','ma_liang','mi_zhu'], jian_ye:['sun_quan','zhang_zhao','lu_xun'], wuchang:['lu_su','lu_meng','gan_ning','ling_tong'], han_zhong:['zhang_lu'], wu_wei:['han_sui'] } },
+
+  /* ── 223年 五路侵攻 / The Five-Pronged Invasion ── */
+  { id:'five_routes', year:223, rich:1.06,
+    victory:{ ratio:.55, hint:'五路の兵を退け、天下の五割五分を取り戻せ / Turn back the five armies and reclaim 55% of the realm' },
+    gold:{ def:480, by:{ wei:1200, wu:1000, shu:750, nanman:450 } }, food:{ def:950, by:{ wei:2700, wu:2100, shu:1600, nanman:900 } },
+    relations:[['wei','nanman','alliance'],['shu','wu','truce',8],['liaodong','wei','alliance'],['wu','shixie','alliance']],
+    wildSeed:'five_routes', waste:{ luo_yang:1 },
+    names:{ wei:['魏','曹丕','魏','WEI'], shu:['蜀漢','劉禅','蜀','SHU HAN'], wu:['呉','孫権','呉','WU'], liaodong:['公孫恭軍','公孫恭','遼','GONGSUN GONG'], nanman:['南蛮','孟獲','蛮','NANMAN'] },
+    notes:'荊州は関羽の敗死（219年）で呉へ、上庸は孟達が魏へ降って魏領。蜀漢は夷陵の敗戦と劉備の死の直後。南中では雍闓が建寧、朱褒が牂牁で背き、永昌だけは呂凱が蜀のために守り抜いた。士燮は呉に臣従。',
+    own:[ ['wei',62,'xu_chang chen_liu pu_yang luo_yang chang_an wan ru_nan shou_chun he_fei guang_ling xia_pi xiao_pei ye nan_pi ping_yuan bei_hai jin_yang shang_dang ji bei_ping xin_ye xiang_yang jiang_xia an_ding tian_shui wu_wei shang_yong'],
+      ['shu',72,'cheng_du zi_tong han_zhong jiang_zhou yong_an yong_chang'], ['nanman',72,'jian_ning zang_ke'], ['wu',68,'jian_ye wu kuai_ji lu_jiang poyang wuchang nan_hai jiang_ling wu_ling chang_sha ling_ling gui_yang'], ['liaodong',62,'liao_dong'], ['shixie',54,'jiao_zhi'] ],
+    gar:{ luo_yang:84, chang_an:86, xiang_yang:80, he_fei:76, jian_ye:86, wuchang:86, jiang_ling:82, cheng_du:92, han_zhong:86, yong_chang:44, ji:44, bei_ping:44, jin_yang:46, nan_pi:42, ping_yuan:42, bei_hai:42, ling_ling:48, gui_yang:48, nan_hai:46, wu_wei:46 },
+    gens:{ luo_yang:['cao_pi','sima_yi','cao_xiu'], chang_an:['cao_zhen','zhang_he','guo_huai'], xiang_yang:['xu_huang'], jiang_xia:['wen_pin'], shang_yong:['meng_da'], shou_chun:['man_chong'], cheng_du:['zhuge_liang','zhao_yun','jiang_wan','fei_yi'], han_zhong:['wei_yan','ma_dai','wu_yi'], yong_an:['li_yan','chen_dao'], jiang_zhou:['ma_su','wang_ping'], zi_tong:['guan_xing','zhang_bao'], jian_ning:['meng_huo','lady_zhurong'], wuchang:['sun_quan','lu_xun','zhuge_jin'], jian_ye:['zhang_zhao','xu_sheng'], jiang_ling:['zhu_ran'], poyang:['zhou_tai'], lu_jiang:['pan_zhang'] } }
+  ].map(build);
+})();

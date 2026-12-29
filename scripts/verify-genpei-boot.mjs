@@ -621,12 +621,12 @@ const brush2 = await page.evaluate(() => {
   G.migrateState(st);
   const migratedDifficulty = st.difficulty;
 
-  // 44. 新規ゲーム1ターン目のみ遊び方を自動表示（localStorageで一度きり）
+  // 44. 新規ゲーム1ターン目のみ、手引きから始めるかを尋ねる（localStorageで一度きり）
   localStorage.removeItem('genpeiHelpSeen');
   G.gotoMap('s1180', 'kamakura', 'normal');
-  const firstOpen = G.game.scene.help.open;
+  const firstOpen = G.GUIDE.offering === true && /手引き/.test(document.querySelector('.gd-box').textContent); G.GUIDE.stop(true);
   G.gotoMap('s1183', 'kamakura', 'normal');
-  const secondOpen = G.game.scene.help.open;
+  const secondOpen = G.GUIDE.offering === true;
 
   // 45. BGM: ensure/setMood/toggle が例外なく動く（AudioContextはユーザー操作前提のため音は検証しない）
   let bgmError = null, bgmEnsured = false, moodBattle = null, moodCalm = null, toggledOff = null, toggledOn = null;
