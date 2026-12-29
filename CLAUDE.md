@@ -230,7 +230,7 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   端末の控えを直すときは**控えにも書き戻す**（メモリだけ直すと次の起動で汚れた値が戻る）
 - **日本地図は WebGL（`assets/js/sengoku-map-gl.js`）で拡大率に合わせて細部を描き足す**。素材は `assets/sengoku/map/terrain-*.webp`
   （`node scripts/bake-sengoku-map.mjs`。`terrain-field` は海岸からの距離などを色に詰めた**データ画像**で、見た目の絵ではない）。
-  川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`）。**城の位置か原画を変えたら両方焼き直す**。
+  川と街道は `assets/js/sengoku-map-network.js`（自動生成。`node scripts/bake-sengoku-network.mjs`。川を1本だけ直すときは `--only=川の名`＝ほかの川・街道・航路は動かさない。その後 relief を焼き直す）。**城の位置か原画を変えたら両方焼き直す**。
   拠点・城の座標（`MARKER_POSITION_SEED`／`siro_ichi.csv`）を動かしたときも焼き直す（川は建物の脇をよけて引かれる）。位置の換算は `scripts/sengoku-geo.mjs`（城の経緯度 `CASTLE_GEO` と岬・湾・湖の `LANDMARKS`）が正本——
   城だけだと津軽・九州南端などで外れ、**例外も出ずに**湊が山奥・水軍が海の上に置かれていた（2026-12-26）。動かしたら `MOVED_MARKER_OLD_POS` に前の座標を足す（端末の保存に古い位置が残る）。
   WebGL が使えない端末は下の高精細版へ静かに戻る（だから「絵が出た」では確かめたことにならない）

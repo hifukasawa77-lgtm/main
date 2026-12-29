@@ -158,11 +158,12 @@ async function run(browser, fault, quiet, only) {
         const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height; const mx = m.getContext('2d'); G.drawSea(mx); x.clearRect(0, 0, 700, 420); x.drawImage(m, cv.width * .30, cv.height * .25, 700, 420, 0, 0, 700, 420); const sea = x.getImageData(0, 0, 700, 420).data;
         for (let i = 0; i < sea.length; i += 4) if (sea[i + 3] > 250) { seen++; if (Math.abs(with1[i] - w0[i]) + Math.abs(with1[i + 1] - w0[i + 1]) + Math.abs(with1[i + 2] - w0[i + 2]) > 40) spill++; }
       }
-      return { spill, seen, sharp, road: diff(on, noRoad), river: diff(noRoad, none), rivers: N.rivers.map(v => v.ja), roads: N.roads.map(v => v.ja) };
+      return { spill, seen, sharp, road: diff(on, noRoad), river: diff(noRoad, none), rivers: N.rivers.map(v => v.ja), roads: N.roads.map(v => v.ja), daiya: (() => { const R = n => (N.rivers.find(v => v.ja === n) || { p: [[0, 0]] }).p, L = SengokuLakes.LIST.find(l => l.ja === '中禅寺湖'), D = R('大谷川'), far = (p, P) => Math.min(...P.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))), w = L ? SengokuLakes.dist(D[0][0], D[0][1], [L]) : 99, t = far(D[D.length - 1], R('鬼怒川')), a = L ? far([L.x, L.y], R('渡良瀬川')) : 0; return { w: +w.toFixed(1), t: +t.toFixed(1), a: +a.toFixed(1), ok: w < 1.5 && t < 2 && a > 12 }; })() };
     });
     say(1, r.sharp > 5, '拡大した日本地図に細部が描かれている', '細かさ ' + r.sharp.toFixed(1));
     const miss = RIVERS.filter(n => !r.rivers.some(v => v.includes(n))).concat(ROADS.filter(n => !r.roads.some(v => v.includes(n))));
     say(2, !miss.length && r.river.n > 800 && r.road.n > 400, '実在の川と街道が引かれている', miss.length ? '無い: ' + miss.join('・') : `川${r.rivers.length}本・街道${r.roads.length}本`);
+    say(2, r.daiya.ok, '大谷川は中禅寺湖から出て鬼怒川へ注ぎ、渡良瀬川は湖から離れている', JSON.stringify(r.daiya));
     say(2, r.river.n > 0 && r.river.b - r.river.r < 70 && r.river.b < 170, '川の色が水色に寄っていない', `平均 ${[r.river.r, r.river.g, r.river.b].map(v => Math.round(v)).join(',')}`);
     say(2, r.seen > 20000 && r.spill < r.seen * .0005, '川が海へ突き出していない', `海の画素 ${r.seen} のうち ${r.spill}`);
     await done(p);
