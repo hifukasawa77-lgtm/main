@@ -17,7 +17,7 @@ function castleKey(type,name){
 /* 絵の頂が中心からどれだけ上か（絵の半分の高さに対する割合）。名札は頂より上に置く */
 const CREST={mapCastleKasugayama:.94,mapCastleYama1:.76,mapCastleYama2:.74,mapCastleYama3:.76,mapCastleEdo:.5};
 /* 絵の縦の縮め（sy）と、下へのずらし（down。絵の幅に対する割合）。山頂が海へ出ないように */
-const LAY={mapCastleKasugayama:{sy:1/1.5,down:.045}};
+const FLAT={sy:1/1.5,down:0}, LAY={mapCastleKasugayama:{sy:1/1.5,down:.045},mapCastleYama1:FLAT,mapCastleYama2:FLAT,mapCastleYama3:FLAT};
 const crest=(type,name,gm)=>{ const k=castleKey(type,name); return k?CASTLE_GRAPHIC_WORLD*gm*CASTLE_ASSET_SIZE_MULT[k]*2.05*(.34375*CREST[k]*(LAY[k]?LAY[k].sy:1)-(LAY[k]?LAY[k].down:0)):0; };
 
 /* ---- 絵 ---- 半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると屋根がざらつく） */
@@ -47,7 +47,7 @@ function blockers(scene,st){
 /* 楕円どうしの重なり。1未満なら重なる */
 const gap=(x,y,rx,ry,b)=>hyp((x-b[0])/(rx+b[2]),(y-b[1])/(ry+b[3]));
 /* 城の絵の、目に見える半径（画素）。町家はこの楕円のすぐ外から並ぶ */
-const REACH=k=>k==='mapCastleEdo'?[5.7,4.2]:k==='mapCastleKasugayama'?[10,5.9]:k?[8.4,5.4]:[4.3,3.9];
+const REACH=k=>k==='mapCastleEdo'?[5.7,4.2]:k==='mapCastleKasugayama'?[10,5.9]:k?[8.4,3.7]:[4.3,3.9];
 const keyOf=(scene,pid)=>castleKey(castleTypeForProvince(pid,scene.state.provinces[pid]),castleNameForProvince(DATA.provById[pid])), reach=(scene,pid)=>REACH(keyOf(scene,pid));
 /* 川の線までの近さ。1より小さいと家に掛かる */
 const near=(L,x,y,stop=0)=>{ let m=99; for (const o of L){ if (o.k===9) continue; const p=o.p; for (let i=1;i<p.length;i++){ const ax=p[i-1][0]-x, ay=p[i-1][1]-y; if (Math.abs(ax)>9||Math.abs(ay)>9) continue; const dx=p[i][0]-p[i-1][0], dy=p[i][1]-p[i-1][1], u=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1))), d=hyp(ax+dx*u,ay+dy*u); if (d<m){ m=d; if (m<stop) return m; } } } return m; };
