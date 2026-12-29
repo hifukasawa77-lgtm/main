@@ -7,6 +7,7 @@
  * 川は海へ注ぐところで切り、街道は海へはみ出した点を陸へ寄せる（海の渡しは ferry として別に持つ）。
  *
  *   node scripts/bake-sengoku-network.mjs     → assets/js/sengoku-map-network.js
+ *   node scripts/bake-sengoku-network.mjs --only=大谷川,渡良瀬川  … その川だけ差し替え、ほかの川・街道・航路・山は今のまま動かさない
  * 城の座標（siro_ichi.csv）や地図の絵を変えたら焼き直すこと。検査: scripts/verify-sengoku-presentation.mjs
  */
 import fs from 'node:fs';
@@ -20,7 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* 川: 名前|英名|幅(1〜3)|上流 → 河口 */
 const RIVERS = `
 利根川|Tone|3|139.00,36.86 139.03,36.75 139.04,36.65 139.00,36.55 139.03,36.45 139.08,36.36 139.17,36.27 139.32,36.22 139.45,36.20 139.60,36.18 139.70,36.15 139.79,36.09 139.88,35.98 139.95,35.93 140.05,35.87 140.20,35.85 140.38,35.88 140.50,35.90 140.62,35.86 140.72,35.79 140.86,35.74
-渡良瀬川|Watarase|1|139.42,36.62 139.38,36.52 139.30,36.44 139.36,36.37 139.46,36.31 139.58,36.24 139.69,36.19 139.71,36.15
+渡良瀬川|Watarase|1|139.38,36.53 139.30,36.44 139.36,36.37 139.46,36.31 139.58,36.24 139.69,36.19 139.71,36.15
 鬼怒川|Kinu|2|139.50,36.88 139.65,36.82 139.80,36.75 139.93,36.65 139.95,36.55 139.96,36.42 139.96,36.28 139.96,36.12 139.99,36.00 139.96,35.93
 荒川|Arakawa|2|138.85,35.95 138.98,35.98 139.09,36.02 139.18,36.12 139.30,36.13 139.42,36.10 139.52,36.02 139.58,35.90 139.70,35.80 139.80,35.75 139.85,35.65
 江戸川|Edo|1|139.79,36.09 139.85,36.00 139.90,35.88 139.89,35.76 139.93,35.69 139.95,35.66
@@ -107,6 +108,7 @@ const RIVERS = `
 緑川|Midori|1|131.00,32.65 130.88,32.70 130.75,32.71 130.62,32.72
 白川|Shira|1|131.08,32.85 130.95,32.88 130.80,32.86 130.70,32.80 130.60,32.77
 菊池川|Kikuchi|1|130.88,33.00 130.78,32.98 130.68,33.00 130.55,32.93 130.55,32.86
+大谷川|Daiya|1|139.468,36.692 139.515,36.698 139.55,36.728 139.585,36.768 139.625,36.773 139.665,36.760 139.72,36.735 139.77,36.720 139.82,36.713 139.852,36.700
 `;
 /* 街道: 名前|英名|格(1主要 2脇)|宿場をたどる経由地。~ の後は海の渡し */
 const ROADS = `
@@ -224,7 +226,7 @@ const rivers = [], roads = []; let sd = 1;
 for (const r of parse(RIVERS)) {
   let P = wiggle(spline(r.ll.map(q => map(q[0], q[1])), 1.6), 1.1, 5, sd += 37);
   // 途中で海に触れる点は陸へ寄せ、終わりは海（または合流先）まで延ばす
-  const n = P.length, joins = /渡良瀬|鬼怒|犀川|魚野|足羽|笛吹|飛騨|桂川|木津/.test(r.ja);
+  const n = P.length, joins = /渡良瀬|鬼怒|大谷|犀川|魚野|足羽|笛吹|飛騨|桂川|木津/.test(r.ja);
   P = P.map((p, i) => i < n * .93 && sdf(...p) < .8 ? toLand(p, .8) : p);
   { const m = Math.floor(P.length * .9); P = [...keepLand(P.slice(0, m), r.ja), ...P.slice(m)]; const x = P.findIndex((p, i) => i && i >= P.length * .7 && crosses(P[i - 1], p, -.6)); if (x > 0) P = P.slice(0, x); }
   if (!joins) { let cut = P.findIndex((p, i) => i >= n * .8 && sdf(...p) < -.6); if (cut > 0) P = P.slice(0, cut + 1); else { // 一番近い海へ
@@ -337,11 +339,17 @@ const sea = SEA.trim().split('\n').map(l => { const [ja, en, ps] = l.split('|'),
   const wet = P.filter((p, i) => i && (() => { for (let k = 0; k <= 8; k++) if (sdf(P[i - 1][0] + (p[0] - P[i - 1][0]) * k / 8, P[i - 1][1] + (p[1] - P[i - 1][1]) * k / 8) > 0) return true; return false; })()).length;
   console.log('航路', ja, P.length + '点', '陸に触れる区間', wet, '湊', ports.map(p => p.n + (p.known ? '*' : '') + p.at).join(' ')); if (wet) throw new Error('航路が陸を通っている');
   return { ja, en, p: r1(P), ports: ports.map((p, i) => [p.n, idx[i], p.known ? 1 : 0]) }; });
+const only = (process.argv.find(v => v.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+if (only.length) { // 名指しした川だけ新しい線にする
+  const win = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), 'utf8'))(win); const old = win.SENGOKU_NETWORK, none = only.filter(n => !rivers.some(r => r.ja === n)); if (none.length) throw new Error('そんな川は無い: ' + none);
+  const next = [...old.rivers.map(r => only.includes(r.ja) ? rivers.find(v => v.ja === r.ja) : r), ...rivers.filter(r => only.includes(r.ja) && !old.rivers.some(v => v.ja === r.ja))];
+  rivers.splice(0, rivers.length, ...next); roads.splice(0, roads.length, ...old.roads); sea.splice(0, sea.length, ...old.sea); peaks.splice(0, peaks.length, ...old.peaks); mounts.splice(0, mounts.length, ...old.mounts);
+}
 fs.writeFileSync(path.join(ROOT, 'assets/js/sengoku-map-network.js'), `/* 自動生成: node scripts/bake-sengoku-network.mjs（手で直さない。川・街道の経由地は生成スクリプトが正本）
    p は元の地図絵（${W}×${H}）の画素座標。 川 w=太さ / 街道 k=1主要 2脇街道 9海の渡し
    sea=海の航路（ports: 湊の名, 点の番号, 1=地図に拠点がある） */
 window.SENGOKU_NETWORK=${JSON.stringify({ w: W, h: H, rivers, roads, sea, peaks, mounts })};\n`);
 const wetRoad = roads.filter(r => r.k !== 9).map(r => [r.ja, r.p.filter(p => sdf(...p) < 0).length]).filter(x => x[1]);
 const hop = [...roads.filter(r => r.k !== 9), ...rivers].map(r => [r.ja, r.p.slice(1, r.k ? undefined : -6).filter((p, i) => crosses(r.p[i], p, -.3)).length]).filter(x => x[1]);
-const dry = rivers.filter(r => !/渡良瀬|鬼怒|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);
+const dry = rivers.filter(r => !/渡良瀬|鬼怒|大谷|犀|魚野|足羽|笛吹|飛騨|桂|木津/.test(r.ja) && sdf(...r.p[r.p.length - 1]) > .3).map(r => r.ja);
 console.log('海をまたぐ線', JSON.stringify(hop)); console.log('川', rivers.length, '街道', roads.length, (fs.statSync(path.join(ROOT, 'assets/js/sengoku-map-network.js')).size / 1024 | 0) + 'KB', '| 海へ出た街道', JSON.stringify(wetRoad), '| 海に届かない川', dry.join(' '), '| 建物に重なる川', over.join('、') || 'なし');
