@@ -36,7 +36,7 @@ const optionValue = (flag, fallback) => { const i = args.indexOf(flag); return i
 const SECONDS = optionValue('--seconds', INJECT ? 3 : 8);
 const SEED = optionValue('--seed', 20261020);
 const HANG_MS = 3_000;
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 
 /** 故障注入のページ（メモリ上だけ）。どれも本物のゲームの「やりがちな壊れ方」を最小にしたもの */

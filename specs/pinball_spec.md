@@ -1,6 +1,6 @@
 # NEON PINBALL
 
-GitHub Pages の `pinball.html` で遊ぶ、宇宙基地を舞台にしたピンボール。480 × 690 の論理座標で盤面を描画し、ゲーム画面と音源はブラウザ内で生成する。
+GitHub Pages の `pinball.html` で遊ぶ、宇宙基地を舞台にしたピンボール。球と部品は 480 × 690 の論理座標で動く。盤面は光線計算で焼いた自作の画像に、動く部品・灯り・球を Canvas で重ねて描く。音源はブラウザ内で合成する。
 
 ## 操作
 
@@ -25,8 +25,30 @@ GitHub Pages の `pinball.html` で遊ぶ、宇宙基地を舞台にしたピン
 ## 実装と検証
 
 - `engine.mjs` は 300 Hz 固定刻みでボールとフリッパーを更新し、フリッパー接触点の速度を含めて反発を解く。
-- `render.mjs` は Canvas の静的背景を再利用し、画素密度と演出数を制限する。フレーム間隔に応じて粒子や残像を減らす。OS の視覚効果設定も初期値に反映する。
+- `render.mjs` は Canvas 2D だけで描く。焼いた絵を画面の大きさに1回だけ縮めておき、画素密度と演出数を制限する。フレーム間隔に応じて粒子や残像を減らす。OS の視覚効果設定も初期値に反映する。
+- 絵が届かないときは、図形だけの盤面（`drawPlain`）でそのまま遊べる。
 - `audio.mjs` は Web Audio でオリジナルの効果音と BGM を合成する。
 - 広告用の領域は筐体と操作から離れたページ下部に作り、初期状態では非表示にしている。
+- 絵と当たり判定のずれは `node scripts/verify-pinball.mjs`（`--inject` で故障注入10種）が見る。
 - 単体テストは `node scripts/test-pinball.mjs`。ブラウザテストは Playwright と Chromium を用意し、`node scripts/test-pinball-browser.mjs` を実行する。
 - システム Chromium の指定は `CHROMIUM_EXECUTABLE`、旧版 HTML の比較撮影は `PINBALL_BEFORE`、撮影先は `PINBALL_OUTPUT`、連続稼働時間は `PINBALL_SOAK_SECONDS` を使う。
+
+## 盤面の絵
+
+外部の素材や画像生成は使わず、形・絵・照明をすべて式と図形で書き、`scripts/bake-pinball-table.mjs` が GPU の光線計算で焼く。
+
+| ファイル | 中身 |
+|---|---|
+| `view.mjs` | カメラ。盤面の座標を画面（480 × 636）へ写す式。焼くときと遊ぶときで同じものを使う |
+| `layout.mjs` | 埋め込みランプ・電球の場所と色、動く部品のコマ数 |
+| `img/table.webp` | 下地（全体照明が点いた盤面。1440 × 1908） |
+| `img/lights.webp` | 灯り1つずつの「点いた分だけの明るさ」。加算で重ね、濃さで点滅させる |
+| `img/parts.webp` | フリッパー各11コマ、倒れたターゲット、バンパーの輪、スリングのゴム、発射棒 |
+| `img/masks.webp` | 球より手前にある部品の形。球を切り欠いて、裏や下を通るように見せる |
+| `img/backdrop.webp` | ページの背景（盤面と同じ星雲） |
+| `atlas.mjs` | 切り出し位置と、焼いたときの座標の指紋。自動生成なので手で直さない |
+| `ball.mjs` | 金属の球。表面で跳ね返った視線の先（盤面・点いている灯り・天井）を毎フレーム拾う |
+
+- **`engine.mjs` の座標・`view.mjs`・`layout.mjs`・`scripts/pinball-bake/` を変えたら焼き直す**。`node scripts/bake-pinball-table.mjs`（GPU つきの PC で数分。`--draft` で荒い試し焼き、`--only lights,masks` で一部だけ）。途中経過は OS の一時フォルダ `neon-pinball-bake` に置く。
+- 焼き上がりは `node scripts/pinball-bake/shoot.mjs 出力先 desktop page,ready,play,multi` で撮って目で見る。1か所だけ試すときは `scripts/pinball-bake/try.mjs`。
+- 大きな灯りの点滅は1秒に3回未満に抑える（光過敏への配慮）。
