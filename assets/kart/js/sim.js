@@ -35,7 +35,7 @@
   class Race {
     constructor(T, st, o = {}) {
       this.T = T; this.st = st; this.o = o; this.r = rng((o.seed || 1) * 7919 + st.seed); this.laps = o.laps || 3; this.cls = CLASS[o.level] || CLASS.normal; this.F = o.features || K.placeFeatures(T, st); this.time = 0; this.t = -(o.count ?? 4.2); this.over = false; this.ev = []; this.oils = []; this.drones = []; this.pulses = []; this.n = 0; this.items = o.items !== false; this.F.cases.forEach(c => c.t = 0);
-      this.karts = o.karts.map((q, i) => this.spawn(q, i)); this.me = this.karts.find(k => !k.cpu) || null; this.finishers = 0; this.rank();
+      this.karts = o.karts.map((q, i) => this.spawn(q, i)); this.me = this.karts.find(k => !k.cpu) || null; this.finishers = 0; this.goals = []; this.rank();
     }
     spawn(q, i) {
       const T = this.T, s = T.len - 4.6 - 5 * i, u = (i & 1 ? 1 : -1) * T.hw * .36, p = T.at(s, u), t = K.TEAMS ? K.TEAMS[q.team] : { stat: [3, 3, 3] }, c = this.cls, cp = q.cpu ? c.cpu * (1 - .012 * (q.order ?? 0)) : 1;
@@ -81,6 +81,8 @@
         if (!run) { if (k.cpu) { k.early = -1; k.th = this.t > -1.1 ? 1 : 0; } else { if (I.th > .5) { if (!k.th) k.early = this.t; k.th = 1; } else { k.th = 0; k.early = 0; } } k.st += (I.st - k.st) * .2; continue; } if (was < 0) { if (k.cpu) { if (this.r() < k.skill * .55) this.give(k, .7, 5); } else if (k.th && k.early) { const e = -k.early; if (e < 1.05 && e > .02) { this.give(k, e < .55 ? 1.4 : .9, 7); this.emit('dash', k, { good: e < .55 }); } else if (e > 2.0) { k.stun = 1.0; this.emit('stall', k); } } }
         this.drive(k, I);
       }
+      // 順位は全員を動かし終えてから、ゴールの時刻の早い順に付ける（動かした順に付けると、同じコマで着いた2台が入れ替わる）
+      for (const k of this.goals.sort((p, q) => p.fin - q.fin)) { k.place = ++this.finishers; this.emit('finish', k); } this.goals.length = 0;
       if (run) this.contacts(); this.things(dt); this.rank(); if (this.me ? this.me.fin : this.karts.every(k => k.fin)) this.over = true; return this.ev;
     }
     drive(k, I) {
@@ -105,7 +107,7 @@
       // 高さ
       const gy = this.ground(lo), gp = this.ground(lo, true); if (k.pg === null) { k.pg = gp; k.y = gy; } const slope = clamp((gp - k.pg) / dt, -9, 9); k.pg = gp; const yf = k.y + k.vy * dt; k.vy -= GR * dt; if (yf <= gy + .004) { if (k.air > .22) { this.emit('land', k, { air: k.air, vy: k.vy }); if (k.trick) this.give(k, .95, 2.4); } k.trick = 0; k.y = gy; k.vy = slope; k.air = 0; } else { k.y = yf; k.air += dt; }
       // 周回
-      const lap = Math.floor(k.prog / T.len); if (lap > k.lap && !k.fin) { if (k.lap >= 0 && lap >= 1) { const t = this.time - k.lapAt; k.laps.push(t); k.lapAt = this.time; } k.lap = lap; if (lap >= this.laps) { k.fin = this.time - Math.max(0, (k.prog - lap * T.len) / Math.max(5, k.v)); this.finishers++; k.place = this.finishers; k.hold = null; this.emit('finish', k); } else if (lap > 0) this.emit('lap', k, { lap: lap + 1, last: lap === this.laps - 1 }); }
+      const lap = Math.floor(k.prog / T.len); if (lap > k.lap && !k.fin) { if (k.lap >= 0 && lap >= 1) { const t = this.time - k.lapAt; k.laps.push(t); k.lapAt = this.time; } k.lap = lap; if (lap >= this.laps) { k.fin = this.time - clamp((k.prog - lap * T.len) / Math.max(5, k.v), 0, dt); k.hold = null; this.goals.push(k); } else if (lap > 0) this.emit('lap', k, { lap: lap + 1, last: lap === this.laps - 1 }); }
       // 仕掛け
       if (k.air < .25) for (const p of this.F.pads) { const q = this.ds(k.s, p.s); if (Math.abs(q) < p.len / 2 + .7 && Math.abs(k.u - p.u) < p.w / 2 + .4 && k.v > 3) { if (k.boost < .8) this.emit('pad', k); this.give(k, 1.05, k.boost < .8 ? 3.5 : 0); } }
       if (this.items) { if (!k.fin && !k.item && !k.roul) for (const c of this.F.cases) if (c.t <= 0 && Math.abs(c.u - k.u) < 1.25 && Math.abs(this.ds(k.s, c.s)) < 1.5) { c.t = 3.2; k.roul = k.cpu ? 1.6 : 1.25; this.emit('pick', k, { c }); break; } if (k.roul > 0) { k.roul -= dt; if (k.roul <= 0) { k.roul = 0; k.item = this.draw(k); k.itemN = ITEMS[k.item].n || 1; this.emit('item', k, { id: k.item }); } } if (I.it && k.item) this.use(k); for (const o of this.oils) if ((o.arm <= 0 || o.own !== k.i) && k.air < .1 && (o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 2.0) { if (this.hit(k, 'oil', o.own)) o.t = Math.min(o.t, .3); } }
@@ -124,7 +126,7 @@
       for (const k of this.karts) if (k.smoke > 0) for (const q of this.karts) if (q !== k) { const d = this.ds(k.s, q.s); if (d > 1 && d < 20) q.inSmoke = .2; }
       for (const d of this.drones) { d.t -= dt; d.spin += dt * 60; const tg = this.karts[d.tg], lo = this.T.locate(d.x, d.z, d.hint); d.hint = lo.i; d.s = lo.s; d.u = lo.u; let ax, az, gap = 1e9; if (tg && !tg.fin) { gap = this.ds(tg.s, d.s); if (gap < -8) d.t = 0; } if (tg && gap < 20) { ax = tg.x + tg.vx * .12 - d.x; az = tg.z + tg.vz * .12 - d.z; } else { const p = this.T.at(d.s + 13, clamp(d.u * .6, -3, 3)); ax = p.x - d.x; az = p.z - d.z; } const l = Math.hypot(ax, az) || 1, sp = 43 * this.cls.top, q = 1 - Math.exp(-dt * 7); d.vx += (ax / l * sp - d.vx) * q; d.vz += (az / l * sp - d.vz) * q; d.x += d.vx * dt; d.z += d.vz * dt; d.yaw = Math.atan2(d.vz, d.vx); const gy = lo.y + this.T.surf(lo.u, lo.bank); d.y += (gy + (gap < 14 ? .75 : 1.5) - d.y) * Math.min(1, dt * 6); if (tg) { tg.warn = Math.max(tg.warn, gap < 90 && gap > -4 ? 1 - clamp(gap / 90, 0, .95) : 0); if (tg.smoke > 0 && gap < 16) { d.t = 0; this.emit('lost', tg, { d }); } else if (Math.hypot(tg.x - d.x, tg.z - d.z) < 1.35) { d.t = 0; this.emit('boom', tg, { x: d.x, y: d.y, z: d.z }); this.hit(tg, 'drone', d.own); } } else if (d.t < 7) d.t = 0; if (d.t <= 0 && !(tg && tg.spin > 1)) this.emit('dud', null, { x: d.x, y: d.y, z: d.z }); } this.drones = this.drones.filter(d => d.t > 0);
     }
-    rank() { const a = [...this.karts].sort((p, q) => p.fin && q.fin ? p.fin - q.fin : p.fin ? -1 : q.fin ? 1 : q.prog - p.prog); a.forEach((k, i) => { if (k.rank !== i + 1) { if (this.t > 1 && !k.cpu && !k.fin) this.emit('rank', k, { from: k.rank, to: i + 1 }); k.rank = i + 1; } }); this.order = a; }
+    rank() { const a = [...this.karts].sort((p, q) => p.fin && q.fin ? p.fin - q.fin || p.place - q.place : p.fin ? -1 : q.fin ? 1 : q.prog - p.prog); a.forEach((k, i) => { if (k.rank !== i + 1) { if (this.t > 1 && !k.cpu && !k.fin) this.emit('rank', k, { from: k.rank, to: i + 1 }); k.rank = i + 1; } }); this.order = a; }
     // まだ走っている車の着順とおよその時間を決める
     settle() { let last = 0; for (const k of this.order) { if (!k.fin) { const left = this.laps * this.T.len - k.prog; k.fin = Math.max(last + .05, this.time + left / Math.max(20, k.top * .86)); k.est = true; } last = Math.max(last, k.fin); } this.rank(); return this.order; }
   }
