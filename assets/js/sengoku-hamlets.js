@@ -158,7 +158,7 @@ function put(ctx,scene,id,x,y,size){ const q=scene._mapPx(), s=scene._worldToScr
 /* 町家を並べる。先に庭先の土と影、あとから家（隣の土が家の壁に掛からないように） */
 function drawTown(ctx,scene,t,made){
   if (t.mode==='near') return made.some(b=>gap(t.x,t.y,5,3.4,b)<.8)?0:put(ctx,scene,'joka'+t.n,t.x,t.y,JOKA*t.k);
-  const q=scene._mapPx(), k=q.k*scene.cam.zoom, s=scene._worldToScreen(q.x+t.x*q.k,q.y+t.y*q.k); if (!t.h.length||!seen(s,(t.rx+2)*k)) return 0; const w=CELL*k, m=ctx.getTransform(); SengokuSnow.at(scene,t.x,t.y); const c=SengokuSnow.img(photo('machi',w*16*hyp(m.a,m.b))); SengokuSnow.off(); if (!c) return 0;
+  const q=scene._mapPx(), k=q.k*scene.cam.zoom, s=scene._worldToScreen(q.x+t.x*q.k,q.y+t.y*q.k); if (!t.h.length||!seen(s,(Math.max(t.rx,t.ry*VS)+2)*k)) return 0; const w=CELL*k, m=ctx.getTransform(); SengokuSnow.at(scene,t.x,t.y); const c=SengokuSnow.img(photo('machi',w*16*hyp(m.a,m.b))); SengokuSnow.off(); if (!c) return 0;
   const g=c.width/16; let n=0; for (const row of [0,4]){ if (row&&w<13) break; for (const h of t.h){ if (made.length&&made.some(b=>gap(h[0],h[1],.6,.5,b)<1)) continue; n++; ctx.drawImage(c,(h[2]&15)*g,((h[2]>>4)+row)*g,g,g,s.x+(h[0]-t.x)*k-w/2,s.y+(h[1]-t.y)*k*VS-w*.625,w,w); } } return n?1:0;
 }
 function drawMap(ctx,scene){
