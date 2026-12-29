@@ -89,7 +89,8 @@ async function newPage(browser, base, { width = 1440, height = 900, storage = {}
   const page = await ctx.newPage();
   const errors = [], external = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') { const t = m.text(); (/Failed to load resource|net::ERR|CORS|Content Security Policy/i.test(t) ? external : errors).push(t.slice(0, 160)); } });
+  // 「Executing inline …」は外部の都合ではなく、自分のページに書いた処理が CSP に止められた印（例外は出ず、その処理だけが黙って効かない）
+  page.on('console', m => { if (m.type() === 'error') { const t = m.text(); (!/^Executing inline/i.test(t) && /Failed to load resource|net::ERR|CORS|Content Security Policy/i.test(t) ? external : errors).push(t.slice(0, 160)); } });
   page.on('requestfailed', r => { if (!r.url().startsWith(base)) external.push(r.url()); });
   page.on('response', r => { if (r.url().startsWith(base) && r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url().slice(base.length)}`); });
   // 外部（CDN・API・フォント）は塞ぐ。回線で結果が揺れる検査にしない
@@ -102,7 +103,7 @@ async function newPage(browser, base, { width = 1440, height = 900, storage = {}
 }
 
 async function run(base, mutate) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
     // ── 1. デスクトップ: 起動・カタログ・検索・日英・保存データ ──
     const seeded = { 'home-dashboard-theme': 'purple', 'sengoku_save_v1': '{"turn":12}', 'home-dashboard-layout': '{"order":["visit"]}' };
@@ -274,6 +275,11 @@ const INJECTIONS = [
     name: '並べ替えで既存の保存キーを上書きする',
     expect: '既存の保存データ（ゲームのセーブ・ダッシュボード設定）を書き換えない',
     mutate: page => page.route(/assets\/js\/portal\.js/, async r => { const res = await r.fetch(); const t = (await res.text()).replace("const SORT_KEY = 'portal-cat-sort';", "const SORT_KEY = 'sengoku_save_v1';"); r.fulfill({ response: res, body: t }); }),
+  },
+  {
+    name: '処理を onmouseover 属性に書く（CSP に止められる）',
+    expect: '起動〜操作で例外・ローカル資産の404が0件',
+    mutate: page => page.route(/assets\/js\/app\.js/, async r => { const res = await r.fetch(); const t = (await res.text()).replace('<a href="${l.url}"', '<a onmouseover="this.title=1" href="${l.url}"'); r.fulfill({ response: res, body: t }); }),
   },
 ];
 

@@ -4428,11 +4428,15 @@ document.addEventListener('click', event => {
         if (!grid) return;
         grid.innerHTML = DEFAULT_LINKS.map(l => `
           <a href="${l.url}" target="_blank" rel="noopener noreferrer"
-             style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--text)"
-             onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--line)'">
+             style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--text)">
             <span style="font-size:1.5rem">${l.icon}</span>
             <span style="font-size:0.65rem;color:var(--muted);font-weight:600">${escHtml(l.label)}</span>
           </a>`).join('');
+        // onmouseover 属性で書くと、CSP（script-src-attr 'none'）に止められて効かない
+        grid.querySelectorAll('a').forEach(a => {
+          a.addEventListener('mouseenter', () => { a.style.borderColor = 'var(--blue)'; });
+          a.addEventListener('mouseleave', () => { a.style.borderColor = 'var(--line)'; });
+        });
       })();
 
       loadSchedules();
