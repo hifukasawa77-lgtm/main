@@ -136,6 +136,8 @@ const TOWN_PCT=270, near=z=>z>=zoomFromPct(TOWN_PCT)-1e-6, late=t=>t.kind==='cas
 /* 施設の印の湊（気仙沼湊・柏崎湊など）も、町と同じ絵を海へ向けて描く。位置の編集中は隠さない */
 const harbor=m=>m.kind==='port'||m.kind==='tsu', hides=(scene,m)=>harbor(m)&&!near(scene.cam.zoom)&&!scene.religiousEdit;
 function harborTown(scene,m){ const q=scene._mapPx(), p=resourceMarkerPoint(m); return {id:m.id,kind:'port',x:(p[0]-q.x)/q.k,y:(p[1]-q.y)/q.k}; }
+/* 施設の印を描く・押す・名札を添える所（日本地図の座標）。湊は岸へ寄せた絵の所、ほかと位置の編集中は記録のまま */
+function markerAt(scene,m){ if (!harbor(m)||scene.religiousEdit) return resourceMarkerPoint(m); const q=scene._mapPx(), p=quayOf(harborTown(scene,m)); return [q.x+p.x*q.k,q.y+p.y*q.k]; }
 const SIZE=15, GSIZE=9.5, NAME_PCT=200, shown=z=>z>=MAP_FORCE_FACILITY_ZOOM_THRESHOLD-1e-6;
 const spots={};
 /* 関所の置き場所。史実の関所は表のとおり。ほかは城の近くの街道の上（無ければ城の脇） */
@@ -202,5 +204,5 @@ function draw(ctx,scene,o){
     if (!mine) T(ctx,any?'関所が開いている城には、忍びも入りにくい':'関所は閉じている',x,B.y+B.h-220,{size:26,color:'#c9c4a8'});
   }
 }
-window.SengokuTowns={TOWN_PCT,near,harbor,hides,harborTown,facing,artOf,TOWNS,SITES,KIND,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,photo,drawArt,FILE,where,whereTown,rows,spotOf,artOf,artReady,smiths,smithSpot,drawMap,pick,buttons,draw,SIZE,GSIZE};
+window.SengokuTowns={TOWN_PCT,near,harbor,hides,harborTown,markerAt,facing,TOWNS,SITES,KIND,EVERY,GATE_COST,TOLL,byId,covers,built,ownGate,gateAt,besideGate,setGate,locked,flow,toll,sneak,catchRate,townFlow,yieldOf,yieldText,monthly,spies,nextPay,gateSpot,gateLabel,photo,drawArt,FILE,where,whereTown,rows,spotOf,artOf,artReady,smiths,smithSpot,drawMap,pick,buttons,draw,SIZE,GSIZE};
 })();
