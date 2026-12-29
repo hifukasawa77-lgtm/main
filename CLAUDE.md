@@ -186,7 +186,7 @@ node scripts/verify-force-list.mjs     # force_list.csv の全行がゲーム内
 node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行）で停止・例外・勢力淘汰の破綻がないか
 node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
-node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入39件。城下町と湊は拡大率270%から（`TOWN_PCT`）、はじめからある湊も施設の印の湊も、海の広い側を向く絵で描く（`facing()`））
+node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入42件、--part=1/4 で分割。城下町と湊は拡大率270%から（`TOWN_PCT`）、はじめからある湊も施設の印の湊も、海の広い側を向く絵で描く（`facing()`））
 node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
 node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
 node scripts/verify-sengoku-snow.mjs # 雪の国の城・砦・町の雪化粧（assets/js/sengoku-snow.js。地図の雪の式を変えたらこちらの cover も直す）、拡大率500%、湊と名の付く所すべてへの寄港（湊を足したら bake-sengoku-network.mjs の SEA へ寄港地を足して焼き直す）。川の描き方（assets/js/sengoku-river.js）、名山と噴煙（assets/js/sengoku-peaks.js）。--inject で故障注入28件（--part=1/4 で分割）
@@ -271,7 +271,7 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - **出来事の絵（`omen-*.webp`）は `python3 scripts/bake-sengoku-omen.py [名前]` で焼く**（合戦場の写実画に、雪・雨・濁流・ひび割れなどを重ねる。噴火だけ先に `bake-sengoku-volcano.py`＝Blender で山と噴煙を焼き `VOLCANO=` で渡す）。**模型を並べた絵や人形へ戻さない**——「漫画っぽい」（2026-12-28 深澤指摘）
 - **産地の絵は `node scripts/bake-sengoku-scenes.mjs [名前]` で焼く**（立体を影つきで重ねる。GPUが要る。`--quick` で試し焼き）。**Canvas に図形を塗り重ねた絵へ戻さない**——写実の地図の上で「漫画っぽい」（2026-12-26 深澤指摘）。焼き直したら `sengoku-bounty.js` の `scene()` の `?v=` を上げる
 - **描く・釦を並べる関数の中で `srand(st)` を引かない**。毎フレーム呼ばれるので、数字が動き続け、保存する乱数の並びまで進む（交易の利益。2026-12-30）。ターンごとに1度決めて覚える
-- **家紋で図形として描けるものは `node scripts/bake-sengoku-kamon.mjs [家のid]` で焼く**（今川＝足利二つ引両）。生成画像の家紋は実物と違うものが多いので、足すときは必ず実際の紋と見比べる
+- **家紋は `node scripts/bake-sengoku-kamon.mjs [紋]` で図形から焼き、`sengoku.html` の `BAKED_KAMON`（紋 → 使う家）に載せる**。生成画像の家紋は実物と違うものが多かった（2026-12-30 に約60家を直した。根拠は「武家家伝」の戦国期の紋）。足すときは必ず実際の紋と見比べる。美濃は1534年だけ土岐家なので、`kamonId()` が名乗りで桔梗と二頭立波を替える
 - **MapScene に関数を足す前に同名が無いか探す**。class は後の定義が黙って勝つ（`_drawMarch` は出陣の設定画面で既に使われていて、行軍の描画がそちらを上書きした。2026-12-26）
 
 ## 戦国風雲記の武装勢力と棟梁

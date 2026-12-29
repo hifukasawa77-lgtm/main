@@ -1,5 +1,5 @@
 /* 戦国風雲記の町（城下町・寺内町・門前町・港町）、関所、間者、温泉の湯気の検査。
-   使い方: node scripts/verify-sengoku-towns.mjs  ／ 故障注入: --inject （わざと壊した版を検査が見つけられるか） */
+   使い方: node scripts/verify-sengoku-towns.mjs  ／ 故障注入: --inject （--part=1/4 で分けて同時に回せる。わざと壊した版を検査が見つけられるか） */
 import { chromium } from 'playwright';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), TO = '/assets/js/sengoku-towns.js', BO = '/assets/js/sengoku-bounty.js', HT = '/sengoku.html';
@@ -20,7 +20,7 @@ const INJECT = [
   ['三国湊を船着きから離す', TO, "'Mikuni',2,886.5,440.5", "'Mikuni',2,876.7,447.1", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
   ['下田湊を書き忘れる', TO, "['shimoda','port'", "['shimoda','monzen'", 1], ['品川湊を江戸街に重ねる', TO, "'Shinagawa',2,1317.7,587.7", "'Shinagawa',2,1313.7,582.2", 1], ['厳島神社を本土へ戻す', HT, 'itsukushima_jinja:[486,843]', 'itsukushima_jinja:[500,843]', 1],
-  ['交易の相場を描くたびに引き直す', HT, 'const market = st.tradeMarket.v;', 'const market = 0.75 + srand(st)*0.5;', 2], ['交易の釦に古い額を出す', HT, "（利益 '+ts.tradeValue", "（利益 '+(ts.tradeValue+9)", 2], ['今川の家紋を葵に似た絵へ戻す', HT, "imagawa:{img:'kamonImagawa'", "imagawa_:{img:'kamonImagawa'", 1],
+  ['交易の相場を描くたびに引き直す', HT, 'const market = st.tradeMarket.v;', 'const market = 0.75 + srand(st)*0.5;', 2], ['交易の釦に古い額を出す', HT, "（利益 '+ts.tradeValue", "（利益 '+(ts.tradeValue+9)", 2], ['今川の家紋を外す', HT, "imagawa:'imagawa mogami", "imagawa:'mogami", 1], ['毛利の家紋を外す', HT, "mori:'mori nikaho'", "mori:'nikaho'", 1], ['家紋の絵の名を間違える', HT, "tatemokko:'takigawa'", "tatemoko:'takigawa'", 1], ['土岐家に斎藤家の紋を出す', HT, "'土岐' ? 'toki' : clanId", "'土岐' ? 'saito' : clanId", 1],
   ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
   ['関所の代金を取らない', TO, "d.gold-=GATE_COST; p.gate=1", "p.gate=1", 3],
@@ -84,6 +84,16 @@ async function run(inj, reduce) {
     const k = kamonSlotFor('imagawa'), o = { img: k && k.img }; for (let i = 0; i < 100 && !ASSETS.img[o.img]; i++) await new Promise(q => setTimeout(q, 50)); const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); drawKamon(x, 'imagawa', 0, 0, 200, '#a33'); const at = (a, b) => x.getImageData(a, b, 1, 1).data[0]; o.px = [at(100, 100), at(100, 81), at(100, 119), at(80, 81), at(120, 119), at(100, 60)]; return o;
   });
   if (r) say(1, r.px[0] < 70 && r.px[5] < 70 && r.px.slice(1, 5).every(v => v > 130), '今川の家紋は、足利二つ引両で描かれる', JSON.stringify(r));
+
+  r = await part(1, async () => { // 家紋: 全部の時代の全部の家に絵があり、主な家が史実の紋になっているか。描き起こした絵は、輪の内側に収まっているか
+    const o = { none: [], bad: [], edge: [], n: 0 }, WANT = { imagawa: 'imagawa', mogami: 'imagawa', ashikaga: 'imagawa', ashina: 'mitsubiki', tokugawa: 'aoi', matsudaira: 'aoi', mori: 'mori', kono: 'oribiki', satake: 'oogi', asakura: 'mitsumokko', azai: 'kikko', miyoshi: 'miyoshi', chosokabe: 'nanakata', otomo: 'gyoyo', ryuzoji: 'hiashi', ukita: 'kenkata', honganji: 'fuji', nanbu: 'tsuru', rokkaku: 'yotsume', amago: 'hirayotsume', kitabatake: 'rindo', akamatsu: 'akamatsu', takigawa: 'tatemokko' };
+    for (const [id, m] of Object.entries(WANT)) if (kamonSlotFor(id)?.img !== 'kamon_' + m) o.bad.push(id); const keys = new Set();
+    for (const sc of DATA.scenarios) for (const d of sc.daimyo) { const s = kamonSlotFor(d.id); if (!s) o.none.push(d.nameJP); else keys.add(s.img || 'kamon'); }
+    [...keys].forEach(k => ASSETS.img[k]); for (let i = 0; i < 300 && [...keys].some(k => !ASSETS.img[k]); i++) await new Promise(q => setTimeout(q, 50)); for (const k of keys) if (!ASSETS.img[k]) o.none.push(k); o.n = keys.size;
+    for (const k of keys) { const im = ASSETS.img[k]; if (!/^kamon_/.test(k) || !im) continue; const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 200, 200); const D = x.getImageData(0, 0, 200, 200).data; let e = 0, a = 0; for (let y = 0; y < 200; y++) for (let X = 0; X < 200; X++) if (D[(y * 200 + X) * 4] > 130) { a++; if (Math.hypot(X - 100, y - 100) > 84) e++; } if (e > 4 || a < 3000) o.edge.push(k + ':' + e + '/' + a); }
+    const keep = game.scene; o.mino = [1534, 1560].map(y => { game.scene = { state: { scenarioId: y, daimyo: {} } }; return kamonId('saito'); }).join(); game.scene = keep; return o;
+  });
+  if (r) say(1, !r.none.length && !r.bad.length && !r.edge.length && r.n > 40 && r.mino === 'toki,saito', '全部の家に家紋があり、主な家は史実の紋。美濃は土岐と斎藤で紋が替わる', JSON.stringify(r));
 
   r = await part(1, async () => { // 湊の大きさは、施設の印の湊とそろえる。絵は船の着く側の波打ち際に置く
     const s = fresh(), Y = SengokuTowns, Q = SengokuBuild, o = { big: [], off: [], lake: [] }, k = s._mapPx(); s.cam.zoom = zoomFromPct(400); for (let i = 0; i < 100 && !ASSETS.img.mapLayerField; i++) await new Promise(q => setTimeout(q, 50));
@@ -167,7 +177,7 @@ async function run(inj, reduce) {
   say(9, !errs.length, 'ページのエラーが無い', errs.join(' / ')); await p.close(); return res;
 }
 let bad = 0;
-const only = process.argv[process.argv.indexOf('--inject') + 1], LIST = INJECT.filter(v => !only || !process.argv.includes('--inject') || v[0].includes(only));
+const PART = (process.argv.find(a => a.startsWith('--part=')) || '--part=1/1').slice(7).split('/').map(Number), only = (process.argv[process.argv.indexOf('--inject') + 1] || '').replace(/^--.*/, ''), LIST = INJECT.filter((v, i) => i % PART[1] === PART[0] - 1 && (!only || !process.argv.includes('--inject') || v[0].includes(only)));
 if (process.argv.includes('--inject')) {
   for (let i = 0; i < LIST.length; i += 3) await Promise.all(LIST.slice(i, i + 3).map(async v => { const r = await run(v, v[0].includes('止める設定')), hit = r.filter(x => !x.ok).map(x => x.n); const ok = hit.includes(v[5 - 1]); if (!ok) bad++; console.log((ok ? '✓ 検出 ' : '✗ 見逃し ') + v[0] + ' → ' + (hit.join(',') || 'なし')); }));
 } else for (const r of [...await run(null), ...await run(null, true)]) { if (!r.ok) bad++; console.log(`${r.ok ? '✓' : '✗'} ${r.n} ${r.t}${r.ok ? '' : '  ' + r.d}`); }
