@@ -19,6 +19,8 @@ const INJECT = [
   ['湊の印を二重に描く', HT, "if (isMarkerDeleted(marker.id) || SengokuTowns.covers(marker.id) || SengokuTowns.hides(this,marker)) continue; // 町", "if (isMarkerDeleted(marker.id)) continue; // 町", 1],
   ['三国湊を船着きから離す', TO, "'Mikuni',2,886.5,440.5", "'Mikuni',2,876.7,447.1", 1],
   ['港町を山の中へ', TO, "'Kuwana',2,905,590", "'Kuwana',2,1006,500", 1],
+  ['下田湊を書き忘れる', TO, "['shimoda','port'", "['shimoda','monzen'", 1], ['品川湊を江戸街に重ねる', TO, "'Shinagawa',2,1317.7,587.7", "'Shinagawa',2,1313.7,582.2", 1], ['厳島神社を本土へ戻す', HT, 'itsukushima_jinja:[486,843]', 'itsukushima_jinja:[500,843]', 1],
+  ['交易の相場を描くたびに引き直す', HT, 'const market = st.tradeMarket.v;', 'const market = 0.75 + srand(st)*0.5;', 2], ['交易の釦に古い額を出す', HT, "（利益 '+ts.tradeValue", "（利益 '+(ts.tradeValue+9)", 2], ['今川の家紋を葵に似た絵へ戻す', HT, "imagawa:{img:'kamonImagawa'", "imagawa_:{img:'kamonImagawa'", 1],
   ['関所の絵の名を間違える', TO, "gate:'gate'", "gate:'gates'", 1],
   ['月の締めにつながない', HT, ", SengokuTowns.monthly(st,o=>this._isFoe(o))", "", 2],
   ['関所の代金を取らない', TO, "d.gold-=GATE_COST; p.gate=1", "p.gate=1", 3],
@@ -45,9 +47,12 @@ async function run(inj, reduce) {
 
   let r = await part(1, async () => {
     const Y = SengokuTowns, s = fresh(), st = s.state, o = {}, N = SENGOKU_NETWORK; const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, sdf = (a, b) => (d[(Math.round(b) * N.w + Math.round(a)) * 4] - 128) / 8;
-    const want = { castle: '京 小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 十三湊 三国湊 美保関湊' };
+    const want = { castle: '京 小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 十三湊 三国湊 美保関湊 那珂湊 銚子湊 館山湊 品川湊 下田湊 津島湊 新宮湊 大坂湊 下関湊 長崎湊 油津湊' };
     o.miss = Object.entries(want).flatMap(([k, v]) => v.split(' ').filter(n => !Y.TOWNS.some(t => t.jp === n && t.kind === k))); o.pid = Y.TOWNS.filter(t => !st.provinces[t.pid] || !DATA.provById[t.pid]).map(t => t.jp).concat(Object.keys(Y.SITES).filter(k => !st.provinces[k])); o.uniq = new Set(Y.TOWNS.map(t => t.id)).size === Y.TOWNS.length;
     o.sea = Y.TOWNS.filter(t => sdf(t.x, t.y) < 1).concat(Object.values(Y.SITES).filter(t => sdf(t.x, t.y) < 1)).map(t => t.jp); o.dry = Y.TOWNS.filter(t => t.kind === 'port' && sdf(t.x, t.y) > 5.5).map(t => t.jp + sdf(t.x, t.y).toFixed(1));
+    { const k = s._mapPx(), w = religiousForcePoint(RELIGIOUS_FORCES.find(m => m.id === 'itsukushima_jinja')), px = (w[0] - k.x) / k.k, py = (w[1] - k.y) / k.k, on = i => d[i * 4] >= 128; let at = -1, m = 5; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const i = Math.round(py + y) * N.w + Math.round(px + x), e = Math.hypot(x, y); if (on(i) && e < m) { m = e; at = i; } } // 厳島は海に囲まれた島
+      const done = new Set([at]), go = [at]; while (at >= 0 && go.length && done.size < 3000) { const i = go.pop(); for (const j of [i - 1, i + 1, i - N.w, i + N.w]) if (on(j) && !done.has(j)) { done.add(j); go.push(j); } } o.isle = at < 0 ? 0 : done.size; }
+    o.pile = Y.TOWNS.filter(t => t.kind === 'port').flatMap(t => { const k = s._mapPx(), e = Y.spotOf(s, t); return RESOURCE_MARKERS.filter(m => !isMarkerDeleted(m.id) && !Y.covers(m.id)).filter(m => { const w = Y.markerAt(s, m); return Math.hypot((w[0] - k.x) / k.k - e.x, ((w[1] - k.y) / k.k - e.y) * 1.5) < 6; }).map(m => t.jp + '×' + m.nameJP); }); // 湊の絵が施設の印に埋もれない
     const all = Y.TOWNS.concat(SengokuBounty.GOODS); o.near = []; Y.TOWNS.forEach(a => all.forEach(b => { if (a !== b && Math.abs(a.x - b.x) < 9 && Math.abs(a.y - b.y) < 6) o.near.push(a.jp + '×' + b.jp); }));
     const q = s._mapPx(), look = (t, pct) => { s.cam.zoom = zoomFromPct(pct); s.cam.cx = q.x + t.x * q.k; s.cam.cy = q.y + t.y * q.k; s._clampCam(); return Y.whereTown(s, t); }, B = document.createElement('canvas'); B.width = W; B.height = H; const z = B.getContext('2d', { willReadFrequently: true });
     for (const k of Object.keys(Y.FILE)) for (let i = 0; i < 100 && !Y.photo(k, 100); i++) await new Promise(q => setTimeout(q, 50)); o.blank = []; o.tap = []; o.keep = []; o.apart = []; const paint = w => { const a = Math.round(w.w * .6), b = Math.round(w.w * .34), D = z.getImageData(Math.round(w.x - a / 2), Math.round(w.y - b / 2), a, b).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; return n / (a * b); };
@@ -55,7 +60,7 @@ async function run(inj, reduce) {
     look(Y.TOWNS[0], 149); o.far = Y.drawMap(z, s) === 0; look(Y.byId.sakai, 270); let calls = 0; const od = Y.drawMap; Y.drawMap = (...a) => { calls++; return od(...a); }; s._drawMap(z); Y.drawMap = od; o.wired = calls === 1;
     const seen = []; const org = drawResourceMarker; drawResourceMarker = (c2, m) => { seen.push(m.id); }; for (const t of Y.TOWNS.filter(t => t.covers)) { look(t, 270); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceMarker = org; o.twice = Y.TOWNS.filter(t => t.covers && seen.includes(t.covers)).map(t => t.jp); o.others = seen.length > 0; o.n = Y.TOWNS.length; return o;
   });
-  if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.pid.length && r.uniq, '頼まれた町がすべてあり、治める城が実在する', r.n + '町 ' + [...r.miss, ...r.pid].join()); say(1, !r.sea.length && !r.dry.length && !r.near.length, '町と関所は陸の上、港町は海沿いで、重ならない', [...r.sea, ...r.dry, ...r.near].join()); say(1, !r.apart.length && !r.blank.length && !r.tap.length && r.far && r.wired, '寄ると絵が出て、押すと窓が開く', j); say(1, !r.twice.length && r.others, '同じ湊を二重に描かない', r.twice.join()); }
+  if (r) { const j = JSON.stringify(r); say(1, !r.miss.length && !r.pid.length && r.uniq, '頼まれた町がすべてあり、治める城が実在する', r.n + '町 ' + [...r.miss, ...r.pid].join()); say(1, !r.sea.length && !r.dry.length && !r.near.length, '町と関所は陸の上、港町は海沿いで、重ならない', [...r.sea, ...r.dry, ...r.near].join()); say(1, !r.apart.length && !r.blank.length && !r.tap.length && r.far && r.wired, '寄ると絵が出て、押すと窓が開く', j); say(1, r.isle > 60 && r.isle < 3000, '厳島は、本土と海で隔てられた島になっている', r.isle + '画素'); say(1, !r.pile.length, '湊の絵が、ほかの施設の印に重ならない', r.pile.join()); say(1, !r.twice.length && r.others, '同じ湊を二重に描かない', r.twice.join()); }
 
   r = await part(1, async () => {
     const Y = SengokuTowns, s = fresh(), o = { off: [], art: [] }, q = s._mapPx(), N = SENGOKU_NETWORK, f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, land = (a, b) => d[(Math.round(b) * N.w + Math.round(a)) * 4] >= 129;
@@ -68,6 +73,17 @@ async function run(inj, reduce) {
     let line = 0; const di = drawResourceIcon; drawResourceIcon = (a, k, ...v) => { if (k === 'gunsmith') line++; return di(a, k, ...v); }; for (const m of Y.smiths()) { const p = Y.smithSpot(s, m); s.cam.zoom = zoomFromPct(300); s.cam.cx = q.x + p.x * q.k; s.cam.cy = q.y + p.y * q.k; s._clampCam(); z.clearRect(0, 0, W, H); Y.drawMap(z, s); const w = Y.where(s, p, 15), D = z.getImageData(Math.round(w.x - 80), Math.round(w.y - 40), 160, 80).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; if (n / (D.length / 4) < .3) o.art.push(m.nameJP); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceIcon = di; o.line = line; return o;
   });
   if (r) { const j = JSON.stringify(r); say(1, r.shore && r.sea < 9 && r.north > 2, '小田原城は海辺、稲葉山城は木曽川の北にある', j); say(1, !r.off.length, '城下町の控えの座標が、いまの城の位置と合う', j); say(1, r.smiths === 2 && !r.art.length && !r.line, '国友と雑賀は鍛冶町の絵で描かれる', j); }
+
+  r = await part(2, () => { // 交易の額は、描き直しても動かず、釦・説明・受け取る額が同じ
+    const s = fresh(), st = s.state, d = st.daimyo[st.playerDaimyo], cx = document.createElement('canvas').getContext('2d'), o = { v: [] }; s.overlay = { type: 'trade' }; const read = () => { const b = s._overlayButtons().map(v => v.jp).join(); s._drawTrade(cx); return +(b.match(/利益 (\d+)貫/) || [])[1]; };
+    o.v.push(read()); const q = st.rngSeq; for (let i = 0; i < 8; i++) o.v.push(read()); o.still = st.rngSeq === q; const old = JSON.parse(JSON.stringify(st)); o.kept = !!old.tradeMarket; const g = d.gold; s._doTrade(game); o.got = d.gold - g; const R = []; for (let i = 0; i < 6; i++) { st.turn++; R.push(s._tradeStats().tradeValue); } o.move = new Set(R).size; s.overlay = null; return o;
+  });
+  if (r) say(2, r.v[0] > 0 && new Set(r.v).size === 1 && r.still && r.kept && r.got === r.v[0] && r.move > 1, '交易の額は1ターンのあいだ変わらず、表示どおりに受け取る', JSON.stringify(r));
+
+  r = await part(1, async () => { // 今川の家紋は二つ引両（横線2本。まん中は地の色）
+    const k = kamonSlotFor('imagawa'), o = { img: k && k.img }; for (let i = 0; i < 100 && !ASSETS.img[o.img]; i++) await new Promise(q => setTimeout(q, 50)); const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); drawKamon(x, 'imagawa', 0, 0, 200, '#a33'); const at = (a, b) => x.getImageData(a, b, 1, 1).data[0]; o.px = [at(100, 100), at(100, 81), at(100, 119), at(80, 81), at(120, 119), at(100, 60)]; return o;
+  });
+  if (r) say(1, r.px[0] < 70 && r.px[5] < 70 && r.px.slice(1, 5).every(v => v > 130), '今川の家紋は、足利二つ引両で描かれる', JSON.stringify(r));
 
   r = await part(1, async () => { // 湊の大きさは、施設の印の湊とそろえる。絵は船の着く側の波打ち際に置く
     const s = fresh(), Y = SengokuTowns, Q = SengokuBuild, o = { big: [], off: [], lake: [] }, k = s._mapPx(); s.cam.zoom = zoomFromPct(400); for (let i = 0; i < 100 && !ASSETS.img.mapLayerField; i++) await new Promise(q => setTimeout(q, 50));
