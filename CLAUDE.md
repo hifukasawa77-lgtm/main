@@ -10,6 +10,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
 - `pinball.html` — NEON PINBALL（ピンボール。物理は `assets/pinball/engine.mjs`、盤面は光線計算で焼いた自作の絵。仕様と焼き直し方は `specs/pinball_spec.md`）
+- `kart_racer.html` — ターボカート・グランプリ（写実的な3Dカートレース・世界9コース。外部ライブラリも画像素材も使わない自作の WebGL2 描画。中身は `assets/kart/js/`、詳細は `assets/kart/README.md`）
 - `estate-tycoon.html` — 街区王 東京23区編（不動産すごろく。立体の盤は Blender で焼いた自作。中身は `assets/block-baron/js/`、詳細は `assets/block-baron/README.md`）
 - `shogi.html` — 将棋パズル
 - `mahjong.html` — AI麻雀（ルール `assets/js/mahjong/core.js`／打ち手 `ai.js`／描画 `view.js`／進行 `game.js`／役一覧 `guide.js`。絵は `assets/mahjong-table/`）
@@ -788,6 +789,22 @@ node scripts/bake-pinball-table.mjs       # 盤面の絵を焼き直す（GPU �
 - **盤面は `engine.mjs` の座標から焼いた画像**。座標だけ変えて焼き忘れると、例外も404も出ずに「見えている壁と跳ね返る壁が違う」台になる（`atlas.mjs` の指紋を検査が突き合わせる）
 - **ページで WebGL は使わない**（焼くときだけ）。`atlas.mjs` は自動生成なので手で直さない
 - `pinball.css` を変えたら `pinball.html` の `?v=`、背景を焼き直したら CSS の中の `backdrop.webp?v=` を上げる（盤面の絵は `atlas.mjs` の版が自動で付く）
+
+## ターボカート・グランプリの必須チェック（kart_racer.html / assets/kart/ / scripts/kart/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-kart.mjs                      # 規則→難しさ→実キーで完走→グランプリ→タイムアタック→保存→端末差→9コースの画素（--only=rules,ui で分割し並べて回せる）
+node scripts/verify-kart.mjs --inject --part=1/4  # 故障注入18種（--fault=名前の一部）
+node scripts/kart/human.mjs [コース,..] [回数]    # 相手の強さを変えたら、人らしい運転の模型で平均順位を見る
+node scripts/kart/shots.mjs tokyo ... | hero      # 見た目を変えたら、コースの札／共有画像を実画面から撮り直す（GPU が要る。--out=フォルダ で試し撮り）
+```
+
+- **他社のカートゲームの名前・人物・道具の形・虹・「？」の箱・言い回し（ミニターボ等）を入れない**。遊びの仕組み（ドリフト・道具・風よけ）は使ってよい。禁止語は検査の `rules` が見る。絵の似かたは機械では分からないので目で見る
+- **規則（`sim.js`）は画面にも音にも触らない**。Node でそのまま走らせて9コース×3段階を完走させる検査が、これに頼っている
+- **相手の強さは `sim.js` の `CLASS`**。最高速だけでは決まらない（`ease`＝追い越した相手がゆるむ、`push`＝離された相手が急ぐ）。1回の勝ち負けでなく `human.mjs` の平均で決める
+- **画質「自動」は、遅い端末で描く細かさを下げ、それでも足りなければ次のコースから段階を下げる**（`tierHint`・`scaleHint`）。検査中（`__KART_TEST`）は働かないので、速さは検査の旗を立てずに測る
+- 曲は1小節ずつ書き出して重ねる（まとめて作ると画面が0.5秒近く止まった）。使う曲だけを `A.prep()` で用意する
+- js/css/札を変えたら `kart_racer.html` の `?v=` を上げる（sw.js は cache-first）。保存は `gamekit:turbo-kart:`（旧版の `worldTourRecords` なども引き継ぐ）
 
 ## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
 
