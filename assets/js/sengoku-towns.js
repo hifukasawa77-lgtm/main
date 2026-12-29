@@ -138,8 +138,10 @@ function gateSpot(scene,pid){
   return spots[pid]=best||{x:c[0]+11,y:c[1]-7};
 }
 /* 城下町は、街道の左右に並ぶ町家のまん中（sengoku-hamlets.js の townOf。城の位置を変えると町もついてくる）。京と、街道から外れた城下は一枚絵 */
-const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:made(t)?SengokuBuild.PORT_W:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
-function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); if (t.id==='kyo') return {x:c[0]+KYO_FOOT[0],y:c[1]+KYO_FOOT[1]}; const h=SengokuHamlets.townOf(scene,t.pid); return {x:h.x,y:h.y,ry:h.ry}; }
+const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:t.kind==='port'?SengokuBuild.PORT_W /* 湊・水軍の印や、つくった湊と同じ大きさ */:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
+/* 湊は波打ち際へ寄せて描く（置き場所の記録は変えない）。海陸の地図が届くまでは元の所 */
+const quay={}; function quayOf(t){ const k=t.id+','+t.x+','+t.y; if (quay[k]) return quay[k]; if (!ASSETS.img.mapLayerField) return t; let ship=null,m=16; for (const l of (window.SENGOKU_NETWORK||{}).sea||[]) for (const q of l.ports||[]){ const c=l.p[q[1]], d=c?Math.hypot(c[0]-t.x,c[1]-t.y):99; if (d<m){ m=d; ship=c; } } const p=SengokuBuild.shore({town:'port'},t.x,t.y,ship); return quay[k]={x:p[0],y:p[1]}; }
+function spotOf(scene,t){ if (t.kind==='port') return made(t)?t:quayOf(t); if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); if (t.id==='kyo') return {x:c[0]+KYO_FOOT[0],y:c[1]+KYO_FOOT[1]}; const h=SengokuHamlets.townOf(scene,t.pid); return {x:h.x,y:h.y,ry:h.ry}; }
 const whereTown=(scene,t)=>where(scene,spotOf(scene,t),t.kind==='castle'&&t.id!=='kyo'&&!rows(scene,t)?CSIZE:sizeOf(t));
 function where(scene,o,size){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+o.x*q.k,q.y+o.y*q.k); s.w=size*q.k*scene.cam.zoom; return s; }
 const snowAt=(scene,s)=>{ const p=scene._screenToWorld(s.x,s.y); SengokuSnow.atWorld(scene,p.x,p.y); };

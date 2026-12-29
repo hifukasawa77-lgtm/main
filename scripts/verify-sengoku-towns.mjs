@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), TO = '/assets/js/sengoku-towns.js', BO = '/assets/js/sengoku-bounty.js', HT = '/sengoku.html';
 const INJECT = [
+  ['はじめからある湊だけ大きい', TO, "t.kind==='port'?SengokuBuild.PORT_W", "t.kind==='port'?(made(t)?7:15)", 1], ['湊が岸から離れる', TO, 'return made(t)?t:quayOf(t);', 'return t;', 1], ['敦賀が湖へ寄る', TO, 't.x,t.y,ship);', 't.x,t.y);', 1],
   ['三か月ごとの判定を外す', TO, "if (pay(st)) for", "if (true) for", 2],
   ['持ち主でなくプレイヤーへ払う', TO, "d=p.owner&&st.daimyo[p.owner]; if (!d||!d.alive)", "d=st.daimyo[me]; if (!d||!d.alive)", 2],
   ['関所があっても町の実入りが減らない', TO, "FLOW_TOWN=.6", "FLOW_TOWN=1", 3],
@@ -65,6 +66,13 @@ async function run(inj, reduce) {
     let line = 0; const di = drawResourceIcon; drawResourceIcon = (a, k, ...v) => { if (k === 'gunsmith') line++; return di(a, k, ...v); }; for (const m of Y.smiths()) { const p = Y.smithSpot(s, m); s.cam.zoom = zoomFromPct(300); s.cam.cx = q.x + p.x * q.k; s.cam.cy = q.y + p.y * q.k; s._clampCam(); z.clearRect(0, 0, W, H); Y.drawMap(z, s); const w = Y.where(s, p, 15), D = z.getImageData(Math.round(w.x - 80), Math.round(w.y - 40), 160, 80).data; let n = 0; for (let i = 3; i < D.length; i += 4) if (D[i] > 60) n++; if (n / (D.length / 4) < .3) o.art.push(m.nameJP); z.save(); s._camApply(z); s._drawCastleLayer(z); z.restore(); } drawResourceIcon = di; o.line = line; return o;
   });
   if (r) { const j = JSON.stringify(r); say(1, r.shore && r.sea < 9 && r.north > 2, '小田原城は海辺、稲葉山城は木曽川の北にある', j); say(1, !r.off.length, '城下町の控えの座標が、いまの城の位置と合う', j); say(1, r.smiths === 2 && !r.art.length && !r.line, '国友と雑賀は鍛冶町の絵で描かれる', j); }
+
+  r = await part(1, async () => { // 湊の大きさは、施設の印の湊とそろえる。絵は船の着く側の波打ち際に置く
+    const s = fresh(), Y = SengokuTowns, Q = SengokuBuild, o = { big: [], off: [], lake: [] }, k = s._mapPx(); s.cam.zoom = zoomFromPct(400); for (let i = 0; i < 100 && !ASSETS.img.mapLayerField; i++) await new Promise(q => setTimeout(q, 50));
+    for (const t of Y.TOWNS.filter(v => v.kind === 'port')) { const w = Y.whereTown(s, t).w / (k.k * s.cam.zoom); if (Math.abs(w - 7) > .5) o.big.push(t.jp + w.toFixed(1)); const p = Y.spotOf(s, t), c = Q.coast(p.x, p.y); if (!(c >= 0 && c <= 1) || Math.hypot(p.x - t.x, p.y - t.y) > 8.1) o.off.push(t.jp + c.toFixed(1)); }
+    { const p = Y.spotOf(s, Y.byId.tsuruga); if (p.y >= Y.byId.tsuruga.y) o.lake.push('敦賀' + p.y); /* 海は北、湖は南東 */ } return o;
+  });
+  if (r) say(1, !r.big.length && !r.off.length && !r.lake.length, 'どの湊も同じくらいの大きさで、海の側の岸に建つ', JSON.stringify(r));
 
   r = await part(1, () => { // 港町の絵と、船の止まる所
     const L = SENGOKU_NETWORK.sea[0], want = '十三湊 新潟湊 三国湊 敦賀 小浜 美保関湊 博多 平戸 鞆の浦 兵庫'.split(' '), o = { far: [], twice: [] }; for (const n of want) { const t = SengokuTowns.TOWNS.find(v => v.jp === n && v.kind === 'port'); let m = [99]; for (const q of L.ports) { const c = L.p[q[1]], d = Math.hypot(c[0] - t.x, c[1] - t.y); if (d < m[0]) m = [d, q]; } if (m[0] > 7) o.far.push(n + m[0].toFixed(1)); else if (!m[1][2]) o.twice.push(n); } return o;
