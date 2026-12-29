@@ -794,7 +794,7 @@ node scripts/bake-pinball-table.mjs       # 盤面の絵を焼き直す（GPU �
 
 ```bash
 node scripts/verify-kart.mjs                      # 規則→難しさ→実キーで完走→グランプリ→タイムアタック→保存→端末差→9コースの画素（--only=rules,ui で分割し並べて回せる）
-node scripts/verify-kart.mjs --inject --part=1/4  # 故障注入18種（--fault=名前の一部）
+node scripts/verify-kart.mjs --inject --part=1/4  # 故障注入20種（--fault=名前の一部）
 node scripts/kart/human.mjs [コース,..] [回数]    # 相手の強さを変えたら、人らしい運転の模型で平均順位を見る
 node scripts/kart/shots.mjs tokyo ... | hero      # 見た目を変えたら、コースの札／共有画像を実画面から撮り直す（GPU が要る。--out=フォルダ で試し撮り）
 ```
