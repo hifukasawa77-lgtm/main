@@ -195,7 +195,7 @@ node scripts/verify-sengoku-mapui.mjs # 名札が重ならないか、小地図�
 node scripts/verify-sengoku-omen.mjs # 天災の六つ（台風・地震・大雪・干ばつ・洪水・噴火）が季節と土地に合って起きるか、備え、裁き、地図の演出、絵（--inject で故障注入23件、--part=1/3 で分割）
 node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿、実際の平野が平地か（--inject で故障注入9件）
 node scripts/verify-sengoku-hamlets.mjs # 山城・戦国期の江戸城・鎌倉大仏の絵、全城に接する城下町、田畑の村、国人衆の砦から街道への道（assets/js/sengoku-hamlets.js。--inject で故障注入29件、--part=1/4 で分割）。城下町は、まわりが平らに空いていれば碁盤目の町割りで城を取り囲み（`ring`。川向こうには建てない。円く並べない）、空きが無い城は正面の街道の左右に町家を並べ（家の絵は正面か真横だけ。斜め向きは歪んで見える）、下に余裕が無ければ上の街道、街道から外れた城は隣に一枚絵。**地図は縦を1.5倍に伸ばして描く**ので、道との間や絵の縦横は伸ばした後で考える（山城の絵は `LAY` で打ち消す）。城・町・施設・産地・川・街道を動かしたら `node scripts/bake-sengoku-hamlets.mjs` で置き場所を焼き直す。絵は `node scripts/bake-sengoku-scenes.mjs site`。平山城は `node scripts/bake-sengoku-hill.mjs`（もとの絵の茶色い土を草の色へ寄せ、裾を透かして地図の地面へ溶かす）
-node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
+node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入29件。--part=1/3 で分けて同時に回せる）。つくる湊は海の向きを8つから選べ（`w.dir`／`t.dir`、無い古い記録は `seaDir()`）、大きさは `PORT_W`、指した所から波打ち際へ `shore()` が寄せる。絵は `node scripts/bake-sengoku-scenes.mjs port-0 … port-7`（assets/sengoku/gpt/towns/）
 python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
 node scripts/bake-sengoku-relief.mjs # 山の谷と尾根（assets/sengoku/map/terrain-relief.webp）を焼き直す。terrain-field.webp か川を変えたときだけ（約2分）
@@ -259,7 +259,7 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   元服13歳・没年の判定は既存実装が持っており、シナリオごとの登場可否は自動で決まる
 - **一度に全部を要求しない**。後読みは同時4枚まで＋1枚60秒上限（`DEFERRED_LOAD_CONCURRENCY` / `DEFERRED_LOAD_TIMEOUT_MS`）。`ASSETS.img` は Proxy で、描画側が未ロードのキーに触れた瞬間そのアセットをキューの最優先へ引き上げる（先読み順の決め打ちに頼らない）
 - **施設・城グラフィックには未ロード時のフォールバック描画がある**（仮のベクター図形＝白い箱）。読み込みが遅いとこれが長時間表示され「画像が壊れている」ように見える。アイコンの不具合を調べるときは、primary が生きていると再現しないので `ASSETS.img` から該当キーを消してフォールバック経路を直接確かめること
-- **曲は「主題＋編成＋太鼓」の表 `SONGS` から組み立てる**（大河ドラマ風の合奏。音源ファイルは無い）。合奏音・太鼓・勝鬨の声は初回に作るので、`warm()` が奏者ひとりぶんずつ区切って用意し（一度に作ると画面が0.1秒単位で止まる）、`BGM.ready` まで曲の頭を待つ。検査も `ready` を待ってから測る
+- **曲は「主題＋編成＋太鼓」の表 `SONGS` から組み立てる**（大河ドラマ風の合奏。音源ファイルは無い）。合奏音・太鼓・勝鬨の声は初回に作るので、`warm()` が奏者ひとりぶんずつ区切って用意し（一度に作ると画面が0.1秒単位で止まる）、`BGM.ready` まで曲の頭を待つ。検査も `ready` を待ってから測る。**音の大きさは画面の側で測らない**——画面が何秒か固まると、鳴り終わってから測り始めて「無音」と誤報する（勝鬨の検査がときどき落ちた原因。2026-12-29）。検査11は音の側の糸（AudioWorklet）で先に録り始めてから鳴らす
 - **海の波（`sengoku-map-gl.js` の `drawWaves`）と船路・船（`bake-sengoku-network.mjs` の `SEA`。北前船の西廻り航路と同じ道すじ＝松前〜下関〜瀬戸内〜大坂。2026-12-26 深澤指示。元の絵は関門海峡が陸でつながっているので `bake-sengoku-map.mjs` の `KANMON` で開けてある。塞がると**陸には触れないまま九州を一周する**ので、焼くときと検査10の両方で遠回りを見張る）**は「動きを減らす」で止まる。航路の湊を変えたら焼き直す（陸を通ると検査10が落ちる）
 - **出陣は確定した瞬間に兵が城を出て、`state.marching` の駒が街道を進む**（`sengoku-march.js`。着いてから戦の方式を選ぶ）。敵城の迎撃（`sallies`）は、打って出た瞬間に城の兵から引き、`settleSallies()` か `applyInterceptResult()` で必ず戻す（忘れると例外も出ずに兵が消える。検査12が総数を数える）。道中の野戦 `ctx.intercept` と一揆 `ctx.uprising` は**城の持ち主を変えない**ので `applyBattleResult` の先頭で分ける。行軍中の武将は `generalsInTransit()` に入れる（入れないと所属の後始末が浪人にする）
 - **一揆は自家の城だけ `state.uprisings` に駒として出す**（民忠35未満。`_maybeUprise`→`_askUprising`）。他家は従来どおり数値だけ。**風聞・道普請・家臣の願いは `sengoku-tales.js`**（`state.rumors` / `province.road` / `state.wishes`。無くても動くので古いセーブも読める）。合戦の結果を増やしたら `SengokuTales.afterBattle` も呼ぶ

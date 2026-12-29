@@ -117,10 +117,10 @@ function spies(st,isFoe){
 }
 
 /* ---- 絵 ---- */
-const artOf=t=>t.kind==='castle'?'castle:'+t.id:t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':t.kind;
+const made=t=>t.kind==='port'&&/^made_/.test(t.id) /* 普請でつくった湊（向きが選べる絵） */, artOf=t=>t.kind==='castle'?'castle:'+t.id:t.kind==='monzen'&&t.id==='yamada'?'monzen:torii':made(t)?SengokuBuild.townKey('port',SengokuBuild.portDir(t)):t.kind;
 /* 町と関所の絵。写実的な建物を切り抜いて組んだ一枚絵（assets/sengoku/gpt/towns/）。届くまでは名札だけを出す。
    地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
-const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',market:'market',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
+const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',port:'port',market:'market',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; for (let d=0;d<8;d++) FILE['port-'+d]='port-'+d; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
 function photo(key,w){
   let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'; } if (!p.im.complete||!p.im.naturalWidth) return null;
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
@@ -138,7 +138,7 @@ function gateSpot(scene,pid){
   return spots[pid]=best||{x:c[0]+11,y:c[1]-7};
 }
 /* 城下町は、街道の左右に並ぶ町家のまん中（sengoku-hamlets.js の townOf。城の位置を変えると町もついてくる）。京と、街道から外れた城下は一枚絵 */
-const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
+const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:made(t)?SengokuBuild.PORT_W:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
 function spotOf(scene,t){ if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); if (t.id==='kyo') return {x:c[0]+KYO_FOOT[0],y:c[1]+KYO_FOOT[1]}; const h=SengokuHamlets.townOf(scene,t.pid); return {x:h.x,y:h.y,ry:h.ry}; }
 const whereTown=(scene,t)=>where(scene,spotOf(scene,t),t.kind==='castle'&&t.id!=='kyo'&&!rows(scene,t)?CSIZE:sizeOf(t));
 function where(scene,o,size){ const q=scene._mapPx(), s=scene._worldToScreen(q.x+o.x*q.k,q.y+o.y*q.k); s.w=size*q.k*scene.cam.zoom; return s; }

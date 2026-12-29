@@ -90,9 +90,12 @@ const FAULTS = [
   ['忠誠の低い家臣に気づかない', HT, '(st.generals[g].loyalty??60)<50', '(st.generals[g].loyalty??60)<-1', 7],
 ];
 
+/* 検査11: 音の側の糸で0.1秒ごとの大きさを録る部品（blob: では読み込めないので配る） */
+const REC = "registerProcessor('rec',class extends AudioWorkletProcessor{constructor(){super();this.t0=currentTime;this.v=[];this.port.onmessage=()=>this.port.postMessage({t0:this.t0,v:this.v});}process(i){const c=i[0][0],k=Math.floor((currentTime-this.t0)*10);while(this.v.length<=k)this.v.push(0);if(c){let m=0;for(const q of c)m=Math.max(m,Math.abs(q));this.v[k]=Math.max(this.v[k],m);}return true;}})";
 function serve(fault) {
   return new Promise(resolve => {
     const server = http.createServer((req, res) => {
+      if (req.url.endsWith('/__rec.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(REC); }
       const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '');
       if (rel === 'favicon.ico') { res.writeHead(204); res.end(); return; }
       const file = path.join(ROOT, rel);
@@ -187,7 +190,7 @@ async function run(browser, fault, quiet, only) {
       const grab = src => { x.clearRect(0, 0, 640, 360); x.drawImage(src, ...box, 0, 0, 640, 360); return x.getImageData(0, 0, 640, 360).data; };
       const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height; G.drawSea(m.getContext('2d')); const mask = grab(m), a = grab(cv); await wait(900); const b = grab(cv); await wait(900); const d = grab(cv);
       let sea = 0, seaMove = 0, still2 = 0, land = 0, landMove = 0; for (let i = 0; i < a.length; i += 4) { const e = Math.abs(a[i + 1] - b[i + 1]), f = Math.abs(b[i + 1] - d[i + 1]); if (mask[i + 3] > 250) { sea++; seaMove += e; still2 += f; } else if (mask[i + 3] === 0) { land++; if (e > 12) landMove++; } }
-      s._drawSeaLanes = sl; await wait(200); const F = L.fleet[0], p0 = F.ships.map(q => q.at); await wait(1500); const moved = F.ships.filter((q, i) => Math.abs(q.at - p0[i]) > .5).length;
+      s._drawSeaLanes = sl; await wait(200); const F = L.fleet[0], p0 = F.ships.map(q => q.at); let moved = 0; for (let i = 0; i < (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 10); i++) { await wait(1500); moved = F.ships.filter((q, i) => Math.abs(q.at - p0[i]) > .5).length; if (moved >= F.ships.length * .5) break; } // 画面が固まっているあいだは船も進まないので、動き出すまで待つ
       return { waving: G.ready && G.waving, sea, move: seaMove / sea, move2: still2 / sea, landMove: landMove / land, moved, ships: F.ships.length, p: lane.o.p, ports: lane.o.ports.length, legs: lane.o.ports.slice(1).map((q, i) => { const a = lane.o.ports[i][1], P = lane.o.p; let n = 0; for (let k = a + 1; k <= q[1]; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return [q[0], n / (Math.hypot(P[q[1]][0] - P[a][0], P[q[1]][1] - P[a][1]) + 5)]; }), names: lane.o.ports.slice().sort((x, y) => x[1] - y[1]).map(q => q[0]) };
     });
     // 航路が陸に触れていないか（海陸の地図 terrain-field の R が 128 未満なら海）
@@ -204,7 +207,10 @@ async function run(browser, fault, quiet, only) {
       // 太鼓を除いた声だけの大きさを、時間を追って測る（声の高さの帯）
       const fin = async win => { calls.length = 0; const st = game.scene.state, fake = Object.create(BattleScene.prototype); fake.state = st; fake.ctx = {}; fake.playerSide = 'atk'; const keep = window.applyBattleResult; try { applyBattleResult = () => {}; fake._finishWithCounts(game, win, 100, 10, 'x'); } finally { applyBattleResult = keep; } return calls.slice(); };
       for (let i = 0; i < 200 && BGM.peak() > .003; i++) await wait(50);
-      const won = await fin(true), v = [], t0 = performance.now(); for (let i = 0; i < 85; i++) { await wait(Math.max(0, t0 + (i + 1) * 100 - performance.now())); const k = Math.floor((performance.now() - t0) / 100); while (v.length < Math.min(85, k)) v.push(BGM.voice()); if (v.length >= 85) break; i = v.length - 1; } // 重い検査と並んで遅れても、実時間のますに入れる
+      // 音の側の糸で0.1秒ごとの大きさを録る。画面の側が何秒も固まると（地図の初めての読み込みなど）、鳴り終わってから測り始めて「無音」と誤報していた
+      const ac = BGM.context; await ac.audioWorklet.addModule('__rec.js');
+      const rec = new AudioWorkletNode(ac, 'rec', { numberOfOutputs: 0 }), into = ac.createGain(), read = () => new Promise(r => { rec.port.onmessage = e => r(e.data); rec.port.postMessage(0); }); into.connect(rec); for (let i = 0; i < 200 && (await read()).v.length < 3; i++) await wait(50); // 録り始めてから勝たせる
+      const won = await fin(true); BGM.voiceNode.connect(into); const a0 = ac.currentTime; while (ac.currentTime - a0 < 8.6) await wait(100); const got = await read(), k0 = Math.round((a0 - got.t0) * 10), v = got.v.slice(k0, k0 + 85); BGM.voiceNode.disconnect(into);
       const on = v.map(q => q > .008), loud = on.filter(Boolean).length; await wait(2500);
       await fin(true); await wait(1500); BGM.setMood('map'); await wait(2600); const after = BGM.voice(); const lost = await fin(false);
       return { won, lost, loud, after, max: Math.max(...v), thirds: [0, 1, 2].map(k => Math.max(...v.slice(5 + k * 27, 5 + k * 27 + 26))) };
@@ -217,7 +223,7 @@ async function run(browser, fault, quiet, only) {
   if (want(4)) jobs.push((async () => {
     const p = await open();
     const r = await p.evaluate(async () => {
-      const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.ensure(); BGM.setMode('sfx'); await wait(700); const out = {}, floor = BGM.peak();
+      const wait = ms => new Promise(r => setTimeout(r, ms)); BGM.ensure(); BGM.setMode('sfx'); await wait(700); for (let i = 0; i < 200 && BGM.peak() > .003; i++) await wait(50); /* 題字の曲の余韻が消えるまで待つ */ const out = {}, floor = BGM.peak();
       const again = [...SFX.names], tries = {}; /* 端末が重いと鳴り出しが測る間に合わないので、三度まで聞き直す */ for (const n of again) { const ok = SFX.play(n); let k = 0; for (let i = 0; i < 14; i++) { await wait(40); k = Math.max(k, BGM.peak()); } out[n] = ok ? k : -1; if (!(out[n] > .015) && (tries[n] = (tries[n] || 0) + 1) < 3) again.push(n); for (let i = 0; i < 280 && BGM.peak() > .004; i++) await wait(50); /* 勝鬨は8秒ほど続く */ }
       return { out, floor };
     });
@@ -314,8 +320,8 @@ async function run(browser, fault, quiet, only) {
       const saved = JSON.parse(JSON.stringify(st)); s = new MapScene(saved); game.changeScene(s); s._syncBgm = () => {}; st = s.state; o.resume = !!st.marching && !s.overlay && Math.abs(st.marching.d - m.d) < 1;
       o.clash = go(s, q => q.overlay && q.overlay.type === 'marchClash'); const sl = s.overlay.s, a = M.pointAt(st.marching.path, st.marching.d), b = M.pointAt(sl.path, sl.d); o.gap = Math.hypot(a[0] - b[0], a[1] - b[1]); o.sum2 = sum(st) - N0;
       const save = JSON.stringify(st), arb = autoResolveBattle, owner = st.provinces[sl.pid].owner, res = w => () => ({ attackerWins: w, atkSurvivors: w ? 1500 : 400, defSurvivors: 300 });
-      window.autoResolveBattle = res(true); const lost = 2000 - 1500 + sl.soldiers - 300; st.marching.ctx.attacker.soldiers = 2000; const N1 = sum(st); s._fightSally(game, sl, false); o.win = [st.provinces[sl.pid].owner === owner, !!st.marching, s.overlay.type, N1 - sum(st) - lost];
-      s.overlay = null; st.pendingRewards = null; o.arrive = go(s, q => q.overlay && q.overlay.type === 'battleType'); o.troops = s.overlay && s.overlay.ctx && s.overlay.ctx.attacker.soldiers; o.gens0 = st.marching.ctx.attacker.generals.length; const N2 = sum(st); s._returnMarch(game); o.back = [!st.marching, sum(st) - N2, st.provinces.kai.generals.every(g => st.generals[g].location === 'kai')];
+      window.autoResolveBattle = res(true); const lost = 2000 - 1500 + sl.soldiers - 300; st.marching.ctx.attacker.soldiers = 2000; const N1 = sum(st), G0 = st.marching.ctx.attacker.generals.slice(); s._fightSally(game, sl, false); o.win = [st.provinces[sl.pid].owner === owner, !!st.marching, s.overlay.type, N1 - sum(st) - lost];
+      s.overlay = null; st.pendingRewards = null; o.arrive = go(s, q => q.overlay && q.overlay.type === 'battleType'); o.troops = s.overlay && s.overlay.ctx && s.overlay.ctx.attacker.soldiers; o.gens0 = st.marching.ctx.attacker.generals.length + G0.filter(g => !st.generals[g].alive).length; /* 野戦で討ち死にすることもある */ const N2 = sum(st); s._returnMarch(game); o.back = [!st.marching, sum(st) - N2, st.provinces.kai.generals.every(g => st.generals[g].location === 'kai')];
       const L = JSON.parse(save); s = new MapScene(L); game.changeScene(s); s.state.marching.ctx.attacker.soldiers = 2000; const N3 = sum(L), q = L.marching.sallies.find(x => x.state === 'clash'), sent = L.marching.ctx.attacker.generals.slice(); window.autoResolveBattle = res(false); s._fightSally(game, q, false); window.autoResolveBattle = arb;
       o.lose = [!L.marching, L.provinces.kai.owner, N3 - sum(L) - (1600 + q.soldiers - 300), sent.every(g => !L.generals[g].alive || L.provinces.kai.generals.includes(g))];
       s = setup(false); o.quiet = !s.state.marching.sallies.length && go(s, q => q.overlay && q.overlay.type === 'battleType'); return o;
@@ -475,7 +481,7 @@ if (process.argv.includes('--inject')) {
   // 音の検査は実時間で測るので、同時に動かすのは3つまで
   const pick = process.argv[process.argv.indexOf('--inject') + 1], q = FAULTS.filter(f => !pick || f[0].includes(pick)), work = async () => { for (let f; (f = q.shift());) { const hit = (await run(browser, f, true, f[4])).has(f[4]); if (!hit) ng++; console.log(`${hit ? '  ✓ 検出' : '  ✗ すり抜け'}: ${f[0]}（検査${f[4]}）`); } };
   await Promise.all([work(), work(), work()]);
-} else { console.log('戦国風雲記 見た目と音の検査'); ng = (await run(browser, null, false)).size; }
+} else { console.log('戦国風雲記 見た目と音の検査'); ng = (await run(browser, null, false, +((process.argv.find(a => /^--only=/.test(a)) || '').slice(7)) || undefined)).size; } // --only=11 で1項目だけ
 await browser.close();
 console.log(ng ? `\n✗ 失敗 ${ng}` : '\n✅ すべて合格');
 process.exit(ng || process.exitCode ? 1 : 0);
