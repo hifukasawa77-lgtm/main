@@ -16,6 +16,8 @@ export function fit(cs) {
   return (lon, lat) => { const u = (lon - 135.5) * Math.cos(35.5 * Math.PI / 180), v = lat - 35.5; const o = [0, 0]; for (let k = 0; k < 2; k++) { let s = w[n][k] + w[n + 1][k] * u + w[n + 2][k] * v; for (let i = 0; i < n; i++) s += w[i][k] * phi((u - cs[i].u[0]) ** 2 + (v - cs[i].u[1]) ** 2); o[k] = s; } return o; };
 }
 export const castleGeo = Object.fromEntries(CASTLE_GEO.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+)$/); return [m[1], [+m[2], +m[3]]]; }));
+/* 実際の位置から、見せ方のために少しずらす城（地図の画素）。春日山城は、北陸道と北国街道の交わる所の左下（実際も直江津の南西の山）。街道は交わる所を通したままにする */
+export const SHIFT = { 春日山城: [-12.8, 8.5] };
 export const marks = LANDMARKS.split(/\s+/).map(t => { const m = t.match(/^(.+?)([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/); return { n: m[1], u: unit(+m[2], +m[3]), p: [+m[4], +m[5]] }; });
 export const geoToPx = fit(marks);
 /* scene._castlePx（城の印のまん中）から見た、寄ったときの城の絵のまん中。ここを実際の位置へ合わせる */
