@@ -145,11 +145,11 @@ const away=st=>st&&st.build&&Array.isArray(st.build.works)?st.build.works.map(w=
 const razing=(st,pid)=>!!(st.build&&st.build.works&&st.build.works.some(w=>w.kind==='raze'&&w.pid===pid));
 
 /* ================= 工事中の絵 ================= */
-const DIR='assets/sengoku/gpt/castles/build-', ims={}, arts={};
+const DIR='assets/sengoku/gpt/castles/build-', SOFT={hirayamajiro:'hirayamajiro-soft'}, ims={}, arts={};
 function pic(src){ let i=ims[src]; if (!i){ i=ims[src]=new Image(); i.src=src; } return i.complete&&i.naturalWidth?i:null; }
 /* 完成の絵・建つ前の地面・木組み（完成の絵と地面の違うところだけに材木の格子を張る）をそろえる */
 function art(key,town){
-  if (arts[key]) return arts[key]; const full=pic(town?'assets/sengoku/gpt/towns/'+key+'.webp':DIR+key+'.webp'), bare=town?null:pic(DIR+key+'-bare.webp'); if (!full||(!town&&!bare)) return null; const w=full.naturalWidth, h=full.naturalHeight, c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true});
+  if (arts[key]) return arts[key]; const full=pic(town?'assets/sengoku/gpt/towns/'+key+'.webp':DIR+(SOFT[key]||key)+'.webp'), bare=town?null:pic(DIR+(SOFT[key]||key)+'-bare.webp'); if (!full||(!town&&!bare)) return null; const w=full.naturalWidth, h=full.naturalHeight, c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true});
   try{ x.drawImage(full,0,0); const F=x.getImageData(0,0,w,h); let B=null; if (bare){ x.clearRect(0,0,w,h); x.drawImage(bare,0,0); B=x.getImageData(0,0,w,h).data; } const d=F.data, g=Math.max(7,Math.round(w/64)); for (let y=0;y<h;y++) for (let X=0;X<w;X++){ const i=(y*w+X)*4, dif=!B?(d[i+3]>150?99:0):d[i+3]<60?0:Math.abs(d[i]-B[i])+Math.abs(d[i+1]-B[i+1])+Math.abs(d[i+2]-B[i+2])+Math.abs(d[i+3]-B[i+3]); const post=X%g<2, beam=y%g<1.5, brace=(X+y)%(g*3)<1.2, on=dif>46&&(post||beam||brace), s=post?1.12:beam?.95:.78; d[i]=172*s; d[i+1]=126*s; d[i+2]=74*s; d[i+3]=on?235:dif>46?26:0; } x.putImageData(F,0,0); }catch(_){ x.clearRect(0,0,w,h); }
   return arts[key]={full,bare,frame:c,w,h,town:!!town};
 }

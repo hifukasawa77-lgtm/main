@@ -72,10 +72,11 @@ function besideTown(scene,pid,B,k=1){
 /* ---- 城下町 ---- 町家を一軒ずつ、街道の左右に並べる。
    城の正面（絵の手前＝下）から出る街道を第一に、下に余地が無ければ城の上の街道沿いに、街道から外れた城は、これまでどおり城の隣に町の一枚絵を置く。
    絵は斜め上から見たものなので、縦は詰まって見える（SQ）。家どうしの間はこの見た目で測る */
-const VS=1.5 /* 本体の MAP_VERTICAL_STRETCH と同じ値（検査が照合する）。地図は縦を伸ばして見せる。道との向き・間は、伸ばしたあとの見た目で決める */, SQ=.72/VS, FRONT=1.42, ROAD=.3, BIG=54, HOUSES=30, SMALL=20, NEAR=3.2, far2=(a,b)=>hyp(a[0]-b[0],(a[1]-b[1])/SQ);
+const VS=1.5 /* 本体の MAP_VERTICAL_STRETCH と同じ値（検査が照合する）。地図は縦を伸ばして見せる。道との向き・間は、伸ばしたあとの見た目で決める */, SQ=.72/VS, FRONT=1.42, ROAD=.3, BIG=54, HOUSES=30, SMALL=20, NEAR=3.2, RING=1.9 /* 取り囲む町で、家の途切れてよい角度（ラジアン） */, far2=(a,b)=>hyp(a[0]-b[0],(a[1]-b[1])/SQ);
 /* 道の端から家のまん中まで。道の手前の家は、屋根が道に掛からないよう深めに下げる */
 const setback=(nx,ny)=>ROAD+Math.abs(nx)*.78+(ny>0?ny*1.42:-ny*.62);
-const face=(fx,fy)=>((Math.round(Math.atan2(fx,fy/.6805)/(Math.PI/8))%16)+16)%16;
+/* 家は正面か真横だけを向ける。斜め向きの絵は、平行四辺形に歪んで見える */
+const face=(fx,fy)=>((Math.round(Math.atan2(fx,fy/.6805)/(Math.PI/2))%4)+4)%4*4;
 const isBig=pid=>window.SengokuTowns.TOWNS.some(t=>t.pid===pid&&t.kind==='castle'&&t.id!=='kyo');
 function chooseTown(scene,pid,B,others=[]){
   const N=window.SENGOKU_NETWORK, c=scene._castlePx(pid), me=B.find(b=>b[4]===pid), R=reach(scene,pid), big=isBig(pid), want=big?BIG:getCastleClass(pid)==='shijo'?SMALL:HOUSES, reachOut=big?17:11;
@@ -91,10 +92,14 @@ function chooseTown(scene,pid,B,others=[]){
         const a=P[Math.max(0,i-5)], b=P[Math.min(P.length-1,i+5)], L=hyp(b[0]-a[0],(b[1]-a[1])*VS)||1, tx=(b[0]-a[0])/L, ty=(b[1]-a[1])*VS/L;
         for (const s of [-1,1]) for (const row of [0,1]){ const nx=-ty*s, ny=tx*s, o=setback(nx,ny)+row*(Math.abs(nx)*1.62+Math.abs(ny)*1.3), x=p[0]+nx*o, y=p[1]+ny*o/VS; if (out(x,y)>1.05&&clear(x,y)&&free(x,y,mt)){ const h=mk(x,y,-nx,-ny,run+row*3.2,s*e,row); h.b=l; h.e=e; C.push(h); } } } C.forEach(h=>{ if (h.b===l&&h.e===e) h.way=way||0; }); } } return C; };
   const apart=(G,h)=>G.every(g=>far2([g.x,g.y],[h.x,h.y])>=FRONT), fill=(C,n,G=[])=>{ C.sort((a,b)=>a.u-b.u); for (const h of C){ if (G.length>=n) break; if (apart(G,h)) G.push(h); } return G; };
-  let best=null, mode=''; const enough=Math.min(want,big?18:12), two=G=>G.some(g=>{ const E=G.filter(h=>h.b===g.b&&h.e===g.e); return E.filter(h=>h.s>0).length>=3&&E.filter(h=>h.s<0).length>=3; }), row2=f=>{ for (const mt of [.8,1.1]){ const G=fill(along(mt).filter(f),want); if (G.length>=enough&&two(G)) return G; } return null; }, take=(G,name)=>{ if (G){ best=G; mode=name; } return !!G; };
+  let best=null, mode=''; const enough=Math.min(want,big?18:12), two=G=>G.some(g=>{ const E=G.filter(h=>h.b===g.b&&h.e===g.e); return E.filter(h=>h.s>0).length>=3&&E.filter(h=>h.s<0).length>=3; }), row2=f=>{ let P=null; for (const mt of [.8,1.1]){ const G=fill(along(mt).filter(f),want); if (G.length>=enough&&two(G)&&(!P||G.length>P.length*1.2)) P=G; if (P&&P.length>=want*.85) break; } return P; }, take=(G,name)=>{ if (G){ best=G; mode=name; } return !!G; };
   /* 春日山城: 城の右上で北陸道と北国街道が交わる。町は交わる所から、両方の街道の左右へ延びる */
   if (keyOf(scene,pid)==='mapCastleKasugayama'){ let hub=null; for (const l of lines) for (const e of [l.p[0],l.p[l.p.length-1]]) if (hyp(e[0]-c[0],e[1]-c[1])<18&&lines.some(o=>o!==l&&near([o],e[0],e[1],1)<.6)) hub=e;
     if (hub){ const C=along(1.1); C.forEach(h=>h.u=far2(hub,[h.x,h.y])*SQ+h.row*1.5); const G=[]; for (const l of new Set(C.map(h=>h.b))) fill(C.filter(h=>h.b===l),G.length+Math.round(want/2),G); if (G.length>=enough) take(G,'cross'); } }
+  /* まわりが平らに空いている城は（一方が海や山でも）、町が城を取り囲む（2026-12-29 深澤指示。館山城の町が上へ縦一列だった）。縦横まっすぐな通りの町割りで、城に近い所から埋める。円く並べると不自然で、家も歪んで見える（2026-12-29 深澤指摘） */
+  if (!best){ const n=big?58:getCastleClass(pid)==='shijo'?24:36, C=[], over=(x,y)=>rivers.some(r=>r.p.some((b,k)=>{ if (!k) return false; const a=r.p[k-1], z=(p,q,w)=>(q[0]-p[0])*(w[1]-p[1])-(q[1]-p[1])*(w[0]-p[0]), h=[x,y]; return z(a,b,c)*z(a,b,h)<0&&z(c,h,a)*z(c,h,b)<0; }));
+    for (let j=-9;j<=9;j++) for (let b=-5;b<=5;b++){ const v=hash(pid+j+'_'+b), m=(v%5-2)*.11; for (const s of [0,1]) for (let i=0;i<4;i++){ const w=hash(pid+j+'_'+b+s+i), x=c[0]+b*7.3+.95+i*1.62+(w%7-3)*.035+(j%2?.5:-.3), y=c[1]+j*2.8+s*1.72+m, o=out(x,y); if (w%11===0||o<1.1||o>3.2||!clear(x,y)||!free(x,y,.5)||over(x,y)) continue; const h=mk(x,y,0,s?-1:1,o+w%100*.0015,1,0); if (w%10<3) h.f=w%2?4:12; C.push(h); } }
+    const G=fill(C,n), at=G.map(h=>Math.atan2((h.y-c[1])/R[1],(h.x-c[0])/R[0])).sort((a,b)=>a-b), hole=Math.max(...at.map((a,i)=>(i?a-at[i-1]:a-at[at.length-1]+Math.PI*2))); if (G.length>=n*.7&&hole<=RING) take(G,'ring'); }
   /* 正面（下）の街道が先。下に余裕が無く、上のほうが広く取れる城（古河御所など）は上の街道へ */
   const lo=row2(h=>h.way>0), roomy=lo&&lo.length>=want*.8, up=roomy?null:row2(h=>h.way<0), useUp=up&&(!lo||up.length>lo.length*1.15);
   if (!(best||take(useUp?up:lo,useUp?'back':'front')||take(row2(()=>true),'both'))) return big?bigTown(c):sheet(besideTown(scene,pid,B.concat(others.map(h=>[h[0],h[1],1.2,.9]))),1+hash(pid)%2);

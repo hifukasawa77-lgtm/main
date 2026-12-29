@@ -7,20 +7,24 @@
  * assets/js/sengoku-map-gl.js が画面の解像度で海岸線・尾根・樹冠・田・波を描き足す。
  * 海岸線は「画素」でなく「距離」で持つので、何倍に拡大しても線がにじまない。
  *
- *   node scripts/bake-sengoku-map.mjs      （元の地図を差し替えたときだけ実行）
+ * 元の絵は、頸城平野などが山のまま描かれている。実際の平野の形（sengoku-plains.mjs）を重ねて、足りない平地を足す（海岸線は変えない）。
+ *
+ *   node scripts/bake-sengoku-map.mjs      （元の地図か平野の形を変えたときだけ実行。続けて relief → hamlets を焼き直す）
  * 依存: playwright ＋ CHROMIUM_PATH（無ければ同梱 Chromium）
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { plains } from './sengoku-plains.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'assets/sengoku/gpt/sengoku-japan-map-user-v2.webp');
 const OUT = path.join(ROOT, 'assets/sengoku/map');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-const page = await browser.newPage();
-const res = await page.evaluate(async (src) => {
+const page = await browser.newPage(); page.on('console', m => console.log(m.text()));
+const flat = Buffer.from(await plains(page)).toString('base64');
+const res = await page.evaluate(async ([src, flat]) => {
   const im = new Image(); im.src = src; await im.decode();
   const W = im.width * 2, H = im.height * 2, N = W * H;
   const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
@@ -82,12 +86,24 @@ const res = await page.evaluate(async (src) => {
   // 山らしさ（緑が濃く暗い）と起伏（明るさの大きなうねり）
   let mt = new Float32Array(N), lum = new Float32Array(N);
   for (let i = 0; i < N; i++) { const r = land[i * 4], g = land[i * 4 + 1], b = land[i * 4 + 2]; const l = r * .3 + g * .59 + b * .11; lum[i] = l; mt[i] = Math.max(0, Math.min(1, (g * 1.04 - r) / 26)) * Math.max(0, Math.min(1, (150 - l) / 45)); }
-  mt = blur(mt, 3); const l1 = blur(lum, 1), l8 = blur(lum, 9);
+  mt = blur(mt, 3);
+  { // 足りない平野を足す。色は近くにある元からの平野の色、縁はでこぼこに
+    const b = atob(flat), w2 = W / 2; let q = new Float32Array(N); for (let i = 0; i < N; i++) q[i] = b.charCodeAt((i / W >> 1) * w2 + (i % W >> 1)); q = blur(q, 4);
+    let sd = 1583; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; const nz = r => { const a = blur(new Float32Array(N).map(() => rnd() - .5), r); let v = 0; for (const x of a) v += x * x; v = Math.sqrt(v / N); return a.map(x => x / v); }, wa = nz(12), wb = nz(4), wob = wa.map((v, i) => v * .11 + wb[i] * .05); // 縁のでこぼこ（大きなうねりと細かいぎざぎざ）
+    const near = q.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (sdf[i] < -26 || sdf[i] > 18) continue; const gx = sdf[i + 1] - sdf[i - 1], gy = sdf[i + W] - sdf[i - W], g = Math.hypot(gx, gy) || 1; for (const e of [8, 15]) { const s = e + Math.max(0, -sdf[i]); const X = Math.round(x + gx / g * s), Y = Math.round(y + gy / g * s); if (X > 0 && Y > 0 && X < W && Y < H) near[i] = Math.max(near[i], q[Y * W + X]); } } // 物差しのずれで海ぎわに山の帯が残らないように。海の側へも延ばす（海岸で山らしさが急に変わると、圧縮のにじみで海岸線まで動く）
+    q = blur(near, 2); const old = new Float32Array(N), c0 = [0, 1, 2].map(() => new Float32Array(N)); for (let i = 0; i < N; i++) { old[i] = sdf[i] > 4 && mt[i] < .08 ? 1 : 0; for (let c = 0; c < 3; c++) c0[c][i] = old[i] * land[i * 4 + c]; }
+    const wn = blur(old, 40), wf = blur(old, 160), cn = c0.map(a => blur(a, 40)), cf = c0.map(a => blur(a, 160)); let added = 0;
+    for (let i = 0; i < N; i++) { const t = Math.max(0, Math.min(1, (q[i] + wob[i] - .30) / .26)), w = t * t * (3 - 2 * t) * Math.min(1, mt[i] / .06); if (w <= 0) continue; if (w > .5 && sdf[i] > 0) added++;
+      const tone = [0, 1, 2].map(c => (cn[c][i] + cf[c][i] * .15) / (wn[i] + wf[i] * .15 + 1e-6)), l = land[i * 4] * .3 + land[i * 4 + 1] * .59 + land[i * 4 + 2] * .11; for (let c = 0; c < 3; c++) land[i * 4 + c] += ((wf[i] > 1e-4 ? tone[c] : [168, 160, 84][c]) * (.94 + .06 * Math.min(1.6, l / 110)) - land[i * 4 + c]) * w; mt[i] *= 1 - w; lum[i] = land[i * 4] * .3 + land[i * 4 + 1] * .59 + land[i * 4 + 2] * .11; }
+    mt = blur(mt, 3); // 段差をなくす（色のにじみで海岸線が動かないように）
+    console.log('足した平野', (added / 4 | 0) + '画素');
+  }
+  const l1 = blur(lum, 1), l8 = blur(lum, 9);
   const field = new Uint8ClampedArray(N * 4);
   for (let i = 0; i < N; i++) { field[i * 4] = 128 + sdf[i] * 4; field[i * 4 + 1] = mt[i] * 255; field[i * 4 + 2] = 128 + (l1[i] - l8[i]) * 1.6; field[i * 4 + 3] = 255; }
   const enc = async (data, w, h, q) => { const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(data, W, H), 0, 0); let o = c; if (w !== W) { o = new OffscreenCanvas(w, h); const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); } const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   return { 'terrain-land.webp': await enc(land, W, H, .9), 'terrain-sea.webp': await enc(sea, W / 4, H / 4 | 0, .95), 'terrain-field.webp': await enc(field, W, H, .95) };
-}, 'data:image/webp;base64,' + fs.readFileSync(SRC).toString('base64'));
+}, ['data:image/webp;base64,' + fs.readFileSync(SRC).toString('base64'), flat]);
 await browser.close();
 fs.mkdirSync(OUT, { recursive: true });
 for (const [n, b] of Object.entries(res)) { const buf = Buffer.from(b, 'base64'); fs.writeFileSync(path.join(OUT, n), buf); console.log(n, (buf.length / 1024 | 0) + 'KB'); }

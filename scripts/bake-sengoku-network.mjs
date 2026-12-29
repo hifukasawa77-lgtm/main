@@ -264,6 +264,8 @@ function avoid(r) {
 rivers.forEach(avoid);
 for (const [r, end, o] of links) { const q = near(r.P[end ? r.P.length - 1 : 0], o.P)[1]; r.P = resample(end ? [...r.P, q] : [q, ...r.P]); avoid(r); const z = near(r.P[end ? r.P.length - 1 : 0], o.P)[1]; if (end) r.P.push(z); else r.P.unshift(z); }
 const over = []; for (const s of G.sites) for (const r of rivers) { const d = near(s.c, r.P)[0]; if (d < s.r * .8) over.push(s.n + '×' + r.ja + ' ' + d.toFixed(1) + '/' + s.r.toFixed(1)); }
+// 建物をよけた川が、浅瀬に沿って沖を長く流れないように河口で止める（富士川）
+rivers.forEach(r => { if (r.joins) return; const m = r.P.findIndex((p, i) => i >= r.P.length * .7 && sdf(...p) < -.3); if (m > 0) r.P = r.P.slice(0, m + 5); });
 rivers.forEach(r => { let e = r.P.length; if (!r.joins) while (e > 2 && sdf(...r.P[e - 1]) < .5 + r.w * .15) e--; r.e = e; r.p = r1(r.P); delete r.P; delete r.joins; });
 
 for (const r of parse(ROADS)) {
