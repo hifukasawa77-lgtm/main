@@ -193,8 +193,8 @@ node scripts/verify-sengoku-snow.mjs # 雪の国の城・砦・町の雪化粧�
 python3 scripts/bake-sengoku-peaks.py [山の名] # 名山の絵（assets/sengoku/gpt/peaks/）を高さの地形から焼き直す（要 numpy・scipy）。場所と大きさは bake-sengoku-network.mjs の MOUNTS、煙の口は出力の vent を sengoku-peaks.js の VENT へ写す
 node scripts/verify-sengoku-mapui.mjs # 名札が重ならないか、小地図、「次の城」、文字の透け（assets/js/sengoku-mapui.js。--inject で故障注入11件）。名札は _drawCastleLayer の最後にまとめて描く
 node scripts/verify-sengoku-omen.mjs # 天災の六つ（台風・地震・大雪・干ばつ・洪水・噴火）が季節と土地に合って起きるか、備え、裁き、地図の演出、絵（--inject で故障注入23件、--part=1/3 で分割）
-node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿（--inject で故障注入7件）
-node scripts/verify-sengoku-hamlets.mjs # 山城・戦国期の江戸城・鎌倉大仏の絵、全城に接する城下町、田畑の村、国人衆の砦から街道への道（assets/js/sengoku-hamlets.js。--inject で故障注入27件、--part=1/4 で分割）。城下町は正面の街道の左右に町家を並べ、下に余裕が無ければ上の街道、街道から外れた城は隣に一枚絵。**地図は縦を1.5倍に伸ばして描く**ので、道との間や絵の縦横は伸ばした後で考える（山城の絵は `LAY` で打ち消す）。城・町・施設・産地・川・街道を動かしたら `node scripts/bake-sengoku-hamlets.mjs` で置き場所を焼き直す。絵は `node scripts/bake-sengoku-scenes.mjs site`。平山城は `node scripts/bake-sengoku-hill.mjs`（もとの絵の茶色い土を草の色へ寄せ、裾を透かして地図の地面へ溶かす）
+node scripts/verify-sengoku-castle-geo.mjs # 城が実際の経緯度どおりの所にあるか、京の碁盤の目の町と二条御所の御殿、実際の平野が平地か（--inject で故障注入9件）
+node scripts/verify-sengoku-hamlets.mjs # 山城・戦国期の江戸城・鎌倉大仏の絵、全城に接する城下町、田畑の村、国人衆の砦から街道への道（assets/js/sengoku-hamlets.js。--inject で故障注入29件、--part=1/4 で分割）。城下町は、まわりが平らに空いていれば碁盤目の町割りで城を取り囲み（`ring`。川向こうには建てない。円く並べない）、空きが無い城は正面の街道の左右に町家を並べ（家の絵は正面か真横だけ。斜め向きは歪んで見える）、下に余裕が無ければ上の街道、街道から外れた城は隣に一枚絵。**地図は縦を1.5倍に伸ばして描く**ので、道との間や絵の縦横は伸ばした後で考える（山城の絵は `LAY` で打ち消す）。城・町・施設・産地・川・街道を動かしたら `node scripts/bake-sengoku-hamlets.mjs` で置き場所を焼き直す。絵は `node scripts/bake-sengoku-scenes.mjs site`。平山城は `node scripts/bake-sengoku-hill.mjs`（もとの絵の茶色い土を草の色へ寄せ、裾を透かして地図の地面へ溶かす）
 node scripts/verify-sengoku-build.mjs # 普請（築城・支城の破棄・街づくり。assets/js/sengoku-build.js）。費用と工期、置ける場所、地形で替わる城の姿、工事中の絵、保存、ほかの記録へ漏れないか、長期進行（--inject で故障注入22件。--part=1/3 で分けて同時に回せる）
 python3 scripts/bake-sengoku-build.py <素材フォルダ> # 築城の絵（4種の城と、建つ前の地面。assets/sengoku/gpt/castles/build-*.webp）を焼き直す。素材の取り出し方はファイルの冒頭
 python3 scripts/bake-sengoku-towns.py <素材フォルダ> # 町と関所の一枚絵（assets/sengoku/gpt/towns/）を、建物の切り抜きから組み直す。素材の取り出し方はファイルの冒頭
@@ -216,6 +216,8 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   `node scripts/place-sengoku-castles.mjs`（`--dry` で試算。重なる町・関所・産地・施設もよける）→ `node scripts/bake-sengoku-network.mjs` → もう一度 place → `node scripts/bake-sengoku-relief.mjs` → `node scripts/export-force-list.mjs`。
   施設を動かしたら前の座標を `MOVED_MARKER_OLD_POS_2` へ足し、焼き直した画像は `?v=` を上げる（sw.js が古い絵を返す）。施設データの lon/lat は古い値が混じるので位置の基準に使わない。
   隣接は距離で決まるため、位置を直すと道が切れる。元からあった道は `KEPT_CASTLE_LINKS` で残している。源平の拠点は直す前の城の座標を基準にしているので `scripts/genpei-castle-anchors.csv` を読む（`siro_ichi.csv` へ戻さない）。
+- **平野の広さは実際の標高から決める**（2026-12-29 深澤指示。頸城平野が山になっていた）。`scripts/sengoku-plains.mjs` が太平風雲記の地図（公開標高データ製）から平野の形を写し、漏れる盆地は `BASINS`、平野と呼ばない丘は `HILLS` に書く。
+  変えたら `node scripts/bake-sengoku-map.mjs` → `bake-sengoku-relief.mjs` → `bake-sengoku-hamlets.mjs` の順に焼き、`terrain-*.webp?v=` を上げる。海ぎわで山らしさを急に変えると、圧縮のにじみで**例外も出ずに海岸線が動く**（館山に細い水の帯ができた）。
 - **京は碁盤の目の町、二条御所は御殿の絵**。`python3 scripts/bake-sengoku-kyoto.py city|palace`（要 bpy）で焼き直す。
 - 勢力・施設マーカーの正本は `force_list.csv`。城CSVと違い**行を消す＝削除**で、`MARKER_HIDDEN_SEED` に載せて既定で非表示にする。取込結果は同梱シード（`MARKER_POSITION_SEED` 座標／`MARKER_DAIMYO_SEED` 支配大名／マーカー実体の `nameJP` 名称）へ焼き込むこと。**シードを更新し忘れても例外は出ない**——localStorage 上書きを持つPCだけ正しく見え、初回起動の端末は `geoToScreen` の経緯度近似へ落ちて最大900px以上ずれる。`verify-force-list.mjs` が localStorage を空にして突き合わせる
 - **`force_list.csv` の「近くの城」列は出力専用の派生列**。取込は X,Y を最優先し、この列は X,Y が空欄の行のフォールバックにしか使わない。値は `_nearestCastleId()` が座標から最近傍城を再計算して上書きするので、ここを手で書き換えても反映されない（マーカーを別の城に紐づけたいなら X,Y ごと動かす）
