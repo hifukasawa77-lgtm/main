@@ -1,0 +1,52 @@
+// 起動と画面の切り替え
+import { V, clamp, input, bindInput, pollPad, lock, loadSave, save, store, T } from './core.js';
+import { G } from './state.js';
+import { initGfx, setQuality, resize, renderFrame, gfx, getScale, three } from './gfx.js';
+import { loading } from './tex.js';
+import { FX } from './fx.js';
+import { Snd } from './audio.js';
+import { Game, Conquest, TDM, Survival } from './game.js';
+import { Mission } from './missions.js';
+import { UI, h } from './ui.js';
+import { things } from './combat.js';
+import { CH } from './story.js';
+const $ = id => document.getElementById(id), P = new URLSearchParams(location.search), TEST = window.__FZ_TEST === true;
+loadSave(); if (!localStorageHasLang()) save.set.lang = /^ja/i.test(navigator.language || 'ja') ? 'ja' : 'en';
+function localStorageHasLang() { try { return !!localStorage.getItem('frontline_zero_v2'); } catch (e) { return false; } }
+const app = { state: 'boot', paused: false, errors: [] }, cv = $('view');
+const small = matchMedia('(pointer:coarse)').matches; input.touch = small || P.has('touch');
+const autoQ = () => save.set.q === 'auto' ? (small ? 'low' : 'mid') : save.set.q; let q = autoQ(), scale = small ? .8 : 1;
+function fit() { resize(innerWidth, innerHeight, scale); G.ui.resize(); }
+app.quality = () => { q = autoQ(); scale = 1; setQuality(q); fit(); ft.n = 0; };
+const ft = { n: 0, s: 0, up: 0 };
+function adapt(dt) { // 重ければ解像度と画質を下げ、軽ければ上げる
+  if (save.set.q !== 'auto' || document.hidden || app.state !== 'play' || app.paused) return; ft.s += dt; if (++ft.n < 50) return; const a = ft.s / ft.n; ft.n = ft.s = 0; if (a > .027) { ft.up = 0; if (scale > .72) scale = Math.max(.7, scale - .12); else if (q === 'high') { q = 'mid'; setQuality(q); scale = 1; } else if (q === 'mid') { q = 'low'; setQuality(q); scale = 1; } else if (scale > .5) scale = Math.max(.5, scale - .08); else return; fit(); } else if (a < .0175 && !small && ++ft.up > 5) { ft.up = 0; if (scale < 1) scale = Math.min(1, scale + .1); else if (q === 'mid' && !ft.hi) { q = 'high'; ft.hi = 1; setQuality(q); } else return; fit(); }
+}
+const prog = v => { $('loadb').style.transform = `scaleX(${clamp(v).toFixed(3)})`; };
+async function loadTo(name, info) { app.state = 'load'; G.running = false; G.ui.hide(); G.ui.rsp = null; $('respawn').hidden = true; $('intro').hidden = true; $('sub').className = ''; $('note').className = ''; G.ui.obj(null); G.ui.modal = false; $('choice').hidden = true; $('deadmsg').hidden = true; $('load').hidden = false; $('loadk').textContent = info[0]; $('loadt').textContent = info[1]; $('loadp').textContent = info[2] || ''; $('loadg').hidden = true; prog(.05); G.game.fixMix = null; await G.game.load(name, prog); }
+const gate = () => new Promise(r => { if (TEST || app.skipGate) return r(); const b = $('loadg'); b.hidden = false; b.textContent = input.touch ? T('タップして開始', 'Tap to start') : T('クリックして開始', 'Click to start'); b.focus(); b.onclick = () => { G.snd.init(); r(); }; });
+function play() { $('load').hidden = true; app.state = 'play'; app.paused = false; G.running = true; input.enabled = true; input.clear(); input.frame(); ft.n = ft.s = 0; if (!input.touch) lock(cv); $('touch').hidden = !input.touch; }
+app.mission = async (i, st = 0) => { app.last = () => app.mission(i); const c = CH[i]; G.snd.init(); G.snd.music(c.mus, 0); await loadTo(c.map, [`${c.tm}　${T(...c.pl)}`, T(...c.t), T(...c.b)]); await gate(); G.game.noSup = i === 2; $('sup').hidden = i === 2; new Mission(G.game, i).begin(st); play(); };
+app.battle = async (mo, mp) => { app.last = () => app.battle(mo, mp); const M = { conquest: ['占領戦', 'Conquest', Conquest], tdm: ['チーム戦', 'Team Deathmatch', TDM], survival: ['防衛戦', 'Survival', Survival] }[mo]; G.snd.init(); G.snd.music(mp, .2); await loadTo(mp, [T('自由戦', 'Battle'), T(M[0], M[1]), { conquest: T('拠点の円に入って占領する。敵の兵力を0にすれば勝ち。', 'Stand in a circle to capture it. Reduce enemy tickets to zero.'), tdm: T('先に50撃破した側の勝ち。', 'First side to 50 kills wins.'), survival: T('10波を越えて守り抜け。4波ごとに戦車が来る。', 'Hold beyond wave 10. A tank arrives every fourth wave.') }[mo]]); await gate(); G.game.noSup = false; $('sup').hidden = false; const m = new M[2](G.game); G.game.mode = m; m.start(); play(); };
+app.again = () => app.last(); app.resume = () => { G.ui.hide(); app.paused = false; input.clear(); if (!input.touch) lock(cv); G.snd.c && G.snd.c.resume(); };
+app.pause = () => { if (app.state !== 'play' || app.paused || G.over) return; app.paused = true; input.clear(); if (document.exitPointerLock && input.locked) document.exitPointerLock(); G.ui.pause(); };
+app.toMenu = async () => { store(); input.enabled = false; G.snd.music('title', .25); G.snd.ambience(null); await loadTo('valley', ['FRONTLINE ZERO', T('ロウ村', 'Row village'), '']); $('load').hidden = true; $('touch').hidden = true; menu(); };
+function menu() { app.state = 'menu'; app.paused = false; G.player = null; G.game.pl.rig.visible = false; G.running = true; G.game.fixMix = .25; document.body.classList.remove('playing'); const g = G.game; g.clear(); g.fixMix = .25; for (const [x, z, y, w, t, cr] of [[2.3, 24.5, -.5, 'ar', 0, 0], [4.6, 26.6, .5, 'lmg', 0, 1], [.7, 27.6, -.2, 'smg', 0, 0]]) { const a = g.soldier({ team: t, x, z, w, yaw: y, mode: 'static', pack: w === 'smg' ? 'med' : null }); a.faceYaw = y; a.crouch = cr; } G.fx.fire(V(-14, G.w.hAt(-14, 13) + 2, 13), 1.6, true, 1e6); G.fx.fire(V(4, G.w.hAt(4, -3) + .8, -3), 1.2, true, 1e6); G.ui.main(); }
+input.onUnlock = () => { if (app.state === 'play' && !app.paused && !G.ui.modal && !G.ui.free && !G.ui.rsp && !G.over) app.pause(); };
+function menuCam(t) { const c = G.fx.cam, k = Math.sin(t * .09); const x = 1 + k * 1.1, z = 32.4 - Math.cos(t * .07) * .7; c.position.set(x, G.w.hAt(1, 32) + 1.55 + Math.sin(t * .13) * .12, z); c.lookAt(4.8 + k * .3, G.w.hAt(3, 25) + 1.75, 12); if (c.fov !== 50) { c.fov = 50; c.updateProjectionMatrix(); } gfx.scope = 0; gfx.dmg = gfx.flash = 0; }
+let last = 0; function loop(t) { requestAnimationFrame(loop); const raw = Math.min(.25, (t - last) / 1000 || .016); last = t; if (app.manual) return; step(raw, t); }
+function step(raw, t) {
+  const dt = Math.min(.05, raw); pollPad(dt); if (input.pressed('Escape', 'KeyP') && app.state === 'play' && !G.ui.modal) { app.paused ? (G.ui.cur === 'pause' && app.resume()) : app.pause(); }
+  if (G.running) try { if (app.state === 'menu') { menuCam(t / 1000); G.game.tick(dt); menuCam(t / 1000); } else if (!app.paused && app.state === 'play') { if (G.cut && (input.pressed('Space', 'Enter') || input.fireHit)) G.cut.skip = 1; G.ui.modal ? (G.game.pl.camera(dt), G.fx.update(dt)) : G.game.tick(dt); } G.ui.nades = things; if (app.state !== 'load') { if (!app.noDraw) renderFrame(app.paused ? 0 : dt, G.player && !G.cut ? G.player.pos : null); G.ui.frame(app.paused ? 0 : dt); G.snd.frame(dt, G.fx.cam); if (G.snd.ok && app.amb !== G.w) { app.amb = G.w; G.snd.ambience(G.game.map.amb); } } } catch (e) { if (app.errors.length < 20) { app.errors.push(String(e && e.stack || e)); console.error(e); } }
+  input.frame(); adapt(raw);
+}
+// ---- 画面のボタン（スマホ） ----
+function touch() { const st = $('stick'), nb = $('nub'); let id = null, ox = 0, oy = 0, lid = null, lx = 0, ly = 0; const end = () => { id = null; input.tmove.x = input.tmove.y = 0; nb.style.transform = ''; }; st.addEventListener('pointerdown', e => { id = e.pointerId; st.setPointerCapture(id); const r = st.getBoundingClientRect(); ox = r.left + r.width / 2; oy = r.top + r.height / 2; mv(e); }); const mv = e => { if (e.pointerId !== id) return; let x = (e.clientX - ox) / 52, y = (e.clientY - oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } input.tmove.x = x; input.tmove.y = y; nb.style.transform = `translate(${x * 42}px,${y * 42}px)`; }; st.addEventListener('pointermove', mv); st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+  const lk = $('look'); const ld = e => { lid = e.pointerId; lx = e.clientX; ly = e.clientY; }, lm = e => { if (e.pointerId !== lid) return; input.mx += (e.clientX - lx) * 4.2; input.my += (e.clientY - ly) * 4.2; lx = e.clientX; ly = e.clientY; }; lk.addEventListener('pointerdown', e => { lk.setPointerCapture(e.pointerId); ld(e); if (G.cut) G.cut.skip = 1; }); lk.addEventListener('pointermove', lm); for (const b of document.querySelectorAll('#touch [data-k]')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (k === 'fire') { input.tfire = true; input.fireHit = true; ld(e); } else if (k === 'ads') { input.tads = !input.tads; b.classList.toggle('on', input.tads); } else if (k === 'use') { input.tuse = true; } else if (k === 'pause') app.pause(); else input.hit.add(k); b.classList.add('dn'); }); if (k === 'fire') b.addEventListener('pointermove', lm); const up = () => { if (k === 'fire') input.tfire = false; if (k === 'use') input.tuse = false; b.classList.remove('dn'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } }
+async function boot() {
+  const g = initGfx(cv); G.snd = new Snd(); G.ui = new UI(); G.ui.app = app; G.fx = new FX(g.sc, g.cam); G.diff = save.diff; setQuality(q); fit(); bindInput(cv); new Game(); G.ui.buildHud(); touch(); addEventListener('resize', fit); document.addEventListener('visibilitychange', () => { if (document.hidden) { app.pause(); G.snd.c && G.snd.c.suspend(); } else G.snd.c && G.snd.c.resume(); }); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); fatal(T('描画が停止しました。ページを読み込み直してください。', 'Graphics were lost. Please reload the page.')); });
+  G.snd.load(); G.snd.music('title', .25); addEventListener('pointerdown', () => G.snd.init(), { passive: true }); addEventListener('keydown', () => G.snd.init()); $('load').hidden = false; $('loadk').textContent = 'FRONTLINE ZERO'; $('loadt').textContent = T('戦場を準備しています', 'Preparing the battlefield'); await G.game.load('valley', prog); $('load').hidden = true; menu(); requestAnimationFrame(loop); if (TEST) window.__FZ = { app, G, gfx, input, save, step, loading, Mission, three, V, things };
+  window.FZ_READY = true;
+}
+function fatal(s) { $('load').hidden = false; $('loadt').textContent = T('開始できませんでした', 'Could not start'); $('loadp').textContent = s; $('loadg').hidden = false; $('loadg').textContent = T('読み込み直す', 'Reload'); $('loadg').onclick = () => location.reload(); }
+boot().catch(e => { console.error(e); fatal(/WebGL/i.test(String(e)) ? T('この端末のブラウザでは WebGL 2 が使えません。', 'WebGL 2 is not available in this browser.') : String(e.message || e)); });

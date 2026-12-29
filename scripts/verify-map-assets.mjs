@@ -148,7 +148,7 @@ async function main() {
       rows.push({ group: 'マーカー', name: kind, ...measure(ctx => drawResourceIcon(ctx, kind, D / 2, D / 2, D / 1.8)) });
     }
     // 城グラフィック
-    for (const [type, key] of Object.entries(MAP_CASTLE_ASSET_BY_TYPE).concat([['(既定)', 'mapSiteCastle'], ['小田原', 'mapCastleOdawara']])) {
+    for (const [type, key] of Object.entries(MAP_CASTLE_ASSET_BY_TYPE).concat([['(既定)', 'mapSiteCastle'], ['小田原', 'mapCastleOdawara'], ['二条御所', 'mapPalaceNijo']])) {
       rows.push({ group: '城', name: `${type}/${key}`, ...measure(ctx => drawMapCastleImage(ctx, key, D / 2, D / 2, D / 2.05)) });
     }
     // 施設グラフィックが未着の間に使われる「フォールバック経路」（単体マーカー＋アトラス）。

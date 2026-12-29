@@ -3,7 +3,7 @@
 // 静的アセットは cache-first（速度維持）。バージョン更新で旧キャッシュを破棄する。
 //
 // ★このSWが見るのは**同じオリジンの通信だけ**。別オリジンへは一切触らない（下の理由を参照）。
-const CACHE_NAME = 'hide-portfolio-v14';
+const CACHE_NAME = 'hide-portfolio-v16';
 const SITE_SCOPE = new URL('./', self.location.href);
 
 // ★パスは必ず相対で書く。このサイトは https://…github.io/main/ 配下にあり、
@@ -88,7 +88,7 @@ self.addEventListener('fetch', event => {
   //   respondWith に渡した約束が拒否で終わると、ページ側に届くのは理由の消えた
   //   `TypeError: Failed to fetch` だけになる。Cache Storage は端末によっては
   //   （容量枯渇・シークレットタブ・破損）使えないことがあり、caches.match 自体が落ちる。
-  if (isHTML) {
+  if (isHTML || url.pathname.endsWith('/data/catalog-meta.json')) {
     // network-first: 最新のページを取得し、成功時はキャッシュも更新。
     // オフライン時はキャッシュ→トップにフォールバック。
     event.respondWith((async () => {

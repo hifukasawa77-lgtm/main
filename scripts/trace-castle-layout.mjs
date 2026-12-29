@@ -29,8 +29,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 出力先はフラグ以外の最初の引数。--serve のポート番号を出力先と取り違えないよう除く
 const argv = process.argv.slice(2);
 const serveAt = argv.indexOf('--serve');
@@ -66,7 +67,7 @@ for (const [key, keep] of Object.entries(KEEPS)) {
 }
 
 const html = `<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, follow">
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'"><script src="assets/js/frame-guard.js"></script><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, follow">
 <title>攻城ヘックス 侵入可否トレース / Castle Hex Passability Trace</title>
 <style>
  body{margin:0;background:#05070d;color:#e6edf7;font-family:system-ui,"Noto Sans JP",sans-serif}
