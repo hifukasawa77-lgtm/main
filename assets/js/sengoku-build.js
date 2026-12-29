@@ -57,10 +57,10 @@ const at=(x,y,ch)=>{ const g=ground(); if (!g) return ch?0:200; return g[(clamp(
 function steep(x,y,r=5){ let s=0,n=0; for (let a=-r;a<=r;a+=2) for (let b=-r;b<=r;b+=2) if (land(x+a,y+b)){ s+=at(x+a,y+b,1); n++; } return n?s/n:0; }
 function groundType(x,y){ const s=steep(x,y); return s>135?'yamajiro':s>45?'hirayamajiro':coast(x,y)<6?'umajiro':'hirajiro'; }
 /* つくる湊の向き。海のある側を 0=南 から反時計回りに45度ずつ数える。絵は towns/port-<0〜7>.webp（bake-sengoku-scenes.mjs port-0…） */
-const DIRS=[['南','south'],['南東','southeast'],['東','east'],['北東','northeast'],['北','north'],['北西','northwest'],['西','west'],['南西','southwest']], PORT_W=8 /* 地図での幅。もとからある湊の印に合わせる */, okDir=d=>Number.isInteger(d)&&d>=0&&d<8, turned=(d,k)=>(d+k+8)%8;
+const DIRS=[['南','south'],['南東','southeast'],['東','east'],['北東','northeast'],['北','north'],['北西','northwest'],['西','west'],['南西','southwest']], PORT_W=7 /* 地図での幅。もとからある湊の印に合わせる */, okDir=d=>Number.isInteger(d)&&d>=0&&d<8, turned=(d,k)=>(d+k+8)%8;
 function seaDir(x,y){ if (!ground()) return 0; let a=0,b=0; for (let v=-8;v<=8;v++) for (let u=-8;u<=8;u++){ const r=Math.hypot(u,v); if (r>8||!r||land(x+u,y+v)) continue; a+=u/r; b+=v/r; } return a||b?(Math.round(Math.atan2(a,b/MAP_VERTICAL_STRETCH)/(Math.PI/4))+8)%8:0; }
-/* 湊は波打ち際へ寄せる。指した所から8画素のうちで、いちばん近い岸 */
-function shore(o,x,y){ if (o.town!=='port'||!ground()) return [x,y]; let b=null,m=8.01; for (let v=-8;v<=8;v++) for (let u=-8;u<=8;u++){ const d=Math.hypot(u,v), X=x+u, Y=y+v; if (d>=m||!land(X,Y)) continue; const c=coast(X,Y); if (c>=0&&c<=.9){ m=d; b=[X,Y]; } } return b||[x,y]; }
+/* 湊は波打ち際へ寄せる。指した所から8画素のうちで、いちばん近い岸。ship（船の着く所）があれば、そちら側の岸を選ぶ（隣の湖へ寄らないように） */
+function shore(o,x,y,ship){ if (o.town!=='port'||!ground()) return [x,y]; let b=null,m=1e9; for (let v=-8;v<=8;v++) for (let u=-8;u<=8;u++){ const d=Math.hypot(u,v), X=x+u, Y=y+v; const e=d+(ship?.6*Math.hypot(X-ship[0],Y-ship[1]):0); if (d>8||e>=m||!land(X,Y)) continue; const c=coast(X,Y); if (c>=0&&c<=.9){ m=e; b=[X,Y]; } } return b||[x,y]; }
 const portDir=t=>okDir(t.dir)?t.dir:seaDir(t.x,t.y) /* 向きの無い古い記録は、海のある側へ向ける */, townKey=(kind,d)=>kind==='port'?'port-'+(okDir(d)?d:7):kind, townW=kind=>kind==='port'?PORT_W:15;
 /* つくった湊町へも船が寄るよう、いちばん近い船路から町の前の海まで枝の船路を引く（海の上だけを通る） */
 const lanesOf={};
