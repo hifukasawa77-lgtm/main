@@ -339,7 +339,7 @@ function perform(e,t){ const [,f,a]=e, j=TIMED[f]??(f==='shaku'||f==='bell'?1:0)
 let warmQ=[], warmT=null;
 function warm(name){
   const need=new Map(); for (const e of song(name).ev){ if (e[1]==='play'){ const r=ensembleRoot(e[2][0],e[2][1]), k=e[2][0]+r; if (!bank.has(k)&&!need.has(k)) need.set(k,()=>ensembleGen(e[2][0],r)); } else if (e[1]==='pluck'){ const k=e[2][0]+e[2][1]; if (!strings.has(k)&&!need.has(k)) need.set(k,()=>{ pluckBuffer(e[2][1],e[2][0]); return null; }); } else if (e[1]==='hit') for (let v=0;v<3;v++){ const k='d'+e[2][0]+v; if (!bank.has(k)&&!need.has(k)) need.set(k,()=>drumGen(e[2][0],v)); } }
-  if (/field|siege|naval/.test(name)) for (const k of ['ei','oo']) if (!bank.has('v'+k)) need.set('v'+k,()=>shoutGen(k));
+  for (const k of ['ei','oo']) if (!bank.has('v'+k)) need.set('v'+k,Object.assign(()=>shoutGen(k),{voice:true})); // 勝鬨の声。地図の上で勝つこともあるので、どの場面でも用意する（曲はこれを待たない）
   warmQ=[...need.values()]; clearTimeout(warmT); let g=null;
   const step=()=>{ const t0=performance.now(); while (warmQ.length && performance.now()-t0<8){ if (!g) g=warmQ[0](); if (!g||g.next().done){ g=null; warmQ.shift(); } } if (warmQ.length) warmT=setTimeout(step,4); }; step();
 }
@@ -355,7 +355,7 @@ const BGM={
   get enabled(){ return mode==='all'; }, get mode(){ return mode; }, songs:SONGS, song,
   ensure(){ return boot(); },
   start(){ if (this._timer || !boot()) return; this._reset(); this._timer=setInterval(()=>this._pump(),60); },
-  get ready(){ return !warmQ.length; }, // この場面の音がそろったか
+  get ready(){ return !warmQ.some(f=>!f.voice); }, // この場面の音がそろったか
   _reset(){ this._held=0; this._playing=this.mood; this._i=0; this._t=ac?ac.currentTime+.25:0; if (ac&&mode!=='off') warm(this.mood); },
   setMood(m){
     if (!SONGS[m]) m='map';
@@ -371,7 +371,7 @@ const BGM={
     if (!ac || ac.state!=='running' || mode!=='all' || document.hidden){ if (ac) this._stop=this._stop??ac.currentTime; return; }
     if (this._stop!=null){ this._t+=Math.max(0,ac.currentTime-this._stop)+.1; this._stop=null; } // 止まっていたぶん後ろへずらす
     const s=song(this._playing), now=ac.currentTime;
-    if (warmQ.length && this._i===0 && this._held<70){ this._held++; this._t=Math.max(this._t,now+.15); return; } // 音がそろうまで、長くて4秒ほど待つ
+    if (!this.ready && this._i===0 && this._held<70){ this._held++; this._t=Math.max(this._t,now+.15); return; } // 音がそろうまで、長くて4秒ほど待つ
     for (let n=0;n<400;n++){
       if (this._i>=s.ev.length){ if (this._t+s.len>now+.4) break; this._t+=s.len; this._i=0; }
       const e=s.ev[this._i], t=this._t+e[0]; if (t>now+.4) break; this._i++;
@@ -397,6 +397,7 @@ const BGM={
   toggle(){ boot(); this.setMode(mode==='all'?'sfx':mode==='sfx'?'off':'all'); if (mode==='all') this.start(); },
   paint(){ const b=document.getElementById('bgmToggle'); if (!b) return; const L={all:['♪','音: 曲と効果音 / Music + effects'],sfx:['効','音: 効果音だけ / Effects only'],off:['🔇','音: なし / Muted']}[mode]; b.textContent=L[0]; b.title=L[1]; b.setAttribute('aria-label',L[1]); b.classList.toggle('off',mode==='off'); },
   voice(){ return voiceTap?level(voiceTap):0; }, // 勝鬨の声だけの大きさ（検査用）
+  get voiceNode(){ return voiceTap; }, get context(){ return ac; }, // 検査が音の側の時計で録るため
   peak(){ if (!tap) return 0; const d=new Float32Array(tap.fftSize); tap.getFloatTimeDomainData(d); let m=0; for (const v of d) m=Math.max(m,Math.abs(v)); return m; },
 };
 /* ---- 効果音 ---- */
@@ -484,6 +485,7 @@ const SFX={
     o=o||{}; if (!FX[name]) return false;
     this.log.push(name); if (this.log.length>200) this.log.shift();
     if (mode==='off' || !boot() || ac.state!=='running' || document.hidden) return false;
+    if (name==='victory'||name==='kachidoki') for (const k of ['ei','oo']) shoutBuffer(k); // 声を作り終えてから時刻を決める（遅い端末で出だしが過ぎてしまわないように）
     const now=ac.currentTime+(o.delay||0); if (Math.abs(now-(lastAt[name]??-9))<(o.gap??.12)) return false;
     recent=recent.filter(x=>ac.currentTime-x<.5); if (name!=='victory' && recent.filter(x=>Math.abs(now-x)<.4).length>=4) return false; // 勝鬨は間引かない
     lastAt[name]=now; recent.push(now);

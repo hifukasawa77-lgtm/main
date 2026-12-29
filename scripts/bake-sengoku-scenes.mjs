@@ -7,6 +7,7 @@
  *   node scripts/bake-sengoku-scenes.mjs            全部
  *   node scripts/bake-sengoku-scenes.mjs tea salt  名前を選ぶ
  *   node scripts/bake-sengoku-scenes.mjs site       地図の山城・江戸城・大仏・村・城下町（SITES）だけ
+ *   node scripts/bake-sengoku-scenes.mjs port-0 … port-7  つくる湊（海の向き8つ）。出力は assets/sengoku/gpt/towns/port-<0〜7>.webp
  *   node scripts/bake-sengoku-scenes.mjs siege-edo   攻城戦の江戸城の背景（SIEGE）。LAYOUT の行が盤面のマス＝sengoku.html の CASTLE_TRACED_LAYOUTS.siegeEdo へ写す
  * 出力: assets/sengoku/scenes/goods-<品>.webp ／ site-<名>.webp（960x660・背景は透明）
  * 依存: playwright ＋ CHROMIUM_PATH。GPU（WebGL2）を使う。外部の素材・通信は使わない。
@@ -135,6 +136,37 @@ await page.evaluate(() => {
     const cell = (i, j, k) => { const c = id(i, j, k); if (Q.has(c)) return Q.get(c); let s = [0, 0, 0], m = 0; for (let a = 0; a < 3; a++) for (let q = 0; q < 4; q++) { const o = [0, 0, 0]; o[(a + 1) % 3] = q & 1; o[(a + 2) % 3] = q >> 1; const v0 = D[id(i + o[0], j + o[1], k + o[2])], p = [...o]; p[a] = 1; const v1 = D[id(i + p[0], j + p[1], k + p[2])]; if ((v0 < 0) !== (v1 < 0)) { const t = v0 / (v0 - v1); o[a] = t; s = plus(s, o); m++; } } const p = [i, j, k].map((v, a) => lo[a] + (v + s[a] / (m || 1)) * st), r = [p, nrm(p), colf(p)]; Q.set(c, r); return r; };
     for (let k = 1; k < nzz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const v = D[id(i, j, k)] < 0; for (let a = 0; a < 3; a++) { const o = [i, j, k]; o[a]++; if (v === (D[id(...o)] < 0)) continue; const b = (a + 1) % 3, c = (a + 2) % 3, g = (x, y) => { const q = [i, j, k]; q[b] -= x; q[c] -= y; return cell(...q); }, F = [g(0, 0), g(1, 0), g(1, 1), g(0, 1)]; for (const t of [0, 1, 2, 0, 2, 3]) vert(F[t][0], F[t][1], F[t][2], 0); } } };
   const el = (p, c, r) => { const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2], a = Math.sqrt(x * x + y * y + z * z), b = Math.sqrt(x * x / r[0] / r[0] + y * y / r[1] / r[1] + z * z / r[2] / r[2]) || 1e-6; return a * (a - 1) / b; }, cap = (p, a, b, r0, r1) => { const d = sub(b, a), q = sub(p, a), t = cl((q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])); return Math.hypot(q[0] - d[0] * t, q[1] - d[1] * t, q[2] - d[2] * t) - mix(r0, r1, t); }, su2 = (a, b, k) => { const h = cl(.5 + .5 * (b - a) / k); return mix(b, a, h) - k * h * (1 - h); };
+  /* つくる湊: 同じ湊を、海のある側だけ変えて8枚焼く。0=南（画面の下）から反時計回りに45度ずつ（1=南東 2=東 3=北東 4=北 5=北西 6=西 7=南西）。
+     家は岸に沿ってまっすぐ並べ、岸は石積み、桟橋と帆を上げた船を海へ出す。ふちは地図の陸と海へ溶ける */
+  const minato = d => { seed = 4242; const WL = -.75, QZ = 2.2, rr = (x, z) => Math.hypot(x / 14.2, (z - .6) / 11.6) + (fbm(x * .28 + 3, z * .28 + 8, 4) - .5) * .34, PI = [-8.2, -.6, 7.4], KW = [44, 10, 84], TL = () => [215, 9, R(25, 32)], WD = () => [R(26, 32), 14, R(30, 38)];
+    ground((x, z) => z > QZ - .2 ? -2.4 : (fbm(x * 1.7, z * 1.7, 3) - .5) * .1, (x, z) => { const p = ns(x * 6, z * 6), q = fbm(x * .45 + 7, z * .45, 4), g = C(74 + (q - .5) * 22, 30, 37 + (p - .5) * 13), t = C(38, 20, 55 + (p - .5) * 12 + (q - .5) * 12), k = cl(1.15 - sm(.55, .8, rr(x, z)) + (q - .5) * .4); return g.map((v, i) => mix(v, t[i], k)); }, { X: 17, Z: 14, step: .16, mask: (x, z) => z > QZ - .1 ? 0 : 1 - sm(.7, 1, rr(x, z)) });
+    /* 海。岸からの浅瀬は明るい */
+    { const q = .3; for (let x = -17; x < 17; x += q) for (let z = QZ - .3; z < 14; z += q) { const k = [[x, z + q], [x + q, z + q], [x + q, z], [x, z]], a = k.map(p => (1 - sm(.62, 1, rr(p[0], p[1]))) * .94); if (Math.max(...a) < .01) continue; const t = sm(0, 7, z - QZ), c = C(mix(180, 200, t), 34, mix(27, 20, t)); for (const i of [0, 1, 2, 0, 2, 3]) vert([k[i][0], WL, k[i][1]], [0, 1, 0], c, 20 + a[i]); } }
+    /* 石積みの岸と、その上の敷石 */
+    const X1 = 12.2; for (let r = 0; r < 3; r++) for (let x = -X1; x < X1;) { const w = R(.7, 1.25); box([x + w / 2, -.12 - r * .42, QZ + .05 + r * .1], [w - .04, .4, .5], V(40, 8, 47 - r * 5, 6)); x += w; } for (let x = -X1; x < X1; x += .82) for (let j = 0; j < 3; j++) box([x + R(-.05, .05) + .4, .04, QZ - .45 - j * .8], [.76, .1, .74], V(38, 10, 57, 6));
+    /* 桟橋: 杭と板 */
+    PI.forEach((px, i) => { const L = [5.4, 7.2, 4.6][i], w = 1.7; for (let z = QZ + .1; z < QZ + L; z += .3) box([px + R(-.05, .05), .2, z + .15], [w + R(-.1, .1), .1, .27], V(33, 22, 46, 6)); for (let z = QZ + .9; z <= QZ + L; z += 1.35) for (const e of [-1, 1]) tube([px + e * w * .47, -2, z], [px + e * w * .47, .72, z], .12, .11, V(28, 24, 25, 4), 6); if (i !== 1) for (let x = -1.8; x < 1.85; x += .3) box([px + x, .22, QZ + L - .2 + R(-.05, .05)], [.27, .1, 1.3], V(33, 22, 46, 6)); });
+    /* 荷: 俵・樽・木箱 */
+    const goods = (x, z, y = .1) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3 - i; j++) tube([x - .5, y + .22 + i * .36, z + (j - (2 - i) / 2) * .46], [x + .5, y + .22 + i * .36, z + (j - (2 - i) / 2) * .46], .23, .23, V(44, 40, 55, 4), 9); }, crate = (x, z, y = .1) => { box([x, y + .3, z], [.7, .6, .6], V(30, 28, 42, 6), R(-.2, .2)); if (R() < .5) box([x + .1, y + .8, z], [.5, .42, .5], V(30, 26, 46, 6), R(-.3, .3)); };
+    for (const x of [-10.6, -5.4, -3.6, 2.2, 4.4, 9.6]) (R() < .55 ? goods : crate)(x, 1.15); for (const x of [-9.4, -6.2, 1.4, 5.3, 10.6]) crate(x, .9); barrel(-4.5, 1.1, .32, .66); barrel(3.3, 1.2, .32, .66); goods(PI[1], QZ + 4.6, .28); crate(PI[2] + .3, QZ + 2.6, .28); crate(PI[0] - .3, QZ + 3.6, .28);
+    /* 岸の表通り: 白壁の土蔵と瓦の問屋。一つおきに色のれん */
+    const NO = [C(4, 52, 36), C(214, 44, 34), C(34, 44, 52)], shop = (x, z, w, dd, h, o = {}) => { gab(x, z, w, dd, { h, rh: dd * .34, roof: o.roof || TL(), wall: o.wall || KW, stone: 0, ov: .3 }); for (const e of o.back ? [-1] : [1]) { const zf = z + e * (dd / 2 + .05); quad([x - w * .46, h * .62, zf + e * .75], [x + w * .46, h * .62, zf + e * .75], [x + w * .46, h * .8, zf], [x - w * .46, h * .8, zf], C(215, 9, 24), 0, nz([0, 1, e * .3])); if (o.nor !== undefined) for (let i = 0; i < 5; i++) box([x + (i - 2) * w * .15, h * .42, zf + e * .06], [w * .14, h * .3, .04], NO[o.nor]); } };
+    [[-10.6, 2.9, 2.2, 0], [-7.2, 3.3, 2.7], [-3.6, 3.2, 2.3, 1], [.1, 3.5, 2.9], [3.9, 3.2, 2.2, 2], [7.4, 3, 2.7], [10.6, 2.6, 2.1, 0]].forEach(([x, w, h, n], i) => shop(x, -1.35, w, 2.9, h, { nor: n, wall: i % 2 ? KW : [34, 20, 40], roof: TL() }));
+    /* 裏通り: 板葺きと瓦の町家（裏手へも戸口を向ける） */
+    [[-9.4, 2.8, 1.5, 0], [-6.1, 2.7, 1.9, 1], [-2.9, 2.6, 1.5, 0], [6.3, 2.8, 1.6, 1], [9.5, 2.7, 1.4, 0]].forEach(([x, w, h, t], i) => shop(x, -5.9, w, 2.7, h, { back: 1, wall: t ? KW : [32, 20, 36], roof: t ? TL() : WD(), nor: i % 3 }));
+    /* 湊の奉行所: 二重の屋根。望楼（火の見と船見を兼ねる） */
+    gab(1.6, -6.3, 5, 3.6, { h: 2.4, rh: .9, roof: TL(), wall: KW, stone: 0, ov: .55 }); gab(1.6, -6.3, 3.2, 2.3, { y: 2.9, h: 1.3, rh: 1, roof: TL(), wall: KW, stone: 0, ov: .5 }); yagura(-12, -4.6, 0, { k: 1.05, H: 2.6 });
+    /* 常夜灯 */
+    for (const x of [-12, 12]) { box([x, .3, 1.5], [.9, .6, .9], V(40, 7, 52)); tube([x, .5, 1.5], [x, 1.7, 1.5], .2, .16, V(40, 7, 56), 8); box([x, 1.95, 1.5], [.62, .5, .62], C(42, 60, 66)); box([x, 2.3, 1.5], [1, .16, 1], V(40, 7, 44)); }
+    for (const [x, z, h] of [[-13, -1.5, 4.6], [12.7, -4.2, 4.8], [-7.8, -8.6, 4.2], [5.4, -8.9, 4.6]]) pine(x, 0, z, h, 24); for (const [x, z, r] of [[-11.4, -7.4, .9], [-4.4, -8.3, .8], [9.4, -8.2, .9], [12.6, -1.2, .7]]) bush(x, 0, z, r, { L: 24, H: 88 });
+    folk([[-9.4, 1.6, 0, .1], [-1.9, 1.2, 1.4, .2], [2.6, .8, 3, .4], [6.3, 1.3, 1.6, .1], [PI[1] + .3, QZ + 2.4, 1.5, .1], [-4.6, -3.7, 0, .1], [4.4, -3.7, 3.1, .1]]);
+    /* 船: 帆を上げた荷船と小舟 */
+    const ship = (x, z, L, yaw) => { boat(x, z, L, yaw, WL + .35); boat(x, z, L * .93, yaw, WL + .55); const c = Math.cos(yaw), s = Math.sin(yaw), P = (u, v, w) => [x + u * c - w * s, WL + v, z + u * s + w * c], H = L * .72, W = L * .24, B = L * .15; box(P(-L * .26, 1.2, 0), [L * .2, .75, L * .15], V(32, 22, 40), -yaw); tube(P(0, .3, 0), P(0, H + .4, 0), .11, .07, C(32, 26, 34), 7); const at = (i, j) => { const u = i / 8 * 2 - 1, v = j / 8; return P(.12 + B * Math.sin(Math.PI * (.12 + v * .8)) * (1 - u * u * .35), H - v * (H - 1.5), u * W * (1 + v * .12)); }; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const col = C(42, 24, (i % 2 ? 80 : 75) - j * .5); quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), col, 1); } tube(P(.1, H, -W * 1.06), P(.1, H, W * 1.06), .08, .08, C(32, 28, 40), 6); for (const e of [-1, 1]) tube(P(0, H + .3, 0), P(e * L * .46, .9, 0), .025, .025, C(36, 20, 40), 4); };
+    ship(-4.6, 6.6, 7.4, 1.35); boat(3.5, 5.2, 3.6, 1.7, WL + .3); boat(10.4, 5.2, 3.2, .5, WL + .3); boat(-11, 5.8, 3, 2.6, WL + .3);
+    for (let i = 0; i < n; i += 10) if (buf[i + 2] < QZ - .4 && buf[i + 1] < 0) buf[i + 1] = 0; // 床下は見せない
+    /* 向きを回す */
+    const a = d * Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a); for (let i = 0; i < n; i += 10) for (const k of [i, i + 3]) { const x = buf[k], z = buf[k + 2]; buf[k] = x * ca + z * sa; buf[k + 2] = z * ca - x * sa; }
+    return { eye: [0, 46, 62], tgt: [0, 1.2, 0], hw: 15.6, w: 900, h: 660 }; };
   const SITES = {
     /* 春日山城: 東の大手側から見た縄張り（上越観光NAVIの春日山城絵図・文化庁の指定説明の並びに合わせた。左が南、右が北）。
        山頂に天守台と本丸、うしろ寄りに大井戸。北へ護摩堂・諏訪堂・毘沙門堂・お花畑と下り、本丸の下に帯のような二の丸。
@@ -242,6 +274,8 @@ await page.evaluate(() => {
     }
   };
 
+  for (let d = 0; d < 8; d++) SITES['port-' + d] = () => minato(d);
+
   /* ---- 描く ---- 光の向きを変えて何度も影つきで描き、足し合わせる */
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true }); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_float_blend');
   const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n' + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); } return { p, u }; };
@@ -273,5 +307,5 @@ await page.evaluate(() => {
   window.names = { goods: Object.keys(GOODS), site: Object.keys(SITES), siege: Object.keys(SIEGE) };
 });
 const all = await page.evaluate(() => names), want = process.argv.slice(2).filter(a => !a.startsWith('-')), quick = process.argv.includes('--quick'); fs.mkdirSync(OUT, { recursive: true });
-for (const k of ['goods', 'site', 'siege']) for (const id of all[k]) if (!want.length || want.includes(k + '-' + id) || want.includes(k) || (k !== 'siege' && want.includes(id))) fs.writeFileSync(path.join(OUT, `${k}-${id}.webp`), Buffer.from(await page.evaluate(([a, b, q]) => bake(a, b, q), [id, k, quick]), 'base64'));
+for (const k of ['goods', 'site', 'siege']) for (const id of all[k]) if (!want.length || want.includes(k + '-' + id) || want.includes(k) || (k !== 'siege' && want.includes(id))) fs.writeFileSync(k === 'site' && /^port-/.test(id) ? path.join(process.env.SCENES_OUT || path.join(ROOT, 'assets/sengoku/gpt/towns'), id + '.webp') : path.join(OUT, `${k}-${id}.webp`), Buffer.from(await page.evaluate(([a, b, q]) => bake(a, b, q), [id, k, quick]), 'base64'));
 await browser.close();
