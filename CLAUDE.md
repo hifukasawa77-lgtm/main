@@ -365,7 +365,7 @@ node scripts/playtest-fuzz.mjs bakumatsu.html --seconds 10           # 無作為
 
 ```bash
 node scripts/verify-portal.mjs            # 起動・リンク・ジャンル・カタログ（検索/並べ替え）・サイト内検索・メニュー・日英・保存データ・はみ出し（32項目）
-node scripts/verify-portal.mjs --inject   # 故障注入4種（上書き層が背景色を変える／ジャンル無視／Escが効かない／既存キーの上書き）
+node scripts/verify-portal.mjs --inject   # 故障注入5種（上書き層が背景色を変える／ジャンル無視／Escが効かない／既存キーの上書き／処理を onmouseover 属性に書く）
 node scripts/gen-catalog-meta.mjs         # ゲームを足したら公開日を再生成（git 履歴から。--check で欠落だけ見る）
 python3 scripts/gen-top-thumbs.py         # カードに画像を足したら軽量版（assets/thumbs/）を作って参照を差し替える
 ```
