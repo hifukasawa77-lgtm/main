@@ -9,6 +9,7 @@ hideの個人ポートフォリオサイト。GitHub Pages でホスティング
 - `synth-eq.html` — グラフィックEQ＆シンセサイザー（Web Audio API）
 - `taihei.html` — 太平風雲記（南北朝の歴史シミュレーション。中身は `assets/taihei/js/`・`assets/taihei/map/`、詳細は `assets/taihei/README.md`）
 - `bakumatsu.html` — 幕末風雲記（藩主編＋志士編。藩主編の中身は `assets/bakumatsu/js/`、詳細は `assets/bakumatsu/README.md`）
+- `pinball.html` — NEON PINBALL（ピンボール。物理は `assets/pinball/engine.mjs`、盤面は光線計算で焼いた自作の絵。仕様と焼き直し方は `specs/pinball_spec.md`）
 - `estate-tycoon.html` — 街区王 東京23区編（不動産すごろく。立体の盤は Blender で焼いた自作。中身は `assets/block-baron/js/`、詳細は `assets/block-baron/README.md`）
 - `shogi.html` — 将棋パズル
 - `mahjong.html` — AI麻雀（ルール `assets/js/mahjong/core.js`／打ち手 `ai.js`／描画 `view.js`／進行 `game.js`／役一覧 `guide.js`。絵は `assets/mahjong-table/`）
@@ -770,6 +771,20 @@ node scripts/verify-estate-tycoon.mjs --inject   # 故障注入10種（--part=1/
 - **所持金を変えたら必ず `st.ev` に出来事を積む**（`rules.js`）。積み忘れると、画面の数字だけがしばらくずれる（検査が全試合ぶん足し算で合わせる）
 - 絵と `art/sprites.json` は `bake.py pack` が一緒に書く。手で直さない。作り直し方と素材の出どころは `assets/block-baron/README.md`
 - js/css/絵を変えたら `estate-tycoon.html` の `?v=` と `js/view.js` の `V` を上げる（sw.js は cache-first）
+
+## NEON PINBALL の必須チェック（pinball.html / assets/pinball/ / scripts/pinball-bake/ を触ったら必ず実行）
+
+```bash
+node scripts/verify-pinball.mjs           # 焼いた絵と当たり判定のずれ・部品の継ぎ目・点灯・球の見え方と前後・点滅・絵が無いとき・速さ
+node scripts/verify-pinball.mjs --inject  # 故障注入10種
+node scripts/test-pinball.mjs             # 物理と得点（15分相当の連続稼働を含む）
+node scripts/test-pinball-browser.mjs     # 実キー・タッチで最後まで（PINBALL_OUTPUT・CHROMIUM_EXECUTABLE・PINBALL_SOAK_SECONDS）
+node scripts/bake-pinball-table.mjs       # 盤面の絵を焼き直す（GPU が要る。--draft で試し焼き）
+```
+
+- **盤面は `engine.mjs` の座標から焼いた画像**。座標だけ変えて焼き忘れると、例外も404も出ずに「見えている壁と跳ね返る壁が違う」台になる（`atlas.mjs` の指紋を検査が突き合わせる）
+- **ページで WebGL は使わない**（焼くときだけ）。`atlas.mjs` は自動生成なので手で直さない
+- `pinball.css` を変えたら `pinball.html` の `?v=`、背景を焼き直したら CSS の中の `backdrop.webp?v=` を上げる（盤面の絵は `atlas.mjs` の版が自動で付く）
 
 ## 百鬼演武録（hyakki.html）の必須チェック（hyakki.html / assets/hyakki/ を触ったら必ず実行）
 

@@ -70,7 +70,11 @@ function requestFrame() {
   if (!frameHandle) frameHandle = requestAnimationFrame(frame);
 }
 
-const renderer = new Renderer(ui.game);
+const renderer = new Renderer(ui.game, () => {
+  // 焼いた盤面が届いたら、待機中や停止中でも1回描き直す
+  needsDraw = true;
+  requestFrame();
+});
 const audio = new PinballAudio();
 
 function text(id, value) {
