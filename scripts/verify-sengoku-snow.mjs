@@ -15,7 +15,7 @@ const INJECT = [
   ['白壁や堀まで塗る', SN, '*(1-water)*(1-wall)', '', 3],
   ['拡大率の上限を325%へ戻す', HT, 'MAP_MAX_ZOOM=zoomFromPct(500)', 'MAP_MAX_ZOOM=zoomFromPct(325)', 4],
   ['500%で城が大きくならない', HT, ' * Math.max(1, zoom/zoomFromPct(325));', ';', 4],
-  ['500%で名札を逃がさない', 'assets/js/sengoku-mapui.js', 'lift=+Math.max(0,z/zoomFromPct(325)-1).toFixed(2)', 'lift=0', 4],
+  ['500%で名札が天守に重なる', 'sengoku.html', 'drawVerticalLabelCached(ctx, l.name, l.x+dx, l.y+dy, l.opts)', 'drawVerticalLabelCached(ctx, l.name, l.x+dx, l.y+dy+8, l.opts)', 4],
   ['清水湊を航路から外す', NE, '"清水湊"', '"沖"', 5],
   ['東国への船路を陸へ上げる', NE, '"ja":"東国への船路"', '"ja":"東国への船路","k":(window.__land=1)', 5],
   ['船が湊で止まらない', HT, 's.at=stop; s.rest=3+', 's.at=stop; s.rest=0*', 5],
@@ -41,7 +41,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 async function run(inj) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } }), errs = [], res = []; p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => { window.__SENGOKU_MAPGL_FORCE = 1; });
   if (inj) await p.route('**' + inj[1] + '*', async r => { const s = fs.readFileSync(path.join(ROOT, inj[1]), 'utf8'); if (s.split(inj[2]).length !== 2) throw new Error('注入の置換元が1つでない: ' + inj[0]); r.fulfill({ body: s.replace(inj[2], () => inj[3]), contentType: MIME[path.extname(inj[1])] }); });
-  await p.goto(base + '/sengoku.html'); await p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 });
+  await p.goto(base + '/sengoku.html', { timeout: 90000 }); await p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 });
   const say = (n, ok, t, d = '') => res.push({ n, ok: !!ok, t, d });
   const part = async (n, fn) => { try { return await p.evaluate(fn); } catch (e) { say(n, false, '検査が途中で止まった', String(e.message).slice(0, 200)); return null; } };
   await p.evaluate(async () => {
