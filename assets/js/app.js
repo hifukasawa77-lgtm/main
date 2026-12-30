@@ -4428,11 +4428,15 @@ document.addEventListener('click', event => {
         if (!grid) return;
         grid.innerHTML = DEFAULT_LINKS.map(l => `
           <a href="${l.url}" target="_blank" rel="noopener noreferrer"
-             style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--text)"
-             onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--line)'">
+             style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);text-decoration:none;color:var(--text)">
             <span style="font-size:1.5rem">${l.icon}</span>
             <span style="font-size:0.65rem;color:var(--muted);font-weight:600">${escHtml(l.label)}</span>
           </a>`).join('');
+        // onmouseover 属性で書くと、CSP（script-src-attr 'none'）に止められて効かない
+        grid.querySelectorAll('a').forEach(a => {
+          a.addEventListener('mouseenter', () => { a.style.borderColor = 'var(--blue)'; });
+          a.addEventListener('mouseleave', () => { a.style.borderColor = 'var(--line)'; });
+        });
       })();
 
       loadSchedules();
@@ -6896,7 +6900,7 @@ document.addEventListener('click', event => {
           'ttag-aegis': 'ウイルス検知＆駆除',
           'tool-sengoku-desc': '全国64洲を攻め取る戦国シミュレーション。信長の野望と差別化した独自要素——城・忍者・水軍の《支配圏》に侵入すると迎撃・攪乱・一揆で土地が反応、野心武将の《謀叛・寝返り》で起こる下剋上、《陣形》の相性で決まる合戦、征夷大将軍→惣無事令で挑む《天下静謐》エンド、陣容のURL共有。GameKit製・Canvasのみ・データは端末内。',
           'ttag-sengoku': '戦国SLG × 下剋上×陣形',
-          'tool-sanguo-desc': '184年黄巾の乱から223年五路侵攻まで、8つの時代から始める三国志戦略シミュレーション。魏・蜀・呉・董卓軍ら10勢力から君主を選び、内政・武将登用・外交・計略で版図を広げる。1巡に打てる手は政務ポイントで限られ、兵糧と増援が戦線を支える。合戦は戦場背景に展開するヘックス戦（野戦・攻城戦）で、天候・士気・名乗りを上げての一騎打ちが戦況を左右する。GPT-image2製の中国地図・武将肖像194枚・戦場背景収録。Canvas API製・データは端末内。',
+          'tool-sanguo-desc': '184年黄巾の乱から223年五路侵攻まで、8つの時代から始める三国志戦略シミュレーション。魏・蜀・呉・董卓軍ら49都市・23勢力から君主を選び、内政・武将登用・外交・計略で版図を広げる。1巡に打てる手は政務ポイントで限られ、兵糧と増援が戦線を支える。合戦は戦場背景に展開するヘックス戦（野戦・攻城戦）で、天候・士気・名乗りを上げての一騎打ちが戦況を左右する。GPT-image2製の中国地図・武将肖像194枚・戦場背景収録。Canvas API製・データは端末内。',
           'ttag-sanguo': '中国戦略SLG × 群雄割拠',
           'tool-genpei-desc': '1180年以仁王の令旨から1189年奥州合戦まで、治承・寿永の乱を5シナリオで描く歴史シミュレーション。平氏・鎌倉・木曽・甲斐・奥州の5勢力から選び、全国66令制国・拠点270を舞台に争う。12世紀にはまだ城がなく、土地は京の権門が持ち、武士は御恩と奉公で結ばれる——だから中核資源は兵力でも石高でもなく《名分》（院宣・宣旨・官位・三種の神器）。名分が高ければ戦わずに門が開き（無血開城）、朝敵に認定されれば味方の武士団が離れていく。合戦は騎射の間合いと士気で決するヘックス戦で、名乗りを上げての一騎討ちもある。Canvas API製・肖像と家紋も手続き的描画・データは端末内。',
           'ttag-genpei': '源平SLG × 名分',
@@ -6991,7 +6995,7 @@ document.addEventListener('click', event => {
           'work-sengoku-desc': '1550～1582年の6シナリオから大名を選び、内政・外交・調略・野戦・攻城戦を駆使して天下静謐を目指す本格戦国シミュレーション。',
           'work-sanguo-kicker': '三国志歴史シミュレーション / Three Kingdoms Strategy',
           'work-sanguo-title': '三国志・天下三分',
-          'work-sanguo-desc': '184年黄巾の乱から223年五路侵攻まで8シナリオ・10勢力。内政・武将登用・外交・計略・増援を指揮し、天候と士気の絡むヘックス戦で中華統一を目指す三国志戦略シミュレーション。',
+          'work-sanguo-desc': '184年黄巾の乱から223年五路侵攻まで8つの時代・49都市・23勢力。内政・武将登用・外交・計略・増援を指揮し、天候と士気の絡むヘックス戦で中華統一を目指す三国志戦略シミュレーション。',
           'work-genpei-kicker': '源平歴史シミュレーション / Genpei War Strategy',
           'work-genpei-title': '源平争乱記',
           'work-genpei-desc': '1180年以仁王の令旨から1189年奥州合戦まで5シナリオ・5勢力。中核資源は兵力ではなく《名分》——院宣と官位で門を開かせ、朝敵認定で敵の武士団を剥がす源平合戦シミュレーション。',
@@ -7000,9 +7004,11 @@ document.addEventListener('click', event => {
           'work-taihei-desc': '1331年元弘の乱から1392年南北朝合一まで、南朝・北朝・地方勢力から陣営を選ぶ歴史シミュレーション。朝廷への働きかけ・恩賞・悪党の調略で、武将個々の忠誠と正統性の奪い合いを制する。',
           'work-bakumatsu-kicker': '幕末歴史シミュレーション / Bakumatsu Strategy',
           'work-bakumatsu-title': '幕末風雲記',
-          'work-bakumatsu-desc': '嘉永6年の黒船来航から明治元年の戊辰戦争まで6シナリオ。徳川幕府・薩摩藩・長州藩などを率い、内政・外交・軍事と近代化を進めて激動の時代を生き抜く幕末戦略シミュレーション。',
+          'work-bakumatsu-desc': '嘉永6年の黒船来航から明治2年の箱館まで6シナリオ。幕府と54の藩から一つを選び、人材・兵器・軍艦をそろえて、62の拠点と京都の政局を争う幕末戦略シミュレーション。六角形の盤で指揮する合戦、30秒の歴史絵巻29本、一人の志士として生きる「志士編」も収録。',
           'kicker-board-sim': 'ボードゲーム × 歴史シミュレーション',
           'kicker-board-strategy': 'ボードゲーム × 資産戦略',
+          'work-touge-title': '全国峠バトル',
+          'work-touge-desc': '実在の道路地図と標高データから起こした全国18の峠を走る、写実的な3Dレース。いろは坂や弥彦スカイライン、正丸峠などで、ドリフトを決めながらライバルと競います。時間帯と天気も選べます。キーボード・ゲームパッド・スマホのタッチに対応。車は実在の車種17台を含む21台。各メーカーとは無関係の非公式作品です。',
           'work-fixer-title': '影の権力者',
           'work-fixer-desc': '偉人を裏から動かし、恩義と悪名を管理して歴史の勝ち馬を操る戦略ボードゲーム。',
           'work-cardgames-desc': 'ブラックジャック・ポーカー・ソリティア・フリーセル・ババ抜き・神経衰弱・七並べの7種類をブラウザで無料プレイ。',
@@ -7015,7 +7021,7 @@ document.addEventListener('click', event => {
           'work-go-desc': 'UCT-MCTSを搭載したAIと対戦できる囲碁。9路盤・13路盤、難易度3段階対応。',
           'work-othello-desc': 'ミニマックスAIと対戦できるリバーシ。難易度3段階・石をひっくり返すアニメーション付き。',
           'work-chess-desc': 'ブラウザで遊べるAIチェス。難易度・待った・盤面反転、キャスリング/アンパッサン/昇格に対応。',
-          'work-mahjong-desc': 'ロン・ツモ・ポン・チー・カン・立直・役・点数計算まで本格ルールでAIと対局できます。',
+          'work-mahjong-desc': '立体の卓で、打ち筋の違う3人のAIと対局。符計算・ドラ・フリテンまで本格ルールで、打牌の助言と振り返りつき。',
           'work-hanafuda-desc': 'こいこい形式の花札対AI戦。場札合わせ、山札めくり、役判定、役図解、AIのこいこい判断までブラウザで遊べます。',
           'work-hyakunin-desc': '100首の歌を上の句→下の句の取り札で楽しむかるたゲーム。難易度4段階・Web Speech API読み上げ対応。',
           'work-no-luck-poker-desc': '5×5グリッドから戦略的にカードを取得してポーカー役を作る陣取り×AI対戦ゲーム。運なし、読み合いだけで勝負。',
@@ -7034,7 +7040,7 @@ document.addEventListener('click', event => {
           'work-shogirpg-desc': '将棋の駒の動きとRPGの育成・バトルを組み合わせたジャンル混合の挑戦作。',
           'work-bubble-desc': '泡の中のアイテムを小人たちと協力して救出するパズルゲーム。泡をタップして割り、梯子を配置して小人を誘導しよう！Canvas APIのみで実装。',
           'work-galactic-desc': 'SVGスプライト・7ステージ・7ボス・6種パワーアップ・Web Audio BGM搭載の本格横スクロールシューター。Canvas APIのみで実装。スマホD-pad対応。',
-          'work-kart-desc': 'オリジナルキャラのカートで3周レース！カート背後からの三人称（擬似3D）視点。ドリフトでミニターボを発動し、ニトロカプセル・オイル缶・スターショットなどのアイテムを駆使してライバル5台を抜き去ろう。GameKit（Canvas API）で実装、スマホD-pad対応。',
+          'work-kart-desc': '写実的な3Dで走るオリジナルのカートレース。東京・ローマ・ニューヨークなど世界9コースを8台で3周。ドリフトで加速をため、補給ケースのニトロ・追尾ドローン・電磁パルスで逆転を狙おう。グランプリ3大会、ゴーストと競うタイムアタック、スマホ・ゲームパッド対応。',
           'work-city-desc': '道路・住宅・商業・工業・公園・発電所を配置して街を発展させる都市育成ブラウザゲーム。建物は電力と道路接続で成長。',
           'work-corridor-title': 'ウォールチェイス',
           'work-corridor-desc': '9×9盤で相手より先にゴールへ到達する戦略ゲーム。壁を置いてCPUの進路を封鎖せよ。',
@@ -7247,7 +7253,7 @@ document.addEventListener('click', event => {
           'ttag-aegis': 'Virus Scan & Removal',
           'tool-sengoku-desc': "A Sengoku strategy game with mechanics that set it apart from Nobunaga's Ambition: castles, ninja and navies hold zones of control that strike back (interception, sabotage, uprisings) when invaded; ambitious retainers stage coups and defections (gekokujo); battle formations with rock-paper-scissors matchups; a non-conquest 'Realm at Peace' victory via Shogun appointment and the Sobuji decree; and shareable setups via URL. GameKit + Canvas only, fully client-side.",
           'ttag-sengoku': 'Sengoku SLG × Gekokujo',
-          'tool-sanguo-desc': 'A Three Kingdoms strategy sim spanning eight starting eras, from the Yellow Turban Rebellion (184 CE) to the Five-Route Invasion (223 CE). Choose a lord from 10 factions and expand through development, recruitment, diplomacy and stratagems. Each turn your moves are limited by action points, while grain and reinforcements hold the front together. Battles play out as hex combat (field & siege) over painted battlefields, where weather, morale and formal single combat swing the outcome. GPT-image2 China map, 194 general portraits & battlefields. Canvas API, fully client-side.',
+          'tool-sanguo-desc': 'A Three Kingdoms strategy sim spanning eight starting eras, from the Yellow Turban Rebellion (184 CE) to the Five-Route Invasion (223 CE). Choose a lord from 23 factions across 49 cities and expand through development, recruitment, diplomacy and stratagems. Each turn your moves are limited by action points, while grain and reinforcements hold the front together. Battles play out as hex combat (field & siege) over painted battlefields, where weather, morale and formal single combat swing the outcome. GPT-image2 China map, 194 general portraits & battlefields. Canvas API, fully client-side.',
           'ttag-sanguo': 'China Strategy SLG × Warlords',
           'tool-genpei-desc': "A historical strategy sim covering the Genpei War (1180-1189) in five scenarios, from Prince Mochihito's call to arms to the Oshu campaign. Pick one of five houses — Taira, Kamakura, Kiso, Kai or Oshu — and contest 66 provinces and 270 sites. Twelfth-century Japan had no castles: the land belonged to the capital's noble houses, and warriors were bound by fief and service. So the core resource is neither troops nor rice but *meibun* — legitimacy, granted through imperial edicts, court rank and the Three Sacred Treasures. High legitimacy opens gates without a fight; being branded an enemy of the court peels your own warrior bands away. Battles are hex combat decided by mounted-archery range and morale, with formal single combat after an exchange of names. Canvas API, procedurally drawn portraits and crests, fully client-side.",
           'ttag-genpei': 'Genpei SLG × Legitimacy',
@@ -7342,7 +7348,7 @@ document.addEventListener('click', event => {
           'work-sengoku-desc': 'Choose a clan in one of six scenarios from 1550 to 1582, then use domestic policy, diplomacy, intrigue, field battles, and sieges to bring peace to the realm.',
           'work-sanguo-kicker': 'Three Kingdoms Historical Strategy',
           'work-sanguo-title': 'Three Kingdoms: Realm Divide',
-          'work-sanguo-desc': 'Eight scenarios and ten factions, from the Yellow Turban Rebellion to the Five-Route Invasion. Command domestic policy, recruitment, diplomacy, stratagems and reinforcements, and win hex battles shaped by weather and morale to unite China.',
+          'work-sanguo-desc': 'Eight eras, 49 cities and 23 factions, from the Yellow Turban Rebellion to the Five-Route Invasion. Command domestic policy, recruitment, diplomacy, stratagems and reinforcements, and win hex battles shaped by weather and morale to unite China.',
           'work-genpei-kicker': 'Genpei War Historical Strategy',
           'work-genpei-title': 'Genpei Souranki',
           'work-genpei-desc': "Five scenarios and five houses, from Prince Mochihito's call to arms in 1180 to the Oshu campaign of 1189. The core resource is legitimacy, not troops: imperial edicts and court rank open gates without a fight, while branding a rival an enemy of the court strips his warrior bands away.",
@@ -7351,9 +7357,11 @@ document.addEventListener('click', event => {
           'work-taihei-desc': "From the Genkō War of 1331 to the reunification of the courts in 1392, choose a side among the Southern Court, Northern Court, or neutral regional houses. Court petitions, rewards, and bandit intrigue decide the fight for each general's loyalty and the throne's legitimacy.",
           'work-bakumatsu-kicker': 'Bakumatsu Historical Strategy',
           'work-bakumatsu-title': 'Bakumatsu Fuunki',
-          'work-bakumatsu-desc': 'Six scenarios from the arrival of the Black Ships in 1853 to the Boshin War in 1868. Lead the Tokugawa shogunate, Satsuma, Choshu or another domain through domestic policy, diplomacy, military campaigns and modernization.',
+          'work-bakumatsu-desc': 'Six scenarios from the Black Ships of 1853 to Hakodate in 1869. Lead the shogunate or one of fifty-four domains, gather people, rifles and warships, and contest 62 sites and the court in Kyoto. Hex battles you command, 29 thirty-second history films, and a mode where you live as a single samurai.',
           'kicker-board-sim': 'Board Game / History Sim',
           'kicker-board-strategy': 'Board Game / Asset Strategy',
+          'work-touge-title': 'Touge Battle Japan',
+          'work-touge-desc': 'A realistic 3D racer on 18 mountain passes across Japan, built from real road maps and elevation data. Drift past rivals on Irohazaka, the Yahiko Skyline, Shomaru Pass and more, and choose the time of day and weather. Keyboard, gamepad and touch controls. Choose from 21 cars, 17 of them real models; an unofficial work not affiliated with any manufacturer.',
           'work-fixer-title': 'Fixer of History',
           'work-fixer-desc': 'Manipulate historical heroes from the shadows, balancing favors and infamy to back the winning side.',
           'work-cardgames-desc': 'Play 7 classic card games in your browser — Blackjack, Poker, Solitaire, FreeCell, Old Maid, Concentration, and Sevens.',
@@ -7366,7 +7374,7 @@ document.addEventListener('click', event => {
           'work-go-desc': 'Go with UCT-MCTS AI. Supports 9×9 and 13×13 boards, three difficulty levels.',
           'work-othello-desc': 'Reversi against a minimax AI. Three difficulty levels with flip animations.',
           'work-chess-desc': 'AI chess in the browser. Difficulty levels, undo, board flip, castling, en passant, and promotion all supported.',
-          'work-mahjong-desc': 'Full-rule mahjong against AI — ron, tsumo, pon, chi, kan, riichi, yaku, and scoring all implemented.',
+          'work-mahjong-desc': 'Mahjong at a 3D-style table against three AI players with different styles. Full scoring, dora and furiten, plus discard advice and a review after each hand.',
           'work-hanafuda-desc': 'Hanafuda Koi-Koi against AI, with field matching, deck draws, illustrated yaku scoring, and AI Koi-Koi decisions.',
           'work-hyakunin-desc': 'Karuta card game with all 100 Hyakunin Isshu poems. Match the upper verse to the correct lower-verse card. 4 difficulty levels, Web Speech API narration.',
           'work-no-luck-poker-desc': 'Abstract strategy meets poker: claim cards from a 5×5 grid to build the strongest hand. No luck, pure tactics.',
@@ -7385,7 +7393,7 @@ document.addEventListener('click', event => {
           'work-shogirpg-desc': 'A genre-mashup combining shogi piece movement with RPG leveling and battles.',
           'work-bubble-desc': 'A puzzle game — rescue items trapped in bubbles with your tiny crew. Pop bubbles, place ladders, guide them to safety! Canvas API only.',
           'work-galactic-desc': 'Full-featured side-scrolling shooter: SVG sprites, 7 stages, 7 bosses, 6 power-ups, Web Audio BGM. Canvas API only. Mobile D-pad support.',
-          'work-kart-desc': 'A 3-lap kart race with original characters, in a behind-the-kart third-person (pseudo-3D) view! Trigger mini-turbos by drifting, and use items like Nitro Capsules, Oil Cans, and Star Shots to overtake 5 rivals. Built with GameKit (Canvas API), mobile D-pad support.',
+          'work-kart-desc': 'An original kart racer in realistic 3D. Eight karts, three laps, nine circuits around the world including Tokyo, Rome and New York. Drift to store up a boost, then turn the race around with nitro, a homing drone or an EMP from the supply cases. Three grand prix cups, time attack against your ghost, touch and gamepad support.',
           'work-city-desc': 'City-building browser game — place roads, homes, commercial, industrial, parks, and power plants to grow your city. Buildings evolve with power and road connections.',
           'work-corridor-title': 'Wall Chase',
           'work-corridor-desc': 'Race to the opposite side on a 9×9 board. Place walls to block your opponent\'s path — but you can\'t seal them off completely.',

@@ -30,10 +30,17 @@ console.log('== 1. GAMES 整合 ==');
 {
   const slugs = new Set();
   let bad = 0;
+  const topHtml = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   for (const g of data.GAMES) {
     if (!g.slug || !g.href || !g.cat || !g.title || !g.title.ja || !g.desc || !g.aliases) { ng(`必須フィールド欠落: ${g.slug || JSON.stringify(g).slice(0, 40)}`); bad++; continue; }
     if (slugs.has(g.slug)) { ng(`slug重複: ${g.slug}`); bad++; }
     slugs.add(g.slug);
+    if (g.thumb && !existsSync(path.join(ROOT, g.thumb))) { ng(`thumbが存在しない: ${g.slug} → ${g.thumb}`); bad++; }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(g.href)) {
+      // このリポジトリの外で公開している作品。実体を見られないので、https でトップのカードと同じ URL かを照合する
+      if (!g.href.startsWith('https://') || !topHtml.includes(`class="card work-card reveal" href="${g.href}"`)) { ng(`外部作品のURLがトップのカードと一致しない: ${g.slug} → ${g.href}`); bad++; }
+      continue;
+    }
     const href = g.href.split('#')[0].split('?')[0];
     if (href && !existsSync(path.join(ROOT, href))) { ng(`href先が存在しない: ${g.slug} → ${g.href}`); bad++; }
   }

@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const social = require(path.join(ROOT, 'scripts', 'post-social.js'));
-const { buildSpotlights } = await import(path.join(ROOT, 'scripts', 'gen-game-spotlight-posts.mjs'));
+const { buildSpotlights, siteGames } = await import(new URL('./gen-game-spotlight-posts.mjs', import.meta.url).href);
 
 let fail = 0;
 const ok   = (m) => console.log(`  ✓ ${m}`);
@@ -96,7 +96,7 @@ for (const [i, p] of social.INSTAGRAM_POSTS.entries()) {
 // ── 5. 件数の焼き付き ────────────────────────────────────
 console.log('== 5. 投稿文のゲーム本数が実データと一致するか ==');
 {
-  const { GAMES } = require(path.join(ROOT, 'assets', 'js', 'agent-data.js'));
+  const GAMES = siteGames(require(path.join(ROOT, 'assets', 'js', 'agent-data.js')).GAMES);
   const actual = GAMES.length;
   const all = [...social.X_POSTS.map(p => p.text), ...social.BLUESKY_POSTS.map(p => p.text),
                ...social.INSTAGRAM_POSTS.map(p => p.caption),
@@ -153,7 +153,7 @@ console.log('== 6. 正本 marketing/social_*.md と post-social.js の一致 =='
 // 古いカタログのまま固定される（新作が無言で告知対象から漏れる）。
 console.log('== 8. ゲーム別スポットライト投稿の鮮度（GAMESカタログと生成物が一致するか）==');
 {
-  const { GAMES } = require(path.join(ROOT, 'assets', 'js', 'agent-data.js'));
+  const GAMES = siteGames(require(path.join(ROOT, 'assets', 'js', 'agent-data.js')).GAMES);
   const expected = buildSpotlights(GAMES);
   const norm = (arr) => JSON.stringify(arr);
   if (norm(expected.GAME_SPOTLIGHT_X) === norm(social.GAME_SPOTLIGHT_X)
@@ -181,7 +181,7 @@ console.log('== 9. 投稿IDの一意性 ==');
 console.log('== 7. marketing/ の旧資料にアーカイブ表示があるか ==');
 {
   const dir = path.join(ROOT, 'marketing');
-  const { GAMES } = require(path.join(ROOT, 'assets', 'js', 'agent-data.js'));
+  const GAMES = siteGames(require(path.join(ROOT, 'assets', 'js', 'agent-data.js')).GAMES);
   for (const f of readdirSync(dir).filter(f => f.endsWith('.md'))) {
     const md = readFileSync(path.join(dir, f), 'utf8');
     const archived = /アーカイブ|運用を終了/.test(md.split('\n').slice(0, 8).join('\n'));

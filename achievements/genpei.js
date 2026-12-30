@@ -355,7 +355,7 @@ function showToast(achievement) {
   const toast = document.createElement('div');
   toast.id = 'achievement-toast';
   toast.style.cssText = [
-    'position:fixed', 'bottom:20px', 'right:20px',
+    'position:fixed', 'top:76px', 'right:20px', 'pointer-events:none',   // 釦の上に重なってもクリックを奪わない
     'background:rgba(20,14,10,0.95)',
     'border:1px solid #d8b26a',
     'border-radius:6px',

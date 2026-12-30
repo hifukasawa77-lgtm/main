@@ -47,7 +47,7 @@ Free in your browser, no install required.
 ```
 🗡️ ファーレンクエスト
 
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -59,7 +59,7 @@ Canvas APIで作ったトップビューRPG
 ```
 🗡️ FAHREN QUEST
 
-Top-down RPG built with Canvas API
+Seamless-world action RPG with 8 dungeons, combos, dodges, levelling and quests. Mobile friendly
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
@@ -70,7 +70,7 @@ Free in your browser, no install required.
 ### game-zelda-bsky-ja
 ```
 🗡️ ファーレンクエスト
-Canvas APIで作ったトップビューRPG
+継ぎ目のない王国を冒険するアクションRPG。8つの迷宮・3連撃と見切り回避・成長と依頼。スマホ対応
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/fahren_quest.html
 #ブラウザゲーム #個人開発 #RPG
@@ -152,7 +152,7 @@ Free in your browser, no install required.
 ```
 🀄 AI麻雀
 
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -164,7 +164,7 @@ Free in your browser, no install required.
 ```
 🀄 AI Mahjong
 
-Full rules with ron, tsumo, kan
+Full rules against three AI styles, with discard advice
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
@@ -175,7 +175,7 @@ Free in your browser, no install required.
 ### game-mahjong-bsky-ja
 ```
 🀄 AI麻雀
-本格ルール・ロン/ツモ/カン対応
+打ち筋の違う3人のAIと本格ルールで対局・打牌の助言つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/mahjong.html
 #ブラウザゲーム #個人開発 #ボードゲーム
@@ -957,7 +957,7 @@ Free in your browser, no install required.
 ```
 🀄 三国志・天下三分
 
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -969,7 +969,7 @@ Free in your browser, no install required.
 ```
 🀄 Sanguo: Three Kingdoms
 
-Three Kingdoms strategy sim: 8 scenarios, 10 factions, hex battles
+Three Kingdoms strategy sim: 8 eras, 49 cities, 23 factions, hex battles
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
@@ -980,7 +980,7 @@ Free in your browser, no install required.
 ### game-sanguo-bsky-ja
 ```
 🀄 三国志・天下三分
-8シナリオ・10勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
+8つの時代・49都市・23勢力の三国志戦略SLG。内政・登用・外交・計略とヘックス合戦
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/sanguo.html
 #ブラウザゲーム #個人開発 #シミュレーションゲーム
@@ -1231,13 +1231,13 @@ Free in your browser, no install required.
 #ブラウザゲーム #個人開発 #ボードゲーム
 ```
 
-## 百鬼演武録 / Hyakki Enburok (`hyakki`)
+## 百鬼演武録 / Hyakki Enburoku (`hyakki`)
 
 ### game-hyakki-x-ja
 ```
 ⚔️ 百鬼演武録
 
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1247,9 +1247,9 @@ Free in your browser, no install required.
 
 ### game-hyakki-x-en
 ```
-⚔️ Hyakki Enburok
+⚔️ Hyakki Enburoku
 
-Japanese-style 2D fighting game — blind swordsman vs demon thief
+Japanese-style 2D fighting game — 8 fighters, arcade, versus and training
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
@@ -1260,7 +1260,7 @@ Free in your browser, no install required.
 ### game-hyakki-bsky-ja
 ```
 ⚔️ 百鬼演武録
-和風2D格闘ゲーム。盲目の剣士「月影」vs 鬼化する盗賊「紅蓮」
+8人の闘士から選ぶ和風2D対戦格闘。7連戦・二人対戦・稽古場つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/hyakki.html
 #ブラウザゲーム #個人開発 #アクションゲーム
@@ -1622,7 +1622,7 @@ Free in your browser, no install required.
 ```
 🎯 フロントライン・ゼロ
 
-Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊戦（WebGL・初回約27MB）
+停戦72時間前、両軍に届いた偽りの命令を追う全6章の3D戦場FPS。占領戦・チーム戦・防衛戦も収録
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
@@ -1634,7 +1634,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 🎯 Frontline Zero
 
-Unity 6 team FPS — 9v9 squad battle capturing five flags (WebGL, ~27MB first load)
+3D battlefield FPS: a six-chapter campaign about a false order 72 hours before a ceasefire, plus conquest, team and survival modes
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
@@ -1645,7 +1645,7 @@ Free in your browser, no install required.
 ### game-frontline-zero-bsky-ja
 ```
 🎯 フロントライン・ゼロ
-Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊戦（WebGL・初回約27MB）
+停戦72時間前、両軍に届いた偽りの命令を追う全6章の3D戦場FPS。占領戦・チーム戦・防衛戦も収録
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/frontline-zero/
 #ブラウザゲーム #個人開発 #アクションゲーム
@@ -1657,7 +1657,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 ⚓ 幕末風雲記
 
-嘉永6年の黒船来航〜明治元年の戊辰戦争まで6シナリオ。幕府・雄藩を率いて内政・外交・軍事と近代化を進める幕末戦略シミュレーション
+黒船来航〜箱館戦争まで6シナリオ。幕府と54の藩から選び、人材・兵器・軍艦をそろえて62拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
@@ -1669,7 +1669,7 @@ Unity 6 製の陣取り型チームFPS。5つの旗を奪い合う9対9の部隊
 ```
 ⚓ Bakumatsu Fuunki
 
-Bakumatsu-era strategy sim: 6 scenarios from Perry's arrival to the Boshin War, modernize a han through politics, diplomacy and military
+Bakumatsu strategy sim: 6 scenarios from Perry to Hakodate. Lead the shogunate or one of 54 domains across 62 sites. Hex battles, 29 films
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
@@ -1680,7 +1680,7 @@ Free in your browser, no install required.
 ### game-bakumatsu-bsky-ja
 ```
 ⚓ 幕末風雲記
-嘉永6年の黒船来航〜明治元年の戊辰戦争まで6シナリオ。幕府・雄藩を率いて内政・外交・軍事と近代化を進める幕末戦略シミュレーション
+黒船来航〜箱館戦争まで6シナリオ。幕府と54の藩から選び、人材・兵器・軍艦をそろえて62拠点を争う。六角形の盤の合戦、30秒の歴史絵巻29本、志士編つき
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/bakumatsu.html
 #ブラウザゲーム #個人開発 #シミュレーションゲーム
@@ -1832,7 +1832,7 @@ Free in your browser, no install required.
 ```
 🏎️ ターボカート・グランプリ
 
-オリジナルキャラのカートで3周レース。擬似3D三人称視点、ドリフトでミニターボ発動、ニトロ・オイル缶・スターショット等のアイテムでライバル5台を抜き去る
+写実的な3Dのオリジナルカートレース。世界9コースを8台で3周。ドリフトで加速をため、ニトロ・追尾ドローン・電磁パルスなど9種の道具で逆転。グランプリ3大会、ゴーストと競うタイムアタック、スマホ・ゲームパッド対応
 
 ブラウザで無料・インストール不要、今すぐ遊べます。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
@@ -1844,7 +1844,7 @@ Free in your browser, no install required.
 ```
 🏎️ Turbo Kart Grand Prix
 
-3-lap kart race with original characters, pseudo-3D third-person view — drift for mini-turbos and use items to pass 5 rivals
+An original kart racer in realistic 3D: 8 karts, 9 circuits around the world, drift boosts, 9 items, 3 cups, ghost time attack
 
 Free in your browser, no install required.
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
@@ -1855,7 +1855,7 @@ Free in your browser, no install required.
 ### game-kart-racer-bsky-ja
 ```
 🏎️ ターボカート・グランプリ
-オリジナルキャラのカートで3周レース。擬似3D三人称視点、ドリフトでミニターボ発動、ニトロ・オイル缶・スターショット等のアイテムでライバル5台を抜き去る
+写実的な3Dのオリジナルカートレース。世界9コースを8台で3周。ドリフトで加速をため、ニトロ・追尾ドローン・電磁パルスなど9種の道具で逆転。グランプリ3大会、ゴーストと競うタイムアタック、スマホ・ゲームパッド対応
 ブラウザで無料・インストール不要。
 ▶ hideの部屋 https://hifukasawa77-lgtm.github.io/main/kart_racer.html
 #ブラウザゲーム #個人開発 #アクションゲーム

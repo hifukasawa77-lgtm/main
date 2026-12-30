@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-YPtyC49AQgGtX5gYgs2H7sCfyM8eQjABVcQEvqBrNjs='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; frame-src 'none'; worker-src 'self'; upgrade-insecure-requests;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'sha256-AEPkZB+2jJ3et1aQ8x5WEIWvuk4/4OAHa1SYrbUxJWs='; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; frame-src 'none'; worker-src 'self'; upgrade-insecure-requests;">
   <script src="assets/js/frame-guard.js"></script>
 <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -575,7 +575,7 @@ document.addEventListener('change', event => {
 const TRANS = {
   ja: {
     'header-home': '← ホームへ',
-    'card-visit-title': ' サイト訪問数',
+    'card-visit-title': ' サイト訪問数', 'card-visit-title-local': ' このブラウザでの回数',
     'card-stock-title': ' 株価指数',
     'card-score-title': ' ゲームスコア履歴',
     'card-todo-title': ' TODO / タスク',
@@ -586,7 +586,7 @@ const TRANS = {
     'footer': 'hideの部屋 — Dashboard &copy; 2026',
     'loading': '読み込み中…',
     'fetching': '取得中…',
-    'visit-total': '累計アクセス数',
+    'visit-total': '累計アクセス数', 'visit-total-local': 'このブラウザでの累計',
     'visit-today': '本日 {n} 回',
     'visit-today-local': '本日 {n} 回 (ローカル)',
     'visit-err': '取得失敗',
@@ -617,7 +617,7 @@ const TRANS = {
   },
   en: {
     'header-home': '← Home',
-    'card-visit-title': ' Site Visits',
+    'card-visit-title': ' Site Visits', 'card-visit-title-local': ' Visits from this browser',
     'card-stock-title': ' Stock Indices',
     'card-score-title': ' Game Score History',
     'card-todo-title': ' TODO / Tasks',
@@ -628,7 +628,7 @@ const TRANS = {
     'footer': 'hide\'s Room — Dashboard &copy; 2026',
     'loading': 'Loading…',
     'fetching': 'Fetching…',
-    'visit-total': 'Total Visits',
+    'visit-total': 'Total Visits', 'visit-total-local': 'Total in this browser',
     'visit-today': 'Today {n}',
     'visit-today-local': 'Today {n} (local)',
     'visit-err': 'Failed',
@@ -718,29 +718,41 @@ let weatherCache = null;
 let stockCache = null;
 
 /* ────────────────────────────────────────────
-   ① 訪問数 (localStorage + countapi)
+   ① 訪問数 (自前の Worker を読むだけ。取れないときは localStorage)
 ──────────────────────────────────────────── */
+const SITE_VISITS_URL = 'https://ai-proxy.hi-fukasawa77.workers.dev';
+
 function renderVisit(){
   const el = document.getElementById('visit-body');
   if(!el || !visitCache) return;
   const { total, today, isLocal } = visitCache;
   const todayKey = isLocal ? 'visit-today-local' : 'visit-today';
+  // この端末の値をサイト全体の数に見せないよう、見出しと累計の表示も切り替える
+  const title = document.querySelector('#card-visit .card-title span[data-i18n]');
+  if(title){
+    title.dataset.i18n = isLocal ? 'card-visit-title-local' : 'card-visit-title';
+    title.textContent = t(title.dataset.i18n);
+  }
   el.innerHTML = `
     <div class="visit-num">${fmtNum(total)}</div>
-    <div class="visit-label">${t('visit-total')}</div>
+    <div class="visit-label">${t(isLocal ? 'visit-total-local' : 'visit-total')}</div>
     <div class="visit-today">${t(todayKey, {n: fmtNum(today)})}</div>`;
 }
 
 async function initVisit(){
   const el = document.getElementById('visit-body');
   el.innerHTML = `<div class="loading">${t('loading')}</div>`;
+  // サイト全体の訪問数は GET /visits で読むだけ。数えるのはトップページ（app.js）だけなので二重に数えない
   try {
-    const res = await fetchWithTimeout('http://localhost:3001/api/access/hit', { method: 'POST' }, 5000);
+    const res = await fetchWithTimeout(SITE_VISITS_URL + '/visits', {}, 5000);
     if(res.ok){
       const d = await res.json();
-      visitCache = { total: d.total, today: d.today, isLocal: false };
-      renderVisit();
-      return;
+      const isNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+      if(isNum(d.total) && isNum(d.today)){
+        visitCache = { total: d.total, today: d.today, isLocal: false };
+        renderVisit();
+        return;
+      }
     }
   } catch(e){}
 

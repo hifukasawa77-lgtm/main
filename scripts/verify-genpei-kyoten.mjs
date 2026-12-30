@@ -28,7 +28,7 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CSV = path.join(ROOT, 'kyoten_ichi.csv');
 const PROVINCES = path.join(ROOT, 'assets/genpei/provinces.json');
-const CASTLE_CSV = path.join(ROOT, 'siro_ichi.csv');
+const CASTLE_CSV = path.join(ROOT, 'scripts', 'genpei-castle-anchors.csv'); // 戦国の城の位置を直す前の控え。源平の拠点はこの座標からのずれで置いてある
 // genpei.html が参照する sengoku 側の資産。移動・改名されたら気づけるようにここに列挙する。
 const SENGOKU_REFS = ['assets/sengoku/gpt/sengoku-japan-map-user-v1.webp'];
 const MAP = SENGOKU_REFS[0];

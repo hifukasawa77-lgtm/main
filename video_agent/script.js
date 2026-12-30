@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function simulateAgentResponse(prompt) {
-        const agentMsg = addMessage(`「${prompt}」に基づいた動画を作成しています。しばらくお待ちください...`, 'agent');
+        const agentMsg = addMessage(`「${prompt}」の見本を読み込みます（模擬）。しばらくお待ちください...`, 'agent');
         
         // Add generation placeholder
         const videoContainer = document.createElement('div');
@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
         videoContainer.innerHTML = `
             <div class="generating-overlay">
                 <div class="spinner"></div>
-                <div class="generating-text">Generating Video Assets... 0%</div>
+                <div class="generating-text">見本を読み込み中（模擬）... 0%</div>
             </div>
         `;
         agentMsg.querySelector('.agent-bubble').appendChild(videoContainer);
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 clearInterval(interval);
                 finishGeneration(videoContainer, prompt);
             }
-            progressText.textContent = `Generating Video Assets... ${progress}%`;
+            progressText.textContent = `見本を読み込み中（模擬）... ${progress}%`;
         }, 500);
     }
 
@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const bubble = container.parentElement;
         const successText = document.createElement('p');
         successText.style.marginTop = '12px';
-        successText.textContent = `動画の生成が完了しました！テーマ: ${prompt}`;
+        successText.textContent = `見本の動画を表示しました（AI が生成したものではありません）。入力: ${prompt}`;
         bubble.appendChild(successText);
         
         scrollToBottom();
