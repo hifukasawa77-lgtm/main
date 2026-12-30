@@ -8,6 +8,9 @@
 const KEY='sengokuBgm';
 const read=()=>{ try{ const v=localStorage.getItem(KEY); return v==='0'?'off':v==='sfx'?'sfx':'all'; }catch(_){ return 'all'; } };
 let mode=read();
+// スマホでは音の計算が間に合わず途切れて「音割れ」に聞こえる。残響（全体の約7割の重さ）を短くし、出口に余裕を持たせる
+const LITE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+if (LITE) window.GAMEKIT_AUDIO_OPTIONS={latencyHint:'playback'};
 let ac=null, out=null, bus=null, sfxBus=null, wet=null, sfxWet=null, tap=null, noiseBuf=null;
 const strings=new Map();
 const mtof=m=>440*Math.pow(2,(m-69)/12);
@@ -27,7 +30,7 @@ function graph(c){ // 音の通り道を1式つくる
     ac=c;
     const comp=ac.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; comp.attack.value=.004; comp.release.value=.22;
     out=ac.createGain(); out.gain.value=.85; tap=ac.createAnalyser(); tap.fftSize=2048;
-    out.connect(comp); const lim=ac.createDynamicsCompressor(); lim.threshold.value=-5; lim.knee.value=2; lim.ratio.value=20; lim.attack.value=.001; lim.release.value=.09; // 音割れ止め
+    if (LITE){ const lo=ac.createBiquadFilter(); lo.type='highpass'; lo.frequency.value=100; lo.Q.value=.7; out.connect(lo); lo.connect(comp); } else out.connect(comp); /* 小さなスピーカーをびりつかせる重低音は、スマホでは効果音からも切る */ const lim=ac.createDynamicsCompressor(); lim.threshold.value=-5; lim.knee.value=2; lim.ratio.value=20; lim.attack.value=.001; lim.release.value=.09; // 音割れ止め
     const fin=ac.createGain(); fin.gain.value=.80; comp.connect(lim); lim.connect(fin); fin.connect(tap); tap.connect(ac.destination);
     bus=ac.createGain(); bus.gain.value=mode==='all'?1:0; const music=ac.createGain(); music.gain.value=.80;
     // 小さなスピーカーでも聞こえるよう、出ない低音を切り、旋律の帯を少し持ち上げる
@@ -35,13 +38,15 @@ function graph(c){ // 音の通り道を1式つくる
     bus.connect(cut); cut.connect(mid); mid.connect(air); air.connect(music); music.connect(out);
     sfxBus=ac.createGain(); sfxBus.gain.value=mode==='off'?0:1; sfxBus.connect(out);
     // 山あいのような残響
-    const len=Math.floor(ac.sampleRate*3.1), ir=ac.createBuffer(2,len,ac.sampleRate);
+    const room=secs=>{ const len=Math.floor(ac.sampleRate*secs), ir=ac.createBuffer(2,len,ac.sampleRate);
     for (let c=0;c<2;c++){ const d=ir.getChannelData(c); let lp=0; for (let i=0;i<len;i++){ const t=i/len; lp+=((Math.random()*2-1)-lp)*(.62-.50*Math.sqrt(t)); d[i]=lp*Math.pow(1-t,3.2)*(i<ac.sampleRate*.022?0:1); }
       for (const [ms,a] of [[17,.5],[29,.42],[41,.34],[59,.28],[83,.2]]) d[Math.floor(ac.sampleRate*(ms+c*3.7)/1000)]+=a*(c?-1:1); }
+      return ir; };
+    const ir=room(LITE?1.2:3.1);
     const conv=ac.createConvolver(); conv.buffer=ir;
     wet=ac.createGain(); wet.gain.value=.55; wet.connect(conv);
     const ret=ac.createGain(); ret.gain.value=.9; conv.connect(ret); ret.connect(bus); 
-    const conv2=ac.createConvolver(); conv2.buffer=ir; sfxWet=ac.createGain(); sfxWet.gain.value=.4; sfxWet.connect(conv2); conv2.connect(sfxBus);
+    const conv2=ac.createConvolver(); conv2.buffer=LITE?room(.6):ir; sfxWet=ac.createGain(); sfxWet.gain.value=.4; sfxWet.connect(conv2); conv2.connect(sfxBus);
     noiseBuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate); const n=noiseBuf.getChannelData(0); for (let i=0;i<n.length;i++) n[i]=Math.random()*2-1;
 }
 /* ---- 楽器 ---- */

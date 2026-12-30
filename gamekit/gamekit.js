@@ -313,7 +313,7 @@
     constructor() { this._ctx = null; }
     _ac() {
       // AudioContext はユーザー操作後に生成（autoplay 制限対策）
-      if (!this._ctx) this._ctx = new (global.AudioContext || global.webkitAudioContext)();
+      if (!this._ctx) this._ctx = new (global.AudioContext || global.webkitAudioContext)(global.GAMEKIT_AUDIO_OPTIONS); // 設定はゲーム側が必要なときだけ置く
       if (this._ctx.state === 'suspended') this._ctx.resume();
       return this._ctx;
     }
