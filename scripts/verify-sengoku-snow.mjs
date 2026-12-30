@@ -15,7 +15,7 @@ const INJECT = [
   ['白壁や堀まで塗る', SN, '*(1-water)*(1-wall)', '', 3],
   ['拡大率の上限を325%へ戻す', HT, 'MAP_MAX_ZOOM=zoomFromPct(500)', 'MAP_MAX_ZOOM=zoomFromPct(325)', 4],
   ['500%で城が大きくならない', HT, ' * Math.max(1, zoom/zoomFromPct(325));', ';', 4],
-  ['500%で名札を逃がさない', 'assets/js/sengoku-mapui.js', 'lift=+Math.max(0,z/zoomFromPct(325)-1).toFixed(2)', 'lift=0', 4],
+  ['500%で名札が天守に重なる', 'sengoku.html', 'drawVerticalLabelCached(ctx, l.name, l.x+dx, l.y+dy, l.opts)', 'drawVerticalLabelCached(ctx, l.name, l.x+dx, l.y+dy+8, l.opts)', 4],
   ['清水湊を航路から外す', NE, '"清水湊"', '"沖"', 5],
   ['東国への船路を陸へ上げる', NE, '"ja":"東国への船路"', '"ja":"東国への船路","k":(window.__land=1)', 5],
   ['船が湊で止まらない', HT, 's.at=stop; s.rest=3+', 's.at=stop; s.rest=0*', 5],
@@ -41,7 +41,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 async function run(inj) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } }), errs = [], res = []; p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => { window.__SENGOKU_MAPGL_FORCE = 1; });
   if (inj) await p.route('**' + inj[1] + '*', async r => { const s = fs.readFileSync(path.join(ROOT, inj[1]), 'utf8'); if (s.split(inj[2]).length !== 2) throw new Error('注入の置換元が1つでない: ' + inj[0]); r.fulfill({ body: s.replace(inj[2], () => inj[3]), contentType: MIME[path.extname(inj[1])] }); });
-  await p.goto(base + '/sengoku.html'); await p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 });
+  await p.goto(base + '/sengoku.html', { timeout: 90000 }); await p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 });
   const say = (n, ok, t, d = '') => res.push({ n, ok: !!ok, t, d });
   const part = async (n, fn) => { try { return await p.evaluate(fn); } catch (e) { say(n, false, '検査が途中で止まった', String(e.message).slice(0, 200)); return null; } };
   await p.evaluate(async () => {
@@ -80,10 +80,10 @@ async function run(inj) {
 
   r = await part(4, () => {
     const o = {}, c = castle('清洲城'); look(c[0], c[1], 325, 7); for (let i = 0; i < 12; i++) S._zoomStep(1); if (S._camTo) S.cam.zoom = S._camTo.zoom || S.cam.zoom; o.max = Math.round(zoomToPct(S.cam.max)); o.btn = Math.round(zoomToPct(S.cam.zoom));
-    const lab = drawVerticalLabelCached, img = drawMapCastleImage; const see = pct => { let g = null, l = null; look(c[0], c[1], pct, 7); drawMapCastleImage = (x, k, a, b, z) => { const m = ASSETS.img[k]; if (!m) return true; const box = Math.max(11, z * 2.05) / Math.max(m.width, m.height); if (Math.hypot(a - c[0], b - c[1]) < 14 && !g) g = { w: m.width * box, top: b - m.height * box / 2 }; return true; }; drawVerticalLabelCached = (x, t, a, b, q) => { if (t === '清洲城') l = b + Math.max(18, Array.from(t).length * q.gap + 6); }; layer(); return { px: g.w * Math.min(1, 4 / S.cam.zoom) * S.cam.zoom, gap: g.top - l }; };
+    const inkTop = m => { const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; const x = t.getContext('2d'); x.drawImage(m, 0, 0); const d = x.getImageData(0, 0, t.width, t.height).data; for (let y = 0; y < t.height; y++) for (let i = 0; i < t.width; i++) if (d[(y * t.width + i) * 4 + 3] > 128) return y; return 0; }; /* 絵の上の透けた余白は天守に数えない */ const lab = drawVerticalLabelCached, img = drawMapCastleImage; const see = pct => { let g = null, l = null; look(c[0], c[1], pct, 7); S._labEase = null; /* 動いている途中の名札を測らない */  drawMapCastleImage = (x, k, a, b, z) => { const m = ASSETS.img[k]; if (!m) return true; const box = Math.max(11, z * 2.05) / Math.max(m.width, m.height); if (Math.hypot(a - c[0], b - c[1]) < 14 && !g) g = { w: m.width * box, top: b + (inkTop(m) - m.height / 2) * box }; return true; }; drawVerticalLabelCached = (x, t, a, b, q) => { if (t === '清洲城') l = b + Math.max(18, Array.from(t).length * q.gap + 6); }; layer(); return { px: g.w * Math.min(1, 4 / S.cam.zoom) * S.cam.zoom, gap: g.top - l }; };
     const a = see(325), b = see(500); drawVerticalLabelCached = lab; drawMapCastleImage = img; o.grow = +(b.px / a.px).toFixed(2); o.gap = [+a.gap.toFixed(1), +b.gap.toFixed(1)]; return o;
   });
-  if (r) { const j = JSON.stringify(r); say(4, r.max === 500 && r.btn === 500, '＋ボタンで500%まで寄れる', j); say(4, r.grow > 1.4 && r.grow < 1.65 && r.gap[1] > r.gap[0] - 3, '500%では城も大きくなり、名札が天守に重ならない', j); }
+  if (r) { const j = JSON.stringify(r); say(4, r.max === 500 && r.btn === 500, '＋ボタンで500%まで寄れる', j); say(4, r.grow > 1.4 && r.grow < 1.65 && r.gap[1] > -.5, '500%では城も大きくなり、名札が天守に重ならない', j); }
 
   r = await part(5, () => { // 湊と名の付く所すべてに、船が実際に止まる
     const N = SENGOKU_NETWORK, o = { far: [], stay: [], land: 0, twice: [] }, stops = N.sea.flatMap(l => l.ports.map(q => ({ at: l.p[q[1]], n: q[0], k: q[2] }))), L = [...RESOURCE_MARKERS.filter(m => (/湊/.test(m.nameJP) || /^port/.test(m.kind)) && !isMarkerDeleted(m.id) && !SengokuTowns.covers(m.id)).map(m => { const w = resourceMarkerPoint(m), q = S._mapPx(); return [m.nameJP, (w[0] - q.x) / q.k, (w[1] - q.y) / q.k]; }), ...SengokuTowns.TOWNS.filter(t => t.kind === 'port').map(t => [t.jp, t.x, t.y])]; o.n = L.length;

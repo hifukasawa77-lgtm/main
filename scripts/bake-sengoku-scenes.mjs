@@ -16,9 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { landmarks } from './sengoku-landmarks.mjs'; // 名所と京の立体
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.SCENES_OUT || path.join(ROOT, 'assets/sengoku/scenes');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--ignore-gpu-blocklist'] });
 const page = await browser.newPage(); page.on('pageerror', e => console.log('ERR', e.message)); page.on('console', m => console.log(m.text()));
+await page.evaluate('window.landmarks = ' + landmarks.toString());
 await page.evaluate(() => {
   const TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t, cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); };
   let seed = 1; const R = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a); };
@@ -275,6 +277,9 @@ await page.evaluate(() => {
   };
 
   for (let d = 0; d < 8; d++) SITES['port-' + d] = () => minato(d);
+  /* fn で作った面を、まとめて回して動かす */
+  const grp = (x, z, yaw, fn, y = 0) => { const n0 = n, c = Math.cos(yaw), s = Math.sin(yaw); fn(); for (let i = n0; i < n; i += 10) { const a = buf[i], b = buf[i + 2], p = buf[i + 3], q = buf[i + 5]; buf[i] = x + a * c + b * s; buf[i + 1] += y; buf[i + 2] = z - a * s + b * c; buf[i + 3] = p * c + q * s; buf[i + 5] = -p * s + q * c; } };
+  Object.assign(SITES, landmarks({ TAU, R, C, V, mix, cl, sm, ns, fbm, vert, tri, quad, box, tube, blob, leaf, blade, grass, man, boat, rock, tree, cedar, pine, bush, gab, ground, inside, seg, nz, sub, plus, cross, grp, pick, BLUE, RED, BR, GRY }));
 
   /* ---- 描く ---- 光の向きを変えて何度も影つきで描き、足し合わせる */
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true }); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_float_blend');
@@ -291,7 +296,7 @@ await page.evaluate(() => {
     reset(); seed = [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483646, 77) + 1; const top = kind !== 'siege', t0 = performance.now(), V0 = (kind === 'siege' ? SIEGE : kind === 'site' ? SITES : GOODS)[id]() || {}, w = V0.w || (id === 'daibutsu' ? 900 : 960), h = V0.h || (id === 'daibutsu' ? 900 : 660); let sc = { sun: [-.62, .74, .30], sunC: [2.7, 2.35, 1.8], sky: [[.33, .43, .58], [.66, .67, .62]], fog: [0, 0, 0, 0], cloud: 0, ...(top ? {} : V0) }; if (V0.hex) console.log('LAYOUT ' + id + ' ' + JSON.stringify(V0.hex));
     const NV = n / 10, vb = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, n), gl.STATIC_DRAW); for (const [i, k, o] of [[0, 3, 0], [1, 3, 12], [2, 4, 24]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, k, gl.FLOAT, false, 40, o); } buf = null;
     cv.width = w; cv.height = h; const ac = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, ac); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h); for (const a of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, a, gl.NEAREST); const mf = gl.createFramebuffer(), rb = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, mf); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ac, 0); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    let M, basis, eye, K = [1, 1]; if (top) { eye = V0.eye || [0, 60, 53]; const [v, b] = look(eye, V0.tgt || [0, .4, -.2]), hw = V0.hw || 22.4; basis = b; M = mul(ortho(hw, hw * h / w, 1, 160), v); } else { const c = sc.cam; eye = c.eye; const [v, b] = look(c.eye, c.tgt); basis = b; M = mul(pers(c.fov, w / h, .5, 1400), v); K = [Math.tan(c.fov * Math.PI / 360) * w / h, Math.tan(c.fov * Math.PI / 360)]; }
+    let M, basis, eye, K = [1, 1]; if (top) { eye = V0.eye || [0, 60, 53]; const [v, b] = look(eye, V0.tgt || [0, .4, -.2]), hw = V0.hw || 22.4; basis = b; M = mul(ortho(hw, hw * h / w, 1, V0.far || 160), v); } else { const c = sc.cam; eye = c.eye; const [v, b] = look(c.eye, c.tgt); basis = b; M = mul(pers(c.fov, w / h, .5, 1400), v); K = [Math.tan(c.fov * Math.PI / 360) * w / h, Math.tan(c.fov * Math.PI / 360)]; }
     const sun = nz(sc.sun), Nsky = q ? 20 : 72, Nsun = q ? 6 : 20, N = Nsky + Nsun, ce = V0.ce || [0, 0, 0], ra = V0.ra || 26, hal = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }, su = (p, sk) => { gl.uniform3fv(p.u.uS0, sc.sky[0]); gl.uniform3fv(p.u.uS1, sc.sky[1]); gl.uniform3fv(p.u.uSun, sun); gl.uniform3fv(p.u.uSunC, sc.sunC); gl.uniform1f(p.u.uCl, sc.cloud); }; gl.enable(gl.DEPTH_TEST);
     for (let i = 0; i < N; i++) {
       const isSun = i < Nsun; let d, I; if (isSun) { const a = i * 2.4, r = Math.sqrt((i + .5) / Nsun) * .035; d = nz([sun[0] + Math.cos(a) * r, sun[1] + Math.sin(a) * r * .6, sun[2] + Math.sin(a) * r]); I = sc.sunC.map(v => v / Nsun); } else { const j = i - Nsun, y = mix(.06, 1, hal(j + 1, 2)), a = hal(j + 1, 3) * TAU, r = Math.sqrt(1 - y * y); d = [r * Math.cos(a), y, r * Math.sin(a)]; const sk = sc.sky[0].map((v, k) => mix(sc.sky[1][k], v, Math.pow(y, .5))); I = sk.map(v => v * 2 / Nsky); }
@@ -307,5 +312,5 @@ await page.evaluate(() => {
   window.names = { goods: Object.keys(GOODS), site: Object.keys(SITES), siege: Object.keys(SIEGE) };
 });
 const all = await page.evaluate(() => names), want = process.argv.slice(2).filter(a => !a.startsWith('-')), quick = process.argv.includes('--quick'); fs.mkdirSync(OUT, { recursive: true });
-for (const k of ['goods', 'site', 'siege']) for (const id of all[k]) if (!want.length || want.includes(k + '-' + id) || want.includes(k) || (k !== 'siege' && want.includes(id))) fs.writeFileSync(k === 'site' && /^port-/.test(id) ? path.join(process.env.SCENES_OUT || path.join(ROOT, 'assets/sengoku/gpt/towns'), id + '.webp') : path.join(OUT, `${k}-${id}.webp`), Buffer.from(await page.evaluate(([a, b, q]) => bake(a, b, q), [id, k, quick]), 'base64'));
+for (const k of ['goods', 'site', 'siege']) for (const id of all[k]) if (!want.length || want.includes(k + '-' + id) || want.includes(k) || (k !== 'siege' && want.includes(id))) fs.writeFileSync(k === 'site' && /^(port-|kyo$)/.test(id) ? path.join(process.env.SCENES_OUT || path.join(ROOT, 'assets/sengoku/gpt/towns'), (id === 'kyo' ? 'castle-kyo' : id) + '.webp') : path.join(OUT, `${k}-${id}.webp`), Buffer.from(await page.evaluate(([a, b, q]) => bake(a, b, q), [id, k, quick]), 'base64'));
 await browser.close();

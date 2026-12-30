@@ -3,7 +3,9 @@
   python3 scripts/bake-sengoku-kyoto.py city|palace [--quick]
 出力: assets/sengoku/gpt/towns/castle-kyo.webp（中央は御所の絵を重ねるので空けてある）、assets/sengoku/gpt/castles/special/nijo-palace.webp
 町は南を手前に、まっすぐな通りで区切る。通りに面して町家が並び、公家の屋敷・寺・五重塔を置き、中央から南へ朱雀大路を通す。"""
-import bpy, math, random, sys, os
+import sys
+if 'city' in sys.argv: sys.exit('町は縦6・横6に変えた。node scripts/bake-sengoku-scenes.mjs kyo で焼く（ここで焼くと前の広い町へ戻る）')
+import bpy, math, random, os
 import numpy as np
 from PIL import Image
 KIND=sys.argv[1]; QUICK='--quick' in sys.argv; ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'); TMP=os.environ.get('TMPDIR','/tmp'); R=random.Random(1569)

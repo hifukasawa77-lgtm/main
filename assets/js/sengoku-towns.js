@@ -136,7 +136,7 @@ function facing(t){ if (made(t)) return SengokuBuild.portDir(t); const k=t.id+',
    地図では小さく見せるので、半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると瓦がざらつく） */
 const ART_DIR='assets/sengoku/gpt/towns/', FILE={jinai:'jinai',monzen:'monzen','monzen:torii':'monzen-torii',market:'market',smith:'smith',gate:'gate','gate:shut':'gate-shut'}, photos={}; for (let d=0;d<8;d++) FILE['port-'+d]='port-'+d; TOWNS.forEach(t=>{ if (t.kind==='castle') FILE['castle:'+t.id]='castle-'+t.id; });
 function photo(key,w){
-  let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'; } if (!p.im.complete||!p.im.naturalWidth) return null;
+  let p=photos[key]; if (!p){ const im=new Image(); p=photos[key]={im,mip:null}; im.src=ART_DIR+FILE[key]+'.webp'+(key==='castle:kyo'?'?v=2':''); } if (!p.im.complete||!p.im.naturalWidth) return null;
   if (!p.mip){ p.mip=[p.im]; let a=p.im, n=p.im.naturalWidth, h=p.im.naturalHeight; while (n>120){ n=Math.round(n/2); h=Math.round(h/2); const c=document.createElement('canvas'); c.width=n; c.height=h; const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(a,0,0,n,h); p.mip.push(a=c); } }
   let i=0; while (i+1<p.mip.length&&p.mip[i+1].width>=w) i++; return p.mip[i];
 }
@@ -158,7 +158,7 @@ function gateSpot(scene,pid){
   return spots[pid]=best||{x:c[0]+11,y:c[1]-7};
 }
 /* 城下町は、街道の左右に並ぶ町家のまん中（sengoku-hamlets.js の townOf。城の位置を変えると町もついてくる）。京と、街道から外れた城下は一枚絵 */
-const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=30, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:t.kind==='port'?SengokuBuild.PORT_W /* 湊・水軍の印や、つくった湊と同じ大きさ */:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
+const rows=(scene,t)=>t.kind==='castle'&&t.id!=='kyo'&&SengokuHamlets.townOf(scene,t.pid).mode!=='big', CSIZE=26, KYO=22, KYO_FOOT=[-.05,-.46] /* 町のまん中の空き地が、御所の絵の所へ来るように */, sizeOf=t=>t.id==='kyo'?KYO:t.kind==='port'?SengokuBuild.PORT_W /* 湊・水軍の印や、つくった湊と同じ大きさ */:SIZE, kindOf=t=>t.id==='kyo'?{...KIND.castle,jp:'都の町',en:'The capital'}:KIND[t.kind];
 /* 湊は波打ち際へ寄せて描く（置き場所の記録は変えない）。海陸の地図が届くまでは元の所 */
 const quay={}; function quayOf(t){ const k=t.id+','+t.x+','+t.y; if (quay[k]) return quay[k]; if (!ASSETS.img.mapLayerField) return t; let ship=null,m=16; for (const l of (window.SENGOKU_NETWORK||{}).sea||[]) for (const q of l.ports||[]){ const c=l.p[q[1]], d=c?Math.hypot(c[0]-t.x,c[1]-t.y):99; if (d<m){ m=d; ship=c; } } const p=SengokuBuild.shore({town:'port'},t.x,t.y,ship); return quay[k]={x:p[0],y:p[1]}; }
 function spotOf(scene,t){ if (t.kind==='port') return made(t)?t:quayOf(t); if (t.kind!=='castle') return t; const c=scene._castlePx(t.pid); if (t.id==='kyo') return {x:c[0]+KYO_FOOT[0],y:c[1]+KYO_FOOT[1]}; const h=SengokuHamlets.townOf(scene,t.pid); return {x:h.x,y:h.y,ry:h.ry}; }
