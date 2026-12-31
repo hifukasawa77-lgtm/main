@@ -1647,3 +1647,8 @@ node --test tests/security.test.mjs          # Worker: 全応答に nosniff / CS
 ### プランファイルの管理
 - 完了タスクは詳細を削除し1行サマリーに置き換える
 - プランファイルは「現在未完了のタスク」のみ保持する
+
+## 作品ガイドと noindex（2026-12-31・AdSense 審査対応）
+- AdSense が「準備が整っていない」で不承認になり、文章の少ないゲーム画面ページを検索対象から外した（`noindex`・サイトマップとトップの一覧から削除）。ページ自体は残してある。
+- 主な作品の解説は `guides/`。本文は `scripts/guides-data.mjs`、直したら `node scripts/gen-guides.mjs` と `node scripts/seo-tags.mjs --write`。
+- 外したページを一覧へ戻すときは、先に解説ページを足してから `noindex` を外す。
