@@ -4,12 +4,13 @@ import { chromium } from 'playwright'; import http from 'node:http'; import fs f
 import { castleGeo, geoToPx, SHIFT, FOOT, marks } from './sengoku-geo.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), HT = '/sengoku.html', TO = '/assets/js/sengoku-towns.js', CS = '/siro_ichi.csv';
 const shift = (n, dx, dy) => s => s.replace(new RegExp(`^(${n},(?:[^,]*,){10})(\\d+),(\\d+)`, 'm'), (_, a, x, y) => a + (+x + dx) + ',' + (+y + dy));
-const FLAT = `頸城平野 138.30,37.20 138.35,37.13 138.28,37.05|会津盆地 139.88,37.55|米沢盆地 140.10,37.95|仙台平野 140.95,38.20|津軽平野 140.45,40.72|三本木原 141.30,40.65|水戸 140.45,36.38|遠州 137.90,34.74|越後平野 139.00,37.80|関東平野 139.70,36.10|濃尾平野 136.75,35.25|大阪平野 135.58,34.68|筑紫平野 130.40,33.25`.split('|').map(t => { const [n, ...q] = t.split(' '); return { n, q: q.map(v => geoToPx(...v.split(',').map(Number))) }; }); // 実際に平野である所（東経,北緯）
+const FLAT = `頸城平野 138.30,37.20 138.35,37.13 138.28,37.05|会津盆地 139.88,37.55|米沢盆地 140.10,37.95|仙台平野 140.95,38.20|津軽平野 140.45,40.72|三本木原 141.30,40.65|水戸 140.45,36.38|遠州 137.90,34.74|越後平野 139.00,37.80|関東平野 139.70,36.10|濃尾平野 136.75,35.25|大阪平野 135.58,34.68|筑紫平野 130.40,33.25|福島盆地 140.46,37.80|郡山盆地 140.36,37.42|白河 140.22,37.12 140.30,37.18|善光寺平 138.20,36.60 138.25,36.66|盛岡 141.15,39.68|甲府盆地 138.55,35.62|静岡平野 138.40,34.97|亀岡盆地 135.56,35.03|山口盆地 131.47,34.16`.split('|').map(t => { const [n, ...q] = t.split(' '); return { n, q: q.map(v => geoToPx(...v.split(',').map(Number))) }; }); // 実際に平野である所（東経,北緯）
 const HILL = [['飛騨山脈', 137.65, 36.4], ['紀伊山地', 135.85, 34.1], ['中国山地', 132.6, 34.85], ['四国山地', 133.3, 33.75], ['北上高地', 141.5, 39.7]].map(([n, a, b]) => ({ n, q: [geoToPx(a, b)] }));
 const INJECT = [
   ['頸城平野を山へ戻す', HT, s => s + ' ', 4, ['頸城平野', 'rgb(200,220,128)']], ['紀伊山地を平らにする', HT, s => s + ' ', 4, ['紀伊山地', 'rgb(200,0,128)']],
   ['犬山城を東の山へ', CS, shift('犬山城', 16, 6), 1], ['清洲城を木曽川の北へ', CS, shift('清洲城', 0, -30), 1], ['城を海へ落とす', CS, shift('姫路城', 0, 40), 1], ['二つの城を重ねる', CS, shift('御着城', -8, 0), 1],
   ['山の中の北条城を平城へ戻す', '/siro_ichi.csv', s => s.replace(/(北条城,.*,)山城/, '$1平城'), 5],
+  ['府内館を平城へ戻す', '/siro_ichi.csv', s => s.replace(/(府内館,.*,)館/, '$1平城'), 5], ['福島の中通りを山へ戻す', HT, s => s + ' ', 4, ['白河', 'rgb(200,220,128)']],
   ['二条御所を城の絵へ戻す', HT, s => s.replace("return 'mapPalaceNijo';", "return 'mapSiteCastle';"), 2], ['京の町を消す', TO, s => s.replace("  ['kyo','castle'", "  ['kyox','castle'"), 2], ['御殿と町をずらす', TO, s => s.replace('KYO_FOOT=[-.05,-.46]', 'KYO_FOOT=[3,-7]'), 2],
 ];
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.csv': 'text/csv', '.json': 'application/json', '.webp': 'image/webp' };
@@ -36,6 +37,7 @@ async function run(inj) {
   const wet = V.filter(v => v.h < 2), hit = []; V.forEach((a, i) => V.slice(0, i).forEach(b => { if (Math.hypot((a.f[0] - b.f[0]) / 12, (a.f[1] - b.f[1]) / 14) < .85) hit.push(a.n + '×' + b.n); })); say(1, !wet.length && !hit.length, '城は陸の上にあり、絵が重ならない', [...wet.map(v => v.n + v.h), ...hit].join(' '));
   const wrong = [['江戸城', '小田原城', 0, 1], ['小田原城', '駿府館', 0, 1], ['二条御所', '石山御坊', 0, 1], ['観音寺城', '二条御所', 0, 1], ['岡山城', '姫路城', 0, -1], ['躑躅ヶ崎館', '駿府館', 1, -1], ['春日山城', '海津城', 1, -1], ['多聞山城', '二条御所', 1, 1], ['弘前城', '檜山城', 1, -1], ['内城', '隈本城', 1, 1]].filter(([a, b, k, s]) => (by(a).f[k] - by(b).f[k]) * s <= 0); say(1, !wrong.length, '城どうしの東西南北が実際と同じ', wrong.join());
   { const hira = V.filter(v => v.t === 'hirajiro'), up = hira.filter(v => v.steep > 60); say(5, hira.length >= 20 && !up.length, `平城 ${hira.length} がすべて平地にある（山の中の城は山城にする）`, up.map(v => v.n + v.steep.toFixed(0)).join(' ')); }
+  { const kan = V.filter(v => /館$/.test(v.n)), no = kan.filter(v => v.t !== 'yakata'); say(5, kan.length >= 5 && !no.length, `名に「館」の付く ${kan.length} か所は、種類も館`, no.map(v => v.n + v.t).join(' ')); }
   say(2, g.key.join() === 'mapPalaceNijo,mapPalaceNijo,mapCastleHirajiro' && g.pal && g.pal[0] > 900, '二条御所は城ではなく御殿の絵で描かれる', JSON.stringify([g.key, g.pal]));
   say(2, g.town && g.grid && g.grid[0] >= 1 && g.grid[1] >= 2, '京に、縦横の通りで区切った碁盤の目の町がある', JSON.stringify(g.grid)); say(2, g.gap && g.gap.every(v => v && Math.abs(v[0]) < .05 && Math.abs(v[1] + .01) < .06 && v[2] < .5), '御殿が町のまん中の空き地に収まる', JSON.stringify(g.gap)); { const b1 = g.mt[0].filter(v => v.m.some(m => m > .2)), b2 = g.mt[1].filter(v => v.m.some(m => m < .3)); say(4, !b1.length && !b2.length, `実際の平野 ${FLAT.length} か所が平地で、山地 ${HILL.length} か所は山のまま`, [...b1, ...b2].map(v => v.n + v.m).join(' ')); } say(3, !errs.length, 'ページのエラーが無い', errs.join().slice(0, 200)); await p.close(); return res;
 }

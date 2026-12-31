@@ -38,13 +38,39 @@ export const BASINS = {
   上野盆地: [[136.08, 34.72], [136.09, 34.81], [136.18, 34.83], [136.23, 34.76], [136.17, 34.70]],
   人吉盆地: [[130.70, 32.19], [130.78, 32.27], [130.95, 32.29], [131.00, 32.24], [130.85, 32.18]],
   都城盆地: [[130.99, 31.68], [131.00, 31.83], [131.09, 31.88], [131.14, 31.78], [131.10, 31.66]] };
+/* 城のある小さな盆地と平野。1kmほどのます目では縁の山と混ざって平らに見えない */
+export const SMALL = {
+  善光寺平: [[138.12, 36.55], [138.11, 36.63], [138.17, 36.69], [138.27, 36.76], [138.34, 36.77], [138.33, 36.70], [138.27, 36.63], [138.23, 36.57], [138.21, 36.53], [138.15, 36.50], [138.11, 36.51]],
+  静岡平野: [[138.34, 34.93], [138.34, 35.01], [138.40, 35.02], [138.46, 35.03], [138.50, 35.01], [138.46, 34.98], [138.42, 34.93]],
+  山口盆地: [[131.40, 34.10], [131.42, 34.19], [131.47, 34.23], [131.53, 34.22], [131.53, 34.15], [131.47, 34.10], [131.42, 34.07]],
+  亀岡盆地: [[135.52, 34.98], [135.51, 35.04], [135.53, 35.09], [135.57, 35.08], [135.61, 35.03], [135.61, 34.98]],
+  津山盆地: [[133.92, 35.03], [133.92, 35.09], [134.02, 35.10], [134.08, 35.08], [134.07, 35.03], [134.00, 35.02]],
+  白石盆地: [[140.56, 37.95], [140.57, 38.04], [140.62, 38.08], [140.68, 38.05], [140.67, 37.96]],
+  中村平野: [[132.90, 32.95], [132.90, 33.01], [132.94, 33.03], [132.99, 33.01], [132.97, 32.95]],
+  鳥取平野: [[134.13, 35.45], [134.13, 35.53], [134.23, 35.54], [134.26, 35.50], [134.24, 35.43], [134.20, 35.40]],
+  横手盆地: [[140.48, 39.18], [140.45, 39.35], [140.45, 39.52], [140.52, 39.58], [140.60, 39.45], [140.60, 39.30], [140.57, 39.18]],
+  松山平野: [[132.70, 33.80], [132.71, 33.88], [132.78, 33.89], [132.83, 33.86], [132.84, 33.79], [132.76, 33.76]],
+  出水平野: [[130.28, 32.06], [130.31, 32.13], [130.38, 32.12], [130.40, 32.06], [130.34, 32.04]],
+  大村: [[129.92, 32.88], [129.92, 32.96], [129.98, 32.95], [129.99, 32.88]],
+  館山平野: [[139.82, 34.94], [139.82, 35.02], [139.88, 35.05], [139.95, 35.03], [139.96, 34.97], [139.88, 34.93]],
+  常陸太田: [[140.48, 36.48], [140.48, 36.55], [140.52, 36.58], [140.56, 36.55], [140.57, 36.48]] };
 /* 低い丘が続くだけで、平野とは呼ばない所（中心と半径。度） */
 export const HILLS = [['能登の丘', 137.05, 37.33, .34, .17], ['志摩の丘', 136.83, 34.28, .2, .13], ['国東', 131.6, 33.62, .2, .16], ['長崎', 129.8, 32.95, .3, .35], ['対馬・壱岐', 129.5, 34.1, .5, .6]];
+/* 実際の標高から測った、平らな土地の割合（0〜255）。scripts/bake-sengoku-flat.py が焼く */
+export async function realFlat(page) {
+  const s = await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data; let s = ''; for (let k = 0; k < d.length; k += 4) s += String.fromCharCode(d[k]); return btoa(s); }, 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'scripts/sengoku-flat.webp')).toString('base64'));
+  return new Uint8Array(Buffer.from(s, 'base64'));
+}
 /* 地図へ足す平野（0〜255）。小さな点は捨て、縁はなだらかに */
 export async function plains(page) {
   const R = await realPlain(page), inv = pxToGeo(), poly = Object.values(BASINS).map(p => p.map(([a, b]) => geoToPx(a, b))), M = new Uint8Array(W * H);
   const hill = HILLS.map(([, lo, la, a, b]) => { const c = geoToPx(lo, la), e = geoToPx(lo + a, la), n = geoToPx(lo, la + b); return [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1]), Math.hypot(n[0] - c[0], n[1] - c[1])]; });
   for (let i = 0; i < W * H; i++) { const x = i % W, y = i / W | 0; if (R[i] > 128 && !hill.some(h => ((x - h[0]) / h[2]) ** 2 + ((y - h[1]) / h[3]) ** 2 < 1)) M[i] = 1; for (const p of poly) { let on = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if (p[a][1] > y !== p[b][1] > y && x < (p[b][0] - p[a][0]) * (y - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) on = !on; if (on) M[i] = 1; } }
   const seen = new Uint8Array(W * H); for (let s = 0; s < W * H; s++) if (M[s] && !seen[s]) { const q = [s]; seen[s] = 1; for (let k = 0; k < q.length; k++) for (const d of [1, -1, W, -W]) { const j = q[k] + d; if (j >= 0 && j < W * H && M[j] && !seen[j]) { seen[j] = 1; q.push(j); } } if (q.length < 45) for (const j of q) M[j] = 0; }
+  // 実際の標高から測った平地（bake-sengoku-flat.py）を足す。上の色分けは低い平野しか拾えず、福島の中通り・善光寺平の東・駿府などが山のままだった
+  const F = await realFlat(page), B = new Uint8Array(W * H), S = new Uint8Array(W * H), at = i => F[i] > 128 && !hill.some(h => ((i % W - h[0]) / h[2]) ** 2 + (((i / W | 0) - h[1]) / h[3]) ** 2 < 1) ? 1 : 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let n = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) n += at((y + b) * W + x + a); B[y * W + x] = n > 4 || M[y * W + x] ? 1 : 0; }
+  for (let s = 0; s < W * H; s++) if (B[s] && !S[s]) { const q = [s]; S[s] = 1; for (let k = 0; k < q.length; k++) for (const d of [1, -1, W, -W]) { const j = q[k] + d; if (j >= 0 && j < W * H && B[j] && !S[j]) { S[j] = 1; q.push(j); } } if (q.length >= 25) for (const j of q) M[j] = 1; } // 山あいの点々は足さない
+  const small = Object.values(SMALL).map(p => p.map(([a, b]) => geoToPx(a, b))); for (let i = 0; i < W * H; i++) { const x = i % W, y = i / W | 0; for (const p of small) { let on = false; for (let a = 0, b = p.length - 1; a < p.length; b = a++) if (p[a][1] > y !== p[b][1] > y && x < (p[b][0] - p[a][0]) * (y - p[a][1]) / (p[b][1] - p[a][1]) + p[a][0]) on = !on; if (on) M[i] = 1; } }
   return M;
 }
