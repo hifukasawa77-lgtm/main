@@ -1622,6 +1622,7 @@
 <script src="gamekit/gamekit.js"></script>
 <script src="assets/js/sengoku-map-gl.js?v=2"></script>
 <script src="assets/js/sengoku-map-network.js?v=11"></script>
+<script src="assets/js/sengoku-ask.js?v=1"></script>
 <script src="assets/js/sengoku-audio.js?v=7"></script>
 <script src="assets/js/sengoku-battle-fx.js?v=1"></script>
 <script src="assets/js/sengoku-march.js?v=1"></script>
@@ -1639,7 +1640,7 @@
 <script src="assets/js/sengoku-meisho.js?v=1"></script>
 <script src="assets/js/sengoku-shrines.js?v=1"></script>
 <script src="assets/js/sengoku-lakes.js?v=1"></script>
-<script src="assets/js/sengoku-build.js?v=7"></script>
+<script src="assets/js/sengoku-build.js?v=8"></script>
 <script src="assets/js/sengoku-territory.js?v=3"></script>
 <script src="assets/js/sengoku-mapui.js?v=6"></script>
 <script src="assets/js/sengoku-fete.js?v=2"></script>
@@ -10235,27 +10236,27 @@ class TitleScene extends GameKit.Scene {
   _layoutSlots(){
     const bs=[]; const cx=W/2, cy=H/2;
     const cardW=1000, cardH=150, gap=32, startY=cy-260;
-    const confirmOverwrite=(n)=> (typeof window==='undefined' || !window.confirm) ? true : window.confirm('スロット'+n+'を上書きします。よろしいですか？\nOverwrite slot '+n+'?');
+    // ブラウザの confirm は使わない（Android で全画面が解け、縦画面へ戻る。assets/js/sengoku-ask.js）
+    const overwrite=(n,occupied,go)=> occupied ? SengokuAsk.confirm('スロット'+n+'を上書きします。よろしいですか？','Overwrite slot '+n+'?',go,{ok:'上書きする',danger:true}) : go();
     this.slots.forEach((slot,i)=>{
       const y=startY+i*(cardH+gap), occupied=!!slot.state;
       let on=true, action=()=>{};
       if (this.slotMode==='new'){
-        action=()=>{ if (occupied && !confirmOverwrite(slot.n)) return; game.changeScene(new ScenarioSelectScene(slot.n)); };
+        action=()=>overwrite(slot.n,occupied,()=>game.changeScene(new ScenarioSelectScene(slot.n)));
       } else if (this.slotMode==='load'){
         on=occupied; action=()=>{ if (occupied) game.changeScene(new MapScene(slot.state)); };
         // 削除ボタン（カード本体より先に判定させるため先に積む。データがある枠のみ表示）
         if (occupied) bs.push({x:cx-cardW/2+cardW-150, y:y+cardH-58, w:130, h:44, jp:'削除', en:'Delete', sz:18, ensz:11, accent:'rgba(248,113,113,0.5)', action:()=>{
-          if (typeof window==='undefined' || !window.confirm || window.confirm('スロット'+slot.n+'のセーブを削除します。よろしいですか？\nDelete slot '+slot.n+'?')){ save.set(slotSaveKey(slot.n), null); this._rebuild(); }
+          SengokuAsk.confirm('スロット'+slot.n+'のセーブを削除します。よろしいですか？','Delete slot '+slot.n+'?',()=>{ save.set(slotSaveKey(slot.n), null); this._rebuild(); },{ok:'削除する',danger:true});
         }});
       } else if (this.slotMode==='share'){
         on=occupied; action=()=>{ if (occupied) this._shareState(slot.n); };
       } else if (this.slotMode==='loadcode-dest'){
-        action=()=>{
-          if (occupied && !confirmOverwrite(slot.n)) return;
+        action=()=>overwrite(slot.n,occupied,()=>{
           const st=this.pendingLoadState; this.pendingLoadState=null;
           st.saveSlot=slot.n; save.set(slotSaveKey(slot.n), st);
           game.changeScene(new MapScene(st));
-        };
+        });
       }
       bs.push({x:cx-cardW/2, y, w:cardW, h:cardH, _slot:slot, on, action});
     });
@@ -10265,22 +10266,24 @@ class TitleScene extends GameKit.Scene {
   // 現在の陣容を共有コード/URLに符号化して提示（クリップボード＋URLハッシュ＋貼付用ダイアログ）
   _shareState(slotN){
     const st=save.get(slotSaveKey(slotN), null);
-    if(!st){ try{alert('共有できるセーブがありません / No save to share');}catch(_){}; return; }
+    if(!st){ SengokuAsk.alert('共有できるセーブがありません','No save to share'); return; }
     let url;
     try{
       const code=b64EncodeUtf8(JSON.stringify(st));
       url=location.origin+location.pathname+'#scn='+code;
       try{ location.hash='scn='+code; }catch(_){}
-      try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url); }catch(_){}
-    }catch(e){ try{alert('共有コードの生成に失敗しました / Failed to build share code');}catch(_){}; return; }
-    try{ window.prompt('この陣容コード/URLを共有できます（相手は「コードで再現」に貼付）\nShare this code / URL:', url); }catch(_){}
+      try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(()=>{}); }catch(_){}
+    }catch(e){ SengokuAsk.alert('共有コードの生成に失敗しました','Failed to build share code'); return; }
+    SengokuAsk.copy('この陣容コードを共有できます（相手は「コードで再現」に貼り付け）','Share this code / URL',url);
   }
   // 共有コード/URLを貼り付けて陣容を再現（保存先スロットはこの後の画面で選ぶ）
   _loadShared(){
-    let inp=null; try{ inp=window.prompt('共有された陣容コードまたはURLを貼り付け / Paste shared code or URL:', ''); }catch(_){ return; }
-    if(!inp) return;
+    SengokuAsk.input('共有された陣容コードまたはURLを貼り付け','Paste shared code or URL','',inp=>this._loadCode(inp),{rows:3});
+  }
+  _loadCode(inp){
+    if(!inp || !inp.trim()) return;
     const st=decodeShareState(inp);
-    if(!st){ try{alert('コードを読み込めませんでした（バージョン不一致の可能性）/ Could not load code');}catch(_){}; return; }
+    if(!st){ SengokuAsk.alert('コードを読み込めませんでした（バージョン不一致の可能性）','Could not load code'); return; }
     this.pendingLoadState=st; this.step='slots'; this.slotMode='loadcode-dest'; this._rebuild();
   }
   update(dt, game){
@@ -11471,7 +11474,9 @@ class MapScene extends GameKit.Scene {
   _deleteCastle(game, id){
     const p=DATA.provById[id]; if (!p) return;
     const name=castleNameForProvince(p);
-    if (typeof window!=='undefined' && window.confirm && !window.confirm(name+'を削除しますか？')) return;
+    SengokuAsk.confirm(name+'を削除しますか？','Delete this castle?',()=>this._deleteCastleNow(game, id, name),{ok:'削除する',danger:true});
+  }
+  _deleteCastleNow(game, id, name){
     setCastleMetaOverride(id, {deleted:true});
     const ci=CUSTOM_CASTLES.findIndex(c=>c.id===id);
     if (ci>=0){ CUSTOM_CASTLES.splice(ci,1); saveCustomCastles(); }
