@@ -186,7 +186,7 @@ node scripts/verify-force-list.mjs     # force_list.csv の全行がゲーム内
 node scripts/verify-sengoku-balance.mjs # 長期進行（150ターン×3試行）で停止・例外・勢力淘汰の破綻がないか
 node scripts/verify-sengoku-treasure.mjs # 家宝の購入→蔵→授与→保存で金と品の数が合うか（--inject で故障注入5件）
 node scripts/verify-sengoku-history.mjs # 史実モードの年表（assets/js/sengoku-history.js）と盤が合い、史実に無い侵攻が起きないか（--inject で故障注入15件）
-node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入42件、--part=1/4 で分割。城下町と湊は拡大率270%から（`TOWN_PCT`）、はじめからある湊も施設の印の湊も、海の広い側を向く絵で描く（`facing()`））
+node scripts/verify-sengoku-towns.mjs # 町（城下町・寺内町・門前町・港町）と関所・間者・温泉の湯気・金山の光・鳶・畑の農民（assets/js/sengoku-towns.js）。置き場所、三か月ごとの実入り、往来の減り方、捕縛（--inject で故障注入45件、--part=1/4 で分割。**寺社の印が近くに立つ町（坂本・長野・奈良・宇治山田）の絵には寺社を描かない**＝`monzen-machi`。石山は城の印が寺、まわりが `jinai-machi`。城下町と湊は拡大率270%から（`TOWN_PCT`）、はじめからある湊も施設の印の湊も、海の広い側を向く絵で描く（`facing()`））
 node scripts/verify-sengoku-territory.mjs # 勢力図の色分け（assets/js/sengoku-territory.js）。城が自家の色の中にあり、境がなめらかで、重なりも塗り残しも無いか（--inject で故障注入6件）
 node scripts/verify-sengoku-fete.mjs # 催し（武芸大会・相撲・茶会・鷹狩り。assets/js/sengoku-fete.js）。費用と間隔、勝敗、噂と好み、見張りの効き目、最後まで進むか（--inject で故障注入13件）。相撲と茶会の絵は `assets/sengoku/gpt/fete/`（1536×1024。枠は横長なので中央の帯だけ見える）
 node scripts/verify-sengoku-snow.mjs # 雪の国の城・砦・町の雪化粧（assets/js/sengoku-snow.js。地図の雪の式を変えたらこちらの cover も直す）、拡大率500%、湊と名の付く所すべてへの寄港（湊を足したら bake-sengoku-network.mjs の SEA へ寄港地を足して焼き直す）。川の描き方（assets/js/sengoku-river.js）、名山と噴煙（assets/js/sengoku-peaks.js）。--inject で故障注入28件（--part=1/4 で分割）

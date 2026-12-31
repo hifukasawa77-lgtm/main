@@ -1,7 +1,7 @@
 """戦国風雲記の町と関所の一枚絵を、ゲーム内の写実画の切り抜きから組む。 python3 scripts/bake-sengoku-towns.py <素材フォルダ> [絵の名 …]
 絵の名（castle-odawara・smith・port など）を並べると、その絵だけを書き出す。
 素材（1254px）: assets/sengoku/gpt/map-sites/ の castle・port-town.webp と、履歴にある同じフォルダの
-town・temple・shrine・samurai-residence・fishing-village・sengoku-map-checkpoint-gpt-image-2 の .png
+town・temple・samurai-residence・fishing-village・sengoku-map-checkpoint-gpt-image-2 の .png
 （git log --all --diff-filter=D --format=%H -1 -- <道> で消した版を探し、git show <版>^:<道> で取り出す）。要 Pillow・numpy。
 """
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageOps, ImageChops
@@ -31,10 +31,10 @@ def put(S,im,cx,by,sh=.55,soil=.8):
     s=Image.new('RGBA',S.size,(16,16,8,0)); m2=Image.new('L',S.size,0); m2.paste(Image.fromarray(((A>60)&(ys>low-90)).astype('u1')*255),(20,9)); m2=m2.filter(ImageFilter.GaussianBlur(9)).point(lambda v:int(v*sh)); s.putalpha(m2); S.alpha_composite(s)   # 影は右下へ（地図の光は左上から）
     L=Image.new('RGBA',S.size,(0,0,0,0)); L.paste(im,(x,y)); S.alpha_composite(L)
 ONLY=set(sys.argv[2:]); want=lambda n: not ONLY or n in ONLY
-def done(S,name):
+def done(S,name,scale=None):   # scale を渡すと、切り詰めずにその倍率のまま置く（家の大きさをほかの町とそろえる）
     if not want(name): return
-    b=S.getchannel('A').point(lambda v:255 if v>10 else 0).getbbox(); c=S.crop(b); w,h=900,600; k=min(w/c.width,h/c.height); c=c.resize((int(c.width*k),int(c.height*k)),Image.LANCZOS); o=Image.new('RGBA',(w,h),(0,0,0,0)); o.paste(c,((w-c.width)//2,(h-c.height)//2)); rgb=ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(o.convert('RGB')).enhance(1.12)).enhance(.9)).enhance(1.02); rgb.putalpha(o.getchannel('A')); os.makedirs(ROOT+'assets/sengoku/gpt/towns',exist_ok=True); rgb.save(ROOT+'assets/sengoku/gpt/towns/'+name+'.webp',quality=88,method=6)
-town,temple,shrine,port,castle,sam,fish=[load(n) for n in('town.png','temple.png','shrine.png','port-town.webp','castle.webp','samurai-residence.png','fishing-village.png')]
+    b=S.getchannel('A').point(lambda v:255 if v>10 else 0).getbbox(); c=S if scale else S.crop(b); w,h=900,600; k=scale or min(w/c.width,h/c.height); c=c.resize((int(c.width*k),int(c.height*k)),Image.LANCZOS); o=Image.new('RGBA',(w,h),(0,0,0,0)); o.paste(c,((w-c.width)//2,(h-c.height)//2)); rgb=ImageEnhance.Contrast(ImageEnhance.Color(ImageEnhance.Brightness(o.convert('RGB')).enhance(1.12)).enhance(.9)).enhance(1.02); rgb.putalpha(o.getchannel('A')); os.makedirs(ROOT+'assets/sengoku/gpt/towns',exist_ok=True); rgb.save(ROOT+'assets/sengoku/gpt/towns/'+name+'.webp',quality=88,method=6)
+town,temple,port,castle,sam,fish=[load(n) for n in('town.png','temple.png','port-town.webp','castle.webp','samurai-residence.png','fishing-village.png')]
 # 建物ごとの輪郭（元絵の座標）
 A=cut(town,[(174,538),(178,528),(265,478),(272,472),(445,403),(456,399),(468,406),(566,487),(553,500),(553,538),(604,568),(597,585),(596,640),(588,672),(540,716),(470,744),(440,743),(402,722),(314,694),(290,722),(262,754),(178,733),(174,652),(151,640),(202,592),(210,590),(210,545)])
 B=cut(town,[(654,534),(660,526),(752,474),(760,470),(862,418),(870,413),(882,420),(958,494),(942,506),(940,540),(992,572),(922,640),(902,664),(852,708),(800,746),(776,742),(640,714),(634,652),(652,640),(649,616),(672,584),(668,546)])
@@ -52,7 +52,7 @@ def base(im,f=.1):   # 石垣の裾を土へ溶かす
     im=im.crop(im.getchannel('A').getbbox()); a=np.asarray(im.getchannel('A')).astype(float); ys=np.arange(a.shape[0])[:,None]; low=np.where(a>60,ys,0).max(0); a*=np.clip((low-ys)/(im.height*f)+.05,0,1); im.putalpha(Image.fromarray(a.astype('u1'))); return im
 def lay(S,L):
     for im,w,x,y in sorted(L,key=lambda v:v[3]): put(S,fit(im,w),x,y)
-castle,sam,temple,shrine=base(castle),base(sam,.08),base(temple,.05),base(shrine,.08)
+castle,sam,temple=base(castle),base(sam,.08),base(temple,.05)
 # 寺内町: 堀をめぐらせた町のまん中に御坊
 S=ground(720,560,700,430,[([(720,640),(690,740),(620,1000)],84),([(260,640),(720,690),(1180,640)],44)]); y,x=np.mgrid[0:Hh,0:W]
 r=np.hypot((x-720)/625,(y-565)/372)**1.0; sq=(np.abs((x-720)/625)**2.6+np.abs((y-565)/372)**2.6)**(1/2.6)+(noise([70,30])-.5)*.045; rip=noise([14,5,2]); v=abs(sq-1); wa=np.clip((.045-v)/.01,0,1); bank=np.clip((.085-v)/.035,0,1)*.85; tx=noise([9,4,2])[...,None]
@@ -60,13 +60,18 @@ S.alpha_composite(Image.fromarray(np.dstack([np.array([98,92,58])*(.5+.75*tx),ba
 br=Image.new('RGBA',(W,Hh),(0,0,0,0)); d=ImageDraw.Draw(br); d.polygon([(610,888),(700,888),(672,976),(578,976)],fill=(120,94,62,255))
 for i in range(15): d.line([(609-i*2.2,889+i*6.2),(700-i*2,889+i*6.2)],fill=(78,58,38,255),width=2)
 for q in((610,888,578,976),(700,888,672,976)): d.line(q,fill=(70,48,30,255),width=8); d.line((q[0],q[1]-9,q[2],q[3]-9),fill=(142,110,72,255),width=5)
-S.alpha_composite(br); lay(S,[(temple,560,720,610),(P1,170,360,350),(P2,95,1090,350),(J,215,1010,440),(B,175,430,440),(A,205,260,530),(G,220,1180,530),(B,190,215,670),(A,215,400,690),(F,180,1010,690),(Hh_,205,1200,680),(T1,155,260,800),(A,225,450,840),(B,190,620,810),(G,225,840,830),(I,205,1020,840),(T2,150,1180,800)]); done(S,'jinai')
+S.alpha_composite(br); S0=S.copy(); jin=[(temple,560,720,610),(P1,170,360,350),(P2,95,1090,350),(J,215,1010,440),(B,175,430,440),(A,205,260,530),(G,220,1180,530),(B,190,215,670),(A,215,400,690),(F,180,1010,690),(Hh_,205,1200,680),(T1,155,260,800),(A,225,450,840),(B,190,620,810),(G,225,840,830),(I,205,1020,840),(T2,150,1180,800)]; lay(S,jin); done(S,'jinai')
+S=S0; S.alpha_composite(ground(720,500,330,190,(),.9)); lay(S,jin[1:]); done(S,'jinai-machi')   # 石山: まん中の御坊は、地図の城の印が立つ
 # 市町: 十字の通りに店がならぶ、新しく開いた町（SengokuBuild の街づくり）
 if want('market'):
     S=ground(720,560,700,420,[([(720,140),(716,560),(690,1000)],96),([(60,600),(720,570),(1380,560)],88)],.8)
     lay(S,[(KURA,150,330,300),(B,190,520,300),(A,215,930,300),(J,215,1140,330),(P1,120,150,330),(G,235,240,480),(F,190,480,500),(I,205,960,480),(B,190,1190,500),(P2,85,1350,470),(A,225,260,730),(Hh_,215,520,740),(J,220,930,730),(G,245,1190,740),(T1,165,150,880),(F,200,400,900),(B,195,870,890),(A,215,1100,910),(T2,150,1290,880)]); done(S,'market')
-# 門前町: 参道の両側に店
-for nm,im,w in(('monzen',temple,640),('monzen-torii',shrine,500)):
+# 門前の町並み: 参道の両側の店だけ。寺社は描かない（地図に本物の寺社の印が、参道の奥や山の上に別に立つ。描くと二重になる）
+if want('monzen-machi'):
+    S=ground(720,610,430,400,[([(724,190),(716,560),(690,1000)],84)],.62)
+    lay(S,[(P1,120,470,330),(P2,80,985,320),(B,170,590,380),(J,190,860,385),(T1,140,430,470),(A,200,565,525),(G,210,890,525),(T2,140,1050,480),(F,180,410,640),(B,185,570,670),(Hh_,195,870,670),(I,180,1050,650),(G,205,540,815),(J,200,880,815),(T1,150,380,790),(T2,145,1060,800),(A,200,550,950),(F,185,850,950),(P1,130,1030,930)]); done(S,'monzen-machi',.625)
+# 門前町（普請でつくる町。寺を招いて開くので、寺も描く）
+for nm,im,w in(('monzen',temple,640),):
     S=ground(720,580,720,430,[([(690,540),(680,720),(600,1000)],120)]); lay(S,[(im,w,720,570),(P1,230,330,300),(P2,130,1090,320),(P1,210,1190,420),(P2,120,190,440),(B,200,250,560),(J,240,1150,570),(A,250,350,720),(G,255,960,710),(F,205,1190,730),(T1,170,150,740),(B,225,470,850),(Hh_,240,880,860),(I,230,1090,860),(T2,180,250,880),(A,240,400,985),(T1,180,940,985)]); done(S,nm)
 # 港町: 元絵の海は半ば透かし、縁をぼかして地図の海へつなぐ
 p=np.asarray(port).astype(float); R,Gc,Bc,Al=[p[...,i] for i in range(4)]; Y,X=np.mgrid[0:1254,0:1254]; tq=((np.minimum(Gc,Bc)-R)>16)&(Y>690)&~((Y<745)&(X>880)&(X<1010)); tq=np.asarray(Image.fromarray((tq*255).astype('u1')).filter(ImageFilter.MedianFilter(7)).filter(ImageFilter.GaussianBlur(1.2)))/255.
