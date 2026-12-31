@@ -47,7 +47,7 @@ async function run(inj, reduce) {
 
   let r = await part(1, async () => {
     const Y = SengokuTowns, s = fresh(), st = s.state, o = {}, N = SENGOKU_NETWORK; const f = new Image(); f.src = 'assets/sengoku/map/terrain-field.webp'; await f.decode(); const c = document.createElement('canvas'); c.width = N.w; c.height = N.h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, N.w, N.h); const d = x.getImageData(0, 0, N.w, N.h).data, sdf = (a, b) => (d[(Math.round(b) * N.w + Math.round(a)) * 4] - 128) / 8;
-    const want = { castle: '京 小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 十三湊 三国湊 美保関湊 那珂湊 銚子湊 館山湊 品川湊 下田湊 津島湊 新宮湊 大坂湊 下関湊 長崎湊 油津湊' };
+    const want = { castle: '京 小田原 駿府 清洲 一乗谷 春日山 山口 府内 鹿児島', jinai: '石山本願寺 今井 富田林', monzen: '宇治・山田 坂本 長野', port: '堺 博多 桑名 大湊 小浜 敦賀 兵庫 尾道 鞆の浦 平戸 新潟湊 直江津湊 十三湊 三国湊 美保関湊 那珂湊 銚子湊 館山湊 品川湊 下田湊 津島湊 新宮湊 大坂湊 下関湊 長崎湊 油津湊' };
     o.miss = Object.entries(want).flatMap(([k, v]) => v.split(' ').filter(n => !Y.TOWNS.some(t => t.jp === n && t.kind === k))); o.pid = Y.TOWNS.filter(t => !st.provinces[t.pid] || !DATA.provById[t.pid]).map(t => t.jp).concat(Object.keys(Y.SITES).filter(k => !st.provinces[k])); o.uniq = new Set(Y.TOWNS.map(t => t.id)).size === Y.TOWNS.length;
     o.sea = Y.TOWNS.filter(t => sdf(t.x, t.y) < 1).concat(Object.values(Y.SITES).filter(t => sdf(t.x, t.y) < 1)).map(t => t.jp); o.dry = Y.TOWNS.filter(t => t.kind === 'port' && sdf(t.x, t.y) > 5.5).map(t => t.jp + sdf(t.x, t.y).toFixed(1));
     { const k = s._mapPx(), w = religiousForcePoint(RELIGIOUS_FORCES.find(m => m.id === 'itsukushima_jinja')), px = (w[0] - k.x) / k.k, py = (w[1] - k.y) / k.k, on = i => d[i * 4] >= 128; let at = -1, m = 5; for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const i = Math.round(py + y) * N.w + Math.round(px + x), e = Math.hypot(x, y); if (on(i) && e < m) { m = e; at = i; } } // 厳島は海に囲まれた島
@@ -118,7 +118,7 @@ async function run(inj, reduce) {
   if (r) { const j = JSON.stringify(r), none = v => !v.port && !v.home && !v.label && !v.pick; say(1, r.n >= 25 && !r.back.length, 'すべての湊が海の側を向く', j); say(1, none(r.at150) && none(r.at269) && r.at270.port && r.at270.home && r.at270.label && r.at270.pick, '城下町と湊は、名札も押せる所も拡大率270%から出る', j); say(1, !r.dry.length && !r.road.length && r.names >= 1, '湖は焼いた水面と同じ所にあり、街道に掛からず、名が出る', j); }
 
   r = await part(1, () => { // 港町の絵と、船の止まる所
-    const L = SENGOKU_NETWORK.sea[0], want = '十三湊 新潟湊 三国湊 敦賀 小浜 美保関湊 博多 平戸 鞆の浦 兵庫'.split(' '), o = { far: [], twice: [] }; for (const n of want) { const t = SengokuTowns.TOWNS.find(v => v.jp === n && v.kind === 'port'); let m = [99]; for (const q of L.ports) { const c = L.p[q[1]], d = Math.hypot(c[0] - t.x, c[1] - t.y); if (d < m[0]) m = [d, q]; } if (m[0] > 7) o.far.push(n + m[0].toFixed(1)); else if (!m[1][2]) o.twice.push(n); } return o;
+    const L = SENGOKU_NETWORK.sea[0], want = '十三湊 新潟湊 直江津湊 三国湊 敦賀 小浜 美保関湊 博多 平戸 鞆の浦 兵庫'.split(' '), o = { far: [], twice: [] }; for (const n of want) { const t = SengokuTowns.TOWNS.find(v => v.jp === n && v.kind === 'port'); let m = [99]; for (const q of L.ports) { const c = L.p[q[1]], d = Math.hypot(c[0] - t.x, c[1] - t.y); if (d < m[0]) m = [d, q]; } if (m[0] > 7) o.far.push(n + m[0].toFixed(1)); else if (!m[1][2]) o.twice.push(n); } return o;
   });
   if (r) say(1, !r.far.length && !r.twice.length, '船は港町の絵の目の前に止まり、湊の印と名が二重に出ない', JSON.stringify(r));
 

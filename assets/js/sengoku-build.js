@@ -8,7 +8,7 @@ const TAU=Math.PI*2, clamp=(v,a,b)=>v<a?a:v>b?b:v, ease=t=>{ t=clamp(t,0,1); ret
 const calm=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 /* 規模。gold=費用（貫） m=工期（月） lv=城の等級 men=入る兵 kok=石高 */
 const SCALE=[
-  {id:'toride',jp:'砦',en:'Fort',suf:'砦',gold:500,m:4,lv:1,men:300,kok:60,tip:'小さく早い。国境の備えに'},
+  {id:'toride',jp:'砦',en:'Fort',suf:'砦',gold:500,m:4,lv:1,men:300,kok:60,tip:'小さく早い。陸ならどこにでも'},
   {id:'shiro',jp:'城',en:'Castle',suf:'城',gold:1300,m:8,lv:2,men:600,kok:100,tip:'領地を治める要の支城'},
   {id:'ojiro',jp:'大城',en:'Great Castle',suf:'城',gold:2800,m:14,lv:3,men:1000,kok:150,tip:'石垣高く、大軍を養える'}
 ];
@@ -17,7 +17,7 @@ const TOWN={
   monzen:{jp:'門前町',en:'Temple town',suf:'門前',tip:'寺を招き、参る人をもてなす',gain:'金と民忠'},
   port:{jp:'湊町',en:'Port town',suf:'湊',tip:'船着きを開き、荷を集める',gain:'金と兵糧（海沿いだけ）'}
 };
-const TOWN_COST=[0,400,600,900], TOWN_M=[0,5,4,6], RAZE_M=[0,2,3,4,5,6], MAX_WORKS=3, MAX_CASTLES=10, REACH=60, FAR=70;
+const TOWN_COST=[0,400,600,900], TOWN_M=[0,5,4,6], RAZE_M=[0,2,3,4,5,6], MAX_WORKS=3, MAX_CASTLES=10, MAX_FORTS=12, REACH=60, FAR=70;
 const GROUND={hirajiro:'平地 → 平城',hirayamajiro:'丘 → 平山城',yamajiro:'山 → 山城',umajiro:'海辺 → 海城'}, STAGE=[[.12,'縄張り'],[.42,'石垣積み'],[.74,'櫓と塀'],[1.01,'天守']], RSTAGE=[[.34,'天守の取り壊し'],[.7,'櫓と塀の取り壊し'],[1.01,'石垣崩し']], TSTAGE=[[.15,'地ならし'],[.5,'棟上げ'],[1.01,'店開き']];
 const me=st=>st.playerDaimyo, D=st=>st.daimyo[me(st)], nm=pid=>DATA.provById[pid]?castleNameForProvince(DATA.provById[pid]):'城', gname=g=>DATA.genById[g]?DATA.genById[g].nameJP:'', rec=st=>{ const b=st.build&&typeof st.build==='object'&&!Array.isArray(st.build)?st.build:(st.build={}); if (!Number.isFinite(b.n)) b.n=0; for (const k of ['works','castles','razed','towns']) if (!Array.isArray(b[k])) b[k]=[]; return b; };
 
@@ -78,10 +78,12 @@ const portTowns=st=>st&&st.build&&Array.isArray(st.build.towns)?st.build.towns.f
 function nearest(st,x,y,own){ let b=[null,1e9]; DATA.provinces.forEach(p=>{ if (!st.provinces[p.id]||(own&&st.provinces[p.id].owner!==me(st))) return; const c=px(p.id), d=Math.hypot(c[0]-x,c[1]-y); if (d<b[1]) b=[p.id,d]; }); return b; }
 /* 手を結んでいない家か（MapScene._isFoe と同じ見方） */
 const foe=(st,o)=>{ const m=me(st); if (!o||o===m) return false; const d=getDip(st,m,o); return !(d.ally||d.married||(d.vassalUntil||0)>st.turn||d.truceUntil>=st.turn||(st.daimyo[o]&&st.daimyo[o].vassalOf===m)||(st.daimyo[m]&&st.daimyo[m].vassalOf===o)); };
-/* 置けない訳（置けるなら null）。o: {kind:'castle'|'town', town, from} */
+/* 砦は好きな位置に築ける。止めるのは、海の上と、絵が重なるほど城・町・普請場に近い所だけ（遠さや、どの家の領内かは問わない） */
+const isFort=o=>o.kind==='castle'&&o.scale===0;
+/* 置けない訳（置けるなら null）。o: {kind:'castle'|'town', town, from, scale} */
 function why(st,o,x,y){
-  if (!(x>8&&x<1664&&y>8&&y<933)||!land(x,y)||coast(x,y)<(o.town==='port'?0:1.2)) return '海の上には築けない'; const b=rec(st), near=nearest(st,x,y), own=st.provinces[near[0]].owner;
-  if (near[1]<13) return nm(near[0])+'に近すぎる'; if (SengokuTowns.TOWNS.some(t=>t.kind!=='castle'&&Math.hypot(t.x-x,t.y-y)<11)) return '町に近すぎる'; if (b.works.some(w=>w.kind!=='raze'&&Math.hypot(w.x-x,w.y-y)<14)) return '普請場に近すぎる';
+  if (!(x>8&&x<1664&&y>8&&y<933)||!land(x,y)||coast(x,y)<(o.town==='port'?0:1.2)) return '海の上には築けない'; const b=rec(st), near=nearest(st,x,y), own=st.provinces[near[0]].owner, fort=isFort(o);
+  if (near[1]<(fort?7:13)) return nm(near[0])+'に近すぎる'; if (SengokuTowns.TOWNS.some(t=>t.kind!=='castle'&&Math.hypot(t.x-x,t.y-y)<(fort?7:11))) return '町に近すぎる'; if (b.works.some(w=>w.kind!=='raze'&&Math.hypot(w.x-x,w.y-y)<(fort?8:14))) return '普請場に近すぎる'; if (fort) return null;
   if (o.kind==='town'){ if (own!==me(st)) return '自領の中だけにつくれる'; const c=px(o.from); if (Math.hypot(c[0]-x,c[1]-y)>REACH) return nm(o.from)+'から遠すぎる'; if (steep(x,y)>60) return '平地にしかつくれない'; if (o.town==='port'&&coast(x,y)>5) return '湊町は海沿いにつくる'; return null; }
   if (own&&own!==me(st)&&!foe(st,own)) return '手を結ぶ家の領内には築けない'; if (own!==me(st)&&nearest(st,x,y,true)[1]>FAR) return '自領から遠すぎる'; return null;
 }
@@ -94,7 +96,7 @@ function plan(st,o,x,y){
 }
 const clean=s=>String(s||'').replace(/[<>&"'`\\\u0000-\u001f]/g,'').trim().slice(0,8);
 function suggest(st,o,x,y){ const near=DATA.provinces.filter(p=>!/^built_/.test(p.id)).map(p=>[p.id,px(p.id)]).sort((a,b)=>Math.hypot(a[1][0]-x,a[1][1]-y)-Math.hypot(b[1][0]-x,b[1][1]-y))[0], n=near[0], c=near[1], dx=x-c[0], dy=y-c[1], dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'東':'西'):(dy>0?'南':'北'), b=nm(n).replace(/(城|館|御所|御坊|砦)$/,'').slice(0,4), used=s=>DATA.provinces.some(p=>nm(p.id)===s)||SengokuTowns.TOWNS.some(t=>t.jp===s)||rec(st).works.some(w=>w.name===s), suf=o.kind==='town'?TOWN[o.town].suf:SCALE[o.scale].suf; let s=o.kind==='town'?b+suf:b+dir+suf; for (let i=2;used(s)&&i<30;i++) s=b+dir+'二三四五六七八九'[Math.min(7,i-2)]+suf; return s; }
-function mayStart(st,o){ const b=rec(st); if (st.awaitingFinalize) return '月の締めのあいだは始められない'; if (b.works.length>=MAX_WORKS) return '普請は一度に'+MAX_WORKS+'か所まで'; if (o.kind==='castle'&&b.castles.length+b.works.filter(w=>w.kind==='castle').length>=MAX_CASTLES) return '新しい城は'+MAX_CASTLES+'まで'; return null; }
+function mayStart(st,o){ const b=rec(st); if (st.awaitingFinalize) return '月の締めのあいだは始められない'; if (b.works.length>=MAX_WORKS) return '普請は一度に'+MAX_WORKS+'か所まで'; if (o.kind==='castle'){ const f=isFort(o), n=b.castles.filter(c=>!!c.fort===f).length+b.works.filter(w=>w.kind==='castle'&&isFort(w)===f).length, m=f?MAX_FORTS:MAX_CASTLES; if (n>=m) return (f?'新しい砦は':'新しい城は')+m+'まで'; } return null; }
 
 /* ================= 着工・取りやめ ================= */
 function start(st,o,x,y,name){
@@ -132,14 +134,14 @@ function finish(st,w){
   }
   const S=SCALE[w.scale], id='built_'+(++b.n), alive=serves(st,w.gid), near=DATA.provinces.filter(p=>st.provinces[p.id]).map(p=>{ const c=px(p.id); return {id:p.id,c,d:Math.hypot(c[0]-w.x,c[1]-w.y)}; }).sort((a,q)=>a.d-q.d), dry=c=>{ let n=0; for (let i=0;i<=20;i++) if (land(w.x+(c[0]-w.x)*i/20,w.y+(c[1]-w.y)*i/20)) n++; return n>=15; };
   const nb=near.filter(v=>v.d<110&&dry(v.c)).slice(0,4).map(v=>v.id), base=near.find(v=>st.provinces[v.id].owner===me(st)); if (base&&!nb.includes(base.id)) nb.push(base.id); if (!nb.length) nb.push(near[0].id);
-  b.castles.push({id,name:w.name,land:DATA.provById[near[0].id].nameJP,x:w.x,y:w.y,type:w.type,kok:S.kok,nb}); st.provinces[id]={owner:me(st),soldiers:S.men,development:30,castleLevel:S.lv,castleType:w.type,castleLayout:[],generals:[],hasActed:false,minchu:60};
+  b.castles.push({id,name:w.name,land:DATA.provById[near[0].id].nameJP,x:w.x,y:w.y,type:w.type,kok:S.kok,nb,...(isFort(w)?{fort:1}:{})}); st.provinces[id]={owner:me(st),soldiers:S.men,development:30,castleLevel:S.lv,castleType:w.type,castleLayout:[],generals:[],hasActed:false,minchu:60};
   if (alive){ const g=st.generals[w.gid]; g.location=null; seatGeneral(st,w.gid,id,me(st)); g.loyalty=clamp((g.loyalty??60)+6,0,100); } w.pid=id; return '【普請】'+w.name+'が落成した（'+GROUND[w.type].split('→ ')[1]+'・兵'+S.men+(alive?'・守将 '+gname(w.gid):'')+'）';
 }
 function monthly(st,scene){
   const b=rec(st), log=[], ready=[]; if (!b.works.length) return log;
   for (const w of b.works.slice()){
     if (w.kind==='raze'){ if (!st.provinces[w.pid]||st.provinces[w.pid].owner!==me(st)){ b.works=b.works.filter(v=>v!==w); log.push('【普請】'+w.name+'を失い、取り壊しは沙汰やみになった'); continue; } }
-    else { const own=nearest(st,w.x,w.y,true); if (!own[0]||own[1]>FAR+30||(w.kind!=='castle'&&(!st.provinces[w.from]||st.provinces[w.from].owner!==me(st)))){ b.works=b.works.filter(v=>v!==w); home(st,w); log.push('【普請】うしろ盾の城を失い、'+w.name+'の普請は打ち捨てられた'); continue; } }
+    else { const own=nearest(st,w.x,w.y,true); if (!own[0]||(own[1]>FAR+30&&!isFort(w))||(w.kind!=='castle'&&(!st.provinces[w.from]||st.provinces[w.from].owner!==me(st)))){ b.works=b.works.filter(v=>v!==w); home(st,w); log.push('【普請】うしろ盾の城を失い、'+w.name+'の普請は打ち捨てられた'); continue; } }
     if (w.travel>0){ w.travel--; if (!w.travel) log.push('【普請】'+gname(w.gid)+'が'+w.name+'の普請場に着いた'); continue; }
     if (w.gid&&!serves(st,w.gid)&&!w.lost){ w.lost=true; log.push('【普請】奉行を亡くし、'+w.name+'の普請がはかどらない'); }
     if (w.kind==='castle'){ const o=st.provinces[nearest(st,w.x,w.y)[0]].owner; if (foe(st,o)&&srand(st)<.22){ log.push('【普請】'+((daimyoDef(st,o)||{}).nameJP||'敵')+'家の兵が'+w.name+'の普請場を荒らし、工事が進まなかった'); continue; } }
@@ -205,7 +207,7 @@ function drawMap(ctx,scene){
     if (w.kind==='raze') up=Math.max(up,30); badge(ctx,s.x,s.y-up,w,w.done/w.total,w.kind==='raze'?'#f0a08a':town?'#a9dcf0':'#e8c07a'); T(ctx,w.name+'　あと'+left(w)+'か月',s.x,s.y-up-46,{size:IS_TOUCH?28:24,weight:'bold',color:'#f8efd8',align:'center',shadow:true}); (scene._buildHit=scene._buildHit||{})[w.id]=[s.x,s.y-up];
   }
   const o=scene._place; if (o){ const p=game.input.pointer, C=MAP.clip; if (!IS_TOUCH&&pointInRect(p,C)){ const m=shore(o,...toMap(scene,p.x,p.y)), bad=why(st,o,m[0],m[1]), type=groundType(m[0],m[1]), q=scene._mapPx(), town=o.kind==='town', port=town&&o.town==='port', d=port?(okDir(o.dir)?o.dir:seaDir(m[0],m[1])):0, key=town?townKey(o.town,d):type, W0=town?townW(o.town)*q.k:mapSize(scene,key)*Math.max(1,2/z); if (port&&!bad) scene._placeDir=d; ctx.save(); ctx.globalAlpha=bad?.35:.82; ctx.save(); scene._camApply(ctx); onMap(ctx,key,town,q.x+m[0]*q.k,q.y+m[1]*q.k,W0,1,0,{work:false}); ctx.restore(); ctx.globalAlpha=1; ctx.beginPath(); ctx.ellipse(p.x,p.y+8,54,26,0,0,TAU); ctx.lineWidth=4; ctx.strokeStyle=bad?'#f87171':'#86efac'; ctx.stroke(); T(ctx,bad||(port?'ここにつくれる・海は'+DIRS[d][0]:town?'ここにつくれる':GROUND[type]+(st.provinces[nearest(st,m[0],m[1])[0]].owner!==me(st)?'（敵地）':'')),p.x,p.y+44,{size:26,weight:'bold',color:bad?'#fca5a5':'#bbf7d0',align:'center',shadow:true}); ctx.restore(); } 
-    const by=C.y+18; ctx.save(); ctx.fillStyle='rgba(8,12,20,.88)'; ctx.beginPath(); ctx.roundRect(W/2-520,by,1040,76,14); ctx.fill(); ctx.strokeStyle='rgba(232,192,122,.6)'; ctx.lineWidth=2; ctx.stroke(); ctx.restore(); T(ctx,o.kind==='town'?TOWN[o.town].jp+'をつくる平地を選ぶ（'+nm(o.from)+'の近く）':gname(o.gid)+'を遣わす場所を選ぶ（'+SCALE[o.scale].jp+'）',W/2,by+20,{size:30,weight:'bold',color:'#f8e8c4',align:'center'}); }
+    const by=C.y+18; ctx.save(); ctx.fillStyle='rgba(8,12,20,.88)'; ctx.beginPath(); ctx.roundRect(W/2-520,by,1040,76,14); ctx.fill(); ctx.strokeStyle='rgba(232,192,122,.6)'; ctx.lineWidth=2; ctx.stroke(); ctx.restore(); T(ctx,o.kind==='town'?TOWN[o.town].jp+'をつくる平地を選ぶ（'+nm(o.from)+'の近く）':isFort(o)?gname(o.gid)+'を遣わす。砦を築く所を選ぶ（陸ならどこでも）':gname(o.gid)+'を遣わす場所を選ぶ（'+SCALE[o.scale].jp+'）',W/2,by+20,{size:30,weight:'bold',color:'#f8e8c4',align:'center'}); }
   return n;
 }
 const toMap=(scene,X,Y)=>{ const w=scene._screenToWorld(X,Y), q=scene._mapPx(); return [(w.x-q.x)/q.k,(w.y-q.y)/q.k]; };
@@ -219,6 +221,8 @@ function placeButtons(scene){ return [{x:W/2-150,y:MAP.clip.y+MAP.clip.h-110,w:3
 const B={get x(){ return W/2-740; },get y(){ return H/2-520; },w:1480,h:1040}, GREY='rgba(148,163,184,.55)', GOLD='rgba(232,192,122,.65)';
 function open(scene,o){ scene.showClans=false; scene.overlay={type:'build',b:o||{v:'top'}}; }
 function place(scene,o){ const bad=mayStart(scene.state,o); if (bad) return scene._flash(bad,'Cannot start'); scene.overlay=null; scene.selected=null; scene.mode='select'; scene._place=o; if (scene.cam.zoom<2){ const c=px(o.from||scene.state.generals[o.gid].location), q=scene._mapPx(); scene.cam.zoom=2.5; scene.cam.cx=q.x+c[0]*q.k; scene.cam.cy=q.y+c[1]*q.k; scene._clampCam(); } }
+/* コマンドの「砦を築く」。奉行を選ぶ窓をじかに開く */
+function openFort(scene){ const st=scene.state, bad=mayStart(st,{kind:'castle',scale:0}), g=builders(st); if (bad||!g.length) return scene._flash(bad||'遣わせる武将がいない（当主のほかに一人）','Cannot build a fort'); open(scene,{v:'plan',fort:1,scale:0,gid:g[0],page:0}); }
 const razable=st=>ownedProvinces(st,me(st)).filter(p=>getCastleClass(p)==='shijo');
 function buttons(scene){
   const st=scene.state, o=scene.overlay.b, gold=D(st).gold, bs=[], go=v=>()=>{ scene.overlay.b=v; }, close=()=>{ scene.overlay=null; scene._place=null; }, foot=(jp,en,fn,i=0)=>bs.push({x:B.x+B.w-300-i*300,y:B.y+B.h-104,w:260,h:76,jp,en,sz:28,ensz:15,accent:GREY,action:fn}), done=r=>{ if (r.bad) return scene._flash(r.bad,'Cannot start'); SFX.play('drums'); scene._save(); scene._buildHit={}; return r.w; };
@@ -226,8 +230,8 @@ function buttons(scene){
     [['城を築く','Build a castle',()=>{ const g=builders(st); if (!g.length) return scene._flash('遣わせる武将がいない（当主のほかに一人）','No general to send'); scene.overlay.b={v:'plan',scale:0,gid:g[0],page:0}; }],['街をつくる','Found a town',()=>{ scene.overlay.b={v:'town',from:scene.selected&&st.provinces[scene.selected]&&st.provinces[scene.selected].owner===me(st)?scene.selected:ownedProvinces(st,me(st))[0]}; }],['支城を壊す','Raze a branch castle',go({v:'raze',page:0})]].forEach((v,i)=>bs.push({x:B.x+60+i*460,y:B.y+140,w:440,h:120,jp:v[0],en:v[1],sz:38,ensz:20,accent:GOLD,action:v[2]}));
     rec(st).works.forEach((w,i)=>bs.push({x:B.x+B.w-326,y:B.y+383+i*170,w:240,h:84,jp:'様子を見る',en:'Watch',sz:27,ensz:15,accent:GOLD,action:go({v:'view',id:w.id})})); foot('閉じる','Close',close);
   } else if (o.v==='plan'){
-    SCALE.forEach((s,i)=>bs.push({x:B.x+60+i*460,y:B.y+120,w:440,h:210,_card:1,_noRender:true,_hitFirst:true,action:()=>{ o.scale=i; }})); const G=builders(st), N=8; G.slice(o.page*N,o.page*N+N).forEach((g,i)=>bs.push({x:B.x+60+(i%4)*342,y:B.y+410+Math.floor(i/4)*236,w:332,h:222,_card:1,_noRender:true,_hitFirst:true,action:()=>{ o.gid=g; }})); if (o.page>0) bs.push({x:B.x+60,y:B.y+B.h-104,w:150,h:76,jp:'前',en:'Prev',sz:26,ensz:14,action:()=>{ o.page--; }}); if ((o.page+1)*N<G.length) bs.push({x:B.x+220,y:B.y+B.h-104,w:150,h:76,jp:'次',en:'Next',sz:26,ensz:14,action:()=>{ o.page++; }});
-    foot('戻る','Back',go({v:'top'})); bs.push({x:B.x+B.w-800,y:B.y+B.h-104,w:480,h:76,jp:'地図で場所を選ぶ',en:'Choose the site',sz:30,ensz:16,accent:GOLD,on:G.includes(o.gid),action:()=>place(scene,{kind:'castle',scale:o.scale,gid:o.gid})});
+    if (!o.fort) SCALE.forEach((s,i)=>bs.push({x:B.x+60+i*460,y:B.y+120,w:440,h:210,_card:1,_noRender:true,_hitFirst:true,action:()=>{ o.scale=i; }})); const G=builders(st), N=8; G.slice(o.page*N,o.page*N+N).forEach((g,i)=>bs.push({x:B.x+60+(i%4)*342,y:B.y+410+Math.floor(i/4)*236,w:332,h:222,_card:1,_noRender:true,_hitFirst:true,action:()=>{ o.gid=g; }})); if (o.page>0) bs.push({x:B.x+60,y:B.y+B.h-104,w:150,h:76,jp:'前',en:'Prev',sz:26,ensz:14,action:()=>{ o.page--; }}); if ((o.page+1)*N<G.length) bs.push({x:B.x+220,y:B.y+B.h-104,w:150,h:76,jp:'次',en:'Next',sz:26,ensz:14,action:()=>{ o.page++; }});
+    o.fort?foot('閉じる','Close',close):foot('戻る','Back',go({v:'top'})); bs.push({x:B.x+B.w-800,y:B.y+B.h-104,w:480,h:76,jp:'地図で場所を選ぶ',en:'Choose the site',sz:30,ensz:16,accent:GOLD,on:G.includes(o.gid),action:()=>place(scene,{kind:'castle',scale:o.scale,gid:o.gid})});
   } else if (o.v==='town'){
     Object.keys(TOWN).forEach((k,i)=>bs.push({x:B.x+80+i*460,y:B.y+410,w:400,h:84,jp:'場所を選ぶ（'+TOWN_COST[1]+'貫）',en:'Choose the site',sz:27,ensz:15,accent:GOLD,on:gold>=TOWN_COST[1],action:()=>place(scene,{kind:'town',town:k,from:o.from})}));
     const own=ownedProvinces(st,me(st)), i=own.indexOf(o.from); if (own.length>1) bs.push({x:B.x+B.w-560,y:B.y+34,w:240,h:64,jp:'前の城',en:'Prev castle',sz:23,ensz:13,accent:GREY,action:()=>{ o.from=own[(i-1+own.length)%own.length]; }},{x:B.x+B.w-300,y:B.y+34,w:240,h:64,jp:'次の城',en:'Next castle',sz:23,ensz:13,accent:GREY,action:()=>{ o.from=own[(i+1)%own.length]; }});
@@ -258,7 +262,8 @@ function draw(ctx,scene){
     head('普請','Construction'); S('進んでいる普請（'+rec(st).works.length+' / '+MAX_WORKS+'）',B.x+60,B.y+302,30,'#e2e8f0',{weight:'bold'}); if (!rec(st).works.length) S('いま進めている普請はない',B.x+B.w/2,B.y+520,32,'#94a3b8',{align:'center'});
     rec(st).works.forEach((w,i)=>{ const y=B.y+350+i*170; card(ctx,B.x+60,y,B.w-120,150); ctx.save(); ctx.beginPath(); ctx.roundRect(B.x+74,y+12,210,126,10); ctx.clip(); ctx.fillStyle='#6f8450'; ctx.fillRect(B.x+74,y+12,210,126); const town=w.kind==='town'||w.kind==='grow', A=art(keyOf(w),town); site(ctx,keyOf(w),town,B.x+179,y+76,A?Math.min(196,112*A.w/A.h):190,shownP(scene,w),scene.t,{raze:w.kind==='raze'}); ctx.restore(); S(w.name+'　'+({castle:'築城・'+(SCALE[w.scale]||{}).jp,raze:'取り壊し',town:(TOWN[w.town]||{}).jp,grow:'町を広げる'}[w.kind]),B.x+310,y+18,34,'#f8efd8',{weight:'bold'}); S(stage(w)+'　あと'+left(w)+'か月'+(w.gid?'　奉行 '+gname(w.gid)+(w.lost?'（没）':''):''),B.x+310,y+66,26,'#cbd5e1'); bar(B.x+310,y+112,760,w.done/w.total,w.kind==='raze'?'#f0a08a':'#e8c07a'); }); purse();
   } else if (o.v==='plan'){
-    head('城を築く','Build a Castle'); SCALE.forEach((s,i)=>{ const x=B.x+60+i*460, y=B.y+120; card(ctx,x,y,440,210,o.scale===i); S(s.jp+' / '+s.en,x+24,y+20,36,'#f8e8c4',{weight:'bold'}); S(s.tip,x+24,y+72,24,'#cbd5e1'); S('費用 '+s.gold+'貫〜　工期 約'+s.m+'か月',x+24,y+112,26,'#fbbf24'); S('城Lv'+s.lv+'　兵'+s.men+'　石高'+s.kok,x+24,y+154,26,'#a7f3d0'); }); S('普請奉行を選ぶ（政治が高いほど早く仕上がる）',B.x+60,B.y+356,30,'#e2e8f0',{weight:'bold'});
+    if (o.fort) head('砦を築く','Build a Fort'); else head('城を築く','Build a Castle'); if (o.fort){ const s=SCALE[0], x=B.x+60, y=B.y+120; card(ctx,x,y,B.w-120,210,true); S('海の上でなければ、敵地でも遠国でも、地図の好きな所に築ける',x+30,y+24,32,'#f8e8c4',{weight:'bold'}); S('費用 '+s.gold+'貫〜　工期 約'+s.m+'か月（遠いほど着くまでに日がかかる）',x+30,y+84,27,'#fbbf24'); S('兵'+s.men+'　石高'+s.kok+'　城Lv'+s.lv+'　砦は'+MAX_FORTS+'まで。奉行がそのまま守将になる',x+30,y+134,27,'#a7f3d0'); }
+    else SCALE.forEach((s,i)=>{ const x=B.x+60+i*460, y=B.y+120; card(ctx,x,y,440,210,o.scale===i); S(s.jp+' / '+s.en,x+24,y+20,36,'#f8e8c4',{weight:'bold'}); S(s.tip,x+24,y+72,24,'#cbd5e1'); S('費用 '+s.gold+'貫〜　工期 約'+s.m+'か月',x+24,y+112,26,'#fbbf24'); S('城Lv'+s.lv+'　兵'+s.men+'　石高'+s.kok,x+24,y+154,26,'#a7f3d0'); }); S('普請奉行を選ぶ（政治が高いほど早く仕上がる）',B.x+60,B.y+356,30,'#e2e8f0',{weight:'bold'});
     builders(st).slice(o.page*8,o.page*8+8).forEach((g,i)=>{ const x=B.x+60+(i%4)*342, y=B.y+410+Math.floor(i/4)*236; card(ctx,x,y,332,222,o.gid===g); drawGeneralPortrait(ctx,g,x+14,y+14,132,{stroke:'rgba(243,207,154,.7)',lineWidth:2}); const n=gname(g); S(n,x+158,y+22,Math.min(30,164/n.length),'#f8efd8',{weight:'bold'}); S('政治 '+DATA.genById[g].stats.sei,x+158,y+66,27,'#a7f3d0'); S(Math.max(3,Math.round(SCALE[o.scale].m*(1.25-DATA.genById[g].stats.sei/200)))+'か月',x+158,y+104,27,'#fbbf24'); S('在城 '+nm(st.generals[g].location),x+16,y+168,24,'#94a3b8'); });
   } else if (o.v==='town'){
     head('街づくり','Found a Town'); S(nm(o.from)+'のもとに町をつくる',B.x+60,B.y+108,28,'#cbd5e1'); Object.entries(TOWN).forEach(([k,v],i)=>{ const x=B.x+60+i*460, y=B.y+154; card(ctx,x,y,440,360); ctx.save(); ctx.beginPath(); ctx.roundRect(x+16,y+14,408,120,10); ctx.clip(); ctx.fillStyle='#6f8450'; ctx.fillRect(x+16,y+14,408,120); site(ctx,townKey(k),true,x+220,y+76,k==='port'?166:230,1,0,{work:false}); ctx.restore(); S(v.jp+' / '+v.en,x+24,y+146,31,'#f8e8c4',{weight:'bold'}); S(v.tip,x+24,y+188,23,'#cbd5e1'); S(v.gain+'・'+TOWN_M[1]+'か月',x+24,y+219,23,'#a7f3d0'); });
@@ -276,5 +281,5 @@ function draw(ctx,scene){
 }
 /* 出来上がった城や町を、ほかの窓が閉じてから一つずつ見せる */
 function ask(scene){ const q=scene._buildDone; if (!q||!q.length||scene.overlay||scene.state.awaitingFinalize) return false; open(scene,{v:'view',w:q.shift()}); SFX.play('advice'); return true; }
-window.SengokuBuild={DIRS,PORT_W,seaDir,shore,portDir,townKey,SCALE,TOWN,TOWN_COST,GROUND,MAX_WORKS,MAX_CASTLES,sync,clear,refresh,rec,why,plan,start,stop,raze,razeWhy,razeCost,razable,grow,monthly,away,razing,builders,groundType,steep,coast,lanes,lanesKey,nearest,px,suggest,clean,site,art,shownP,target,drawMap,tap,toMap,placeButtons,open,buttons,draw,ask,get current(){ return current; }};
+window.SengokuBuild={DIRS,PORT_W,seaDir,shore,portDir,townKey,SCALE,TOWN,TOWN_COST,GROUND,MAX_WORKS,MAX_CASTLES,sync,clear,refresh,rec,why,plan,start,stop,raze,razeWhy,razeCost,razable,grow,monthly,away,razing,builders,groundType,steep,coast,lanes,lanesKey,nearest,px,suggest,clean,site,art,shownP,target,drawMap,tap,toMap,placeButtons,open,openFort,buttons,draw,ask,get current(){ return current; }};
 })();
