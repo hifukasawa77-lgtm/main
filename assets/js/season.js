@@ -53,52 +53,9 @@
         .map((c, i) => circle(c[0], c[1], c[2], i % 2 ? leaf2 : leaf)).join('') + (deco || '');
   }
 
-  function kadomatsu() {
-    const bamboo = (x, top) => rect(x, top, 26, 170 - top, '#3f9142', 3) +
-      path(`M${x} ${top + 24}L${x + 26} ${top}V${top + 6}L${x} ${top + 30}Z`, '#f3f0c9') +
-      `<ellipse cx="${x + 13}" cy="${top + 13}" rx="8" ry="17" fill="#d9e8a0" transform="rotate(46 ${x + 13} ${top + 13})"/>` +
-      rect(x, top + 62, 26, 4, '#2f6f33');
-    const pine = (x, y) => times(9, i => `<path d="M${x} ${y}l${Math.cos(Math.PI + i * Math.PI / 8) * 34} ${Math.sin(Math.PI + i * Math.PI / 8) * 34}" stroke="#14532d" stroke-width="4" stroke-linecap="round"/>`);
-    return pine(48, 118) + pine(152, 118) + bamboo(72, 52) + bamboo(102, 14) + bamboo(132, 70) + pine(58, 160) + pine(146, 162) +
-      flower(62, 150, 11, '#ffffff', '#facc15') + flower(142, 146, 11, '#ef4444', '#facc15') + flower(122, 166, 9, '#fda4af', '#facc15') +
-      path('M50 160H160L150 232H60Z', '#d9a441') + times(10, i => rect(56 + i * 10, 162, 3, 68, '#b7822d')) +
-      rect(50, 176, 110, 9, '#b91c1c', 3) + rect(56, 208, 98, 9, '#b91c1c', 3);
-  }
-
-  function sheep() {
-    const wool = [[62, 110, 30], [92, 94, 34], [126, 96, 32], [150, 118, 28], [128, 140, 30], [94, 144, 32], [64, 136, 28], [102, 118, 40]];
-    return rect(70, 150, 12, 44, '#57413a', 5) + rect(126, 150, 12, 44, '#57413a', 5) +
-      wool.map(c => circle(c[0], c[1], c[2] + 3, '#e7d9c4')).join('') + wool.map(c => circle(c[0], c[1], c[2], '#fffaf0')).join('') +
-      `<ellipse cx="72" cy="96" rx="27" ry="31" fill="#f6d9c0"/>` +
-      path('M50 78C22 64 20 104 44 104C56 102 54 88 44 90', 'none', 'stroke="#b7822d" stroke-width="10" stroke-linecap="round"') +
-      path('M94 78C122 64 124 104 100 104C88 102 90 88 100 90', 'none', 'stroke="#b7822d" stroke-width="10" stroke-linecap="round"') +
-      circle(72, 68, 14, '#fffaf0') + path('M58 94q5-6 10 0M78 94q5-6 10 0M67 108q5 5 10 0', 'none', 'stroke="#57413a" stroke-width="3" stroke-linecap="round"') +
-      circle(56, 106, 5, '#fda4af') + circle(88, 106, 5, '#fda4af') + rect(78, 128, 48, 24, '#b91c1c', 4) +
-      `<text x="102" y="146" text-anchor="middle" font-size="18" font-weight="900" fill="#fde68a">賀正</text>`;
-  }
-
-  function kite(x, y, color, mark) {
-    return path(`M${x} ${y + 62}q-14 26 6 44t-4 40`, 'none', 'stroke="#fff7ed" stroke-width="2"') +
-      rect(x - 24, y, 48, 62, '#fff7ed', 3) + rect(x - 18, y + 6, 36, 50, color, 2) +
-      `<text x="${x}" y="${y + 41}" text-anchor="middle" font-size="26" font-weight="900" fill="#fff">${mark}</text>`;
-  }
-
   const ART = {
-    newyear() {
-      const rays = times(24, i => path('M600 196L560 -260H640Z', '#fde68a', `opacity=".16" transform="rotate(${i * 15} 600 196)"`));
-      const waves = times(3, row => times(22, i => {
-        const x = i * 60 + (row % 2) * 30, y = 236 + row * 14;
-        return [28, 20, 12].map((r, k) => circle(x, y, r, k % 2 ? '#fef3c7' : '#1d4e89', 'stroke="#fef3c7" stroke-width="1.5"')).join('');
-      }));
-      const cloud = (x, y) => rect(x, y, 170, 14, '#fff7ed', 7) + rect(x + 40, y + 12, 190, 14, '#fff7ed', 7);
-      return scene(rays + circle(600, 176, 70, '#ef4444', 'stroke="#fde68a" stroke-width="6"') +
-        path('M350 250L548 138Q600 118 652 138L850 250Z', '#33528a') +
-        path('M517 156L548 138Q600 118 652 138L683 156L662 166L642 150L620 170L598 152L576 170L556 152L538 166Z', '#ffffff') +
-        cloud(180, 190) + cloud(820, 178) + waves + kite(255, 40, '#dc2626', '福') + kite(945, 26, '#1d4ed8', '寿')) +
-        svg('season-side season-left', '0 0 210 232', kadomatsu()) +
-        svg('season-side season-right', '0 0 210 232', kadomatsu()) +
-        svg('season-mascot', '20 30 170 170', sheep());
-    },
+    // お正月だけは描き込んだ絵（scripts/bake-season-newyear.mjs で焼く）
+    newyear: () => ['sky', 'left', 'right'].map(k => `<img class="season-img season-img-${k}" src="assets/season/newyear-${k}.webp?v=202701c" alt="" decoding="async">`).join(''),
     setsubun: () => scene(hills('#c4b5a0', '#8d7b68')) +
       svg('season-side season-left', '0 0 210 232', path('M62 70l12-40 20 36M118 66l22-36 8 44', '#facc15') + circle(105, 112, 58, '#ef4444') +
         times(7, i => circle(54 + i * 17, 66 + (i % 2) * 6, 14, '#3f2d20')) + circle(86, 108, 7, '#1c1917') + circle(126, 108, 7, '#1c1917') +
