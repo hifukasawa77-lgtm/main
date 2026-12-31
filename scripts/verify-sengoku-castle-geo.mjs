@@ -41,6 +41,16 @@ async function run(inj) {
   say(2, g.key.join() === 'mapPalaceNijo,mapPalaceNijo,mapCastleHirajiro' && g.pal && g.pal[0] > 900, '二条御所は城ではなく御殿の絵で描かれる', JSON.stringify([g.key, g.pal]));
   say(2, g.town && g.grid && g.grid[0] >= 1 && g.grid[1] >= 2, '京に、縦横の通りで区切った碁盤の目の町がある', JSON.stringify(g.grid)); say(2, g.gap && g.gap.every(v => v && Math.abs(v[0]) < .05 && Math.abs(v[1] + .01) < .06 && v[2] < .5), '御殿が町のまん中の空き地に収まる', JSON.stringify(g.gap)); { const b1 = g.mt[0].filter(v => v.m.some(m => m > .2)), b2 = g.mt[1].filter(v => v.m.some(m => m < .3)); say(4, !b1.length && !b2.length, `実際の平野 ${FLAT.length} か所が平地で、山地 ${HILL.length} か所は山のまま`, [...b1, ...b2].map(v => v.n + v.m).join(' ')); } say(3, !errs.length, 'ページのエラーが無い', errs.join().slice(0, 200)); await p.close(); return res;
 }
-let bad = 0; if (!process.argv.includes('--inject')) { for (const r of await run()) { if (!r.ok) bad++; console.log((r.ok ? '✓ ' : '✗ ') + r.n + ' ' + r.t + (r.d ? '  ' + r.d : '')); } console.log(bad ? `不合格 ${bad}件` : 'すべて合格'); }
-else { for (const i of INJECT) { const n = (await run(i)).filter(r => !r.ok).map(r => r.n), ok = n.includes(i[3]); if (!ok) bad++; console.log((ok ? '✓ 検出 ' : '✗ 見逃し ') + i[0] + ' → ' + (n.join() || 'なし')); } console.log(bad ? `見逃し ${bad}件` : 'すべて合格'); }
+/* 6. 同梱CSVを取得できない端末: 前の版の控えは今の位置と種類へ直り、今の版で利用者が動かした城はそのまま残る（2026-12-31 春日山城が昔の位置＝平野の中へ戻っていた） */
+async function offline(broken) {
+  const out = [], html = fs.readFileSync(path.join(ROOT, 'sengoku.html'), 'utf8'), csv = fs.readFileSync(path.join(ROOT, 'siro_ichi.csv'), 'utf8'), old = csv.replace('10,874,392,本城,特別', '10,890,388,本城,平城'); if (old === csv) throw new Error('春日山城の行が変わった: 検査6を直す');
+  await Promise.all([false, true].map(async mine => {
+    const c = await browser.newContext(), p = await c.newPage(); await p.route('**/siro_ichi.csv', r => r.abort()); if (broken) await p.route('**/sengoku.html', r => r.fulfill({ body: html.replace('let stale=true;', 'let stale=false;').replace('stale=localStorage', 'localStorage'), contentType: 'text/html' }));
+    const open = () => p.goto(base + '/sengoku.html').then(() => p.waitForFunction(() => typeof game !== 'undefined' && game.scene && game.scene.constructor.name === 'TitleScene', null, { timeout: 90000 }));
+    await open(); await p.evaluate(([v, mine]) => { if (mine) saveCastlePositionCsvToLocal(v); else { localStorage.setItem(CASTLE_POS_CSV_STORE, v); localStorage.removeItem(CASTLE_POS_SEED_STORE); } }, [old, mine]); await open();
+    const x = await p.evaluate(() => CASTLE_POS_OVERRIDES.echigo.x + CASTLE_META_OVERRIDES.echigo.castleType); out.push({ mine, x, ok: x === (mine ? '890hirajiro' : '874special') }); await c.close();
+  })); return out;
+}
+let bad = 0; if (!process.argv.includes('--inject')) { const F = await offline(), f = F.every(v => v.ok); if (!f) bad++; console.log((f ? '✓ ' : '✗ ') + '6 CSVを取得できない端末でも、前の版の控えは今の配置へ直り、利用者が動かした城は残る  ' + JSON.stringify(F)); for (const r of await run()) { if (!r.ok) bad++; console.log((r.ok ? '✓ ' : '✗ ') + r.n + ' ' + r.t + (r.d ? '  ' + r.d : '')); } console.log(bad ? `不合格 ${bad}件` : 'すべて合格'); }
+else { { const ok = (await offline(true)).some(v => !v.ok); if (!ok) bad++; console.log((ok ? '✓ 検出 ' : '✗ 見逃し ') + '古い控えをそのまま使う → 6'); } for (const i of INJECT) { const n = (await run(i)).filter(r => !r.ok).map(r => r.n), ok = n.includes(i[3]); if (!ok) bad++; console.log((ok ? '✓ 検出 ' : '✗ 見逃し ') + i[0] + ' → ' + (n.join() || 'なし')); } console.log(bad ? `見逃し ${bad}件` : 'すべて合格'); }
 await browser.close(); server.close(); process.exit(bad ? 1 : 0);

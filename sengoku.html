@@ -1638,7 +1638,7 @@
 <script src="assets/js/sengoku-lakes.js?v=1"></script>
 <script src="assets/js/sengoku-build.js?v=5"></script>
 <script src="assets/js/sengoku-territory.js?v=3"></script>
-<script src="assets/js/sengoku-mapui.js?v=5"></script>
+<script src="assets/js/sengoku-mapui.js?v=6"></script>
 <script src="assets/js/sengoku-fete.js?v=2"></script>
 <script src="assets/js/sengoku-keiryaku.js?v=1"></script>
 <script src="assets/js/sengoku-cinema.js?v=2"></script>
@@ -2295,6 +2295,8 @@ const MAP_FORCE_FACILITY_ZOOM_THRESHOLD=zoomFromPct(150);  // 150%以上: 武装
 const MAP_CASTLE_GRAPHIC_ZOOM_THRESHOLD=zoomFromPct(250);  // 250%以上: アセットの城グラフィック、249%以下は家紋マークを表示
 const MAP_SITE_GRAPHIC_ZOOM_THRESHOLD=zoomFromPct(250);    // 250%以上: 武装勢力・施設のグラフィックを表示
 const CASTLE_POS_CSV_STORE = 'sengokuCastlePositionCsv:v1';
+const CASTLE_POS_SEED_STORE = 'sengokuCastlePositionSeed:v1'; // 控えを保存したときの、同梱CSVの版
+function castleSeedStamp(){ let h=7; for (const c of CASTLE_POS_SEED_CSV) h=(h*31+c.charCodeAt(0))>>>0; return String(h); }
 // HTML埋め込みシードCSV（siro_ichi.csvが取得できない場合のフォールバック）
 const CASTLE_POS_SEED_CSV = `城名,国名,シナリオ1(大名),シナリオ2(大名),シナリオ3(大名),シナリオ4(大名),シナリオ5(大名),シナリオ6(大名),シナリオ7(大名),シナリオ8(大名),城LV,X城の配置位置の座標,城の配置位置のY座標,城区分,城の種類
 米沢城,羽前,伊達,伊達,伊達,伊達,伊達,伊達,伊達,伊達,5,1057,360,本城,平城
@@ -2508,8 +2510,8 @@ function buildCastlePositionCsv(state){
   });
   return lines.join('\r\n') + '\r\n';
 }
-function saveCastlePositionCsvToLocal(csv){
-  try { localStorage.setItem(CASTLE_POS_CSV_STORE, csv); } catch (_) {}
+function saveCastlePositionCsvToLocal(csv, repairOnly){
+  try { localStorage.setItem(CASTLE_POS_CSV_STORE, csv); if (!repairOnly) localStorage.setItem(CASTLE_POS_SEED_STORE, castleSeedStamp()); } catch (_) {}
 }
 // CSVファイル（siro_ichi.csv）をダウンロード出力する
 function downloadCastlePositionCsv(csv){
@@ -2782,18 +2784,21 @@ async function loadCastlePositionsFromCsv(){
     if (!fromSeed){
       // ローカルCSVの追加城・設定は残し、旧版の同梱座標だけを更新。
       const seed=new Map(parseCastlePositionCsv(CASTLE_POS_SEED_CSV).map(r=>[r.castleName,r]));
+      // 控えが今の同梱CSVより前のものなら、同梱の城は位置と種類を今のものへ直す。
+      // 直さないと、CSVを取得できなかった端末で、春日山城が昔の位置（平野の中）へ戻る。
+      let stale=true; try { stale=localStorage.getItem(CASTLE_POS_SEED_STORE)!==castleSeedStamp(); } catch (_) {}
       for (const r of rows){
         const current=seed.get(r.castleName);
-        if (current && (r.castleName==='館山城' || !isLandWorldAtCastleRow(r))){
-          r.x=current.x; r.y=current.y;
-        }
+        if (!current) continue;
+        if (stale || r.castleName==='館山城' || !isLandWorldAtCastleRow(r)){ r.x=current.x; r.y=current.y; }
+        if (stale){ r.castleType=current.castleType; r.castleClass=current.castleClass; }
       }
     }
     // 端末の控えは、今回使わなくても（同梱CSVを読めた起動でも）必ず直す。直さずに「修復済み」とすると、
     // 次に同梱CSVを取れなかった起動で汚れた控えがそのまま読まれる
     let kept=null; try { kept=localStorage.getItem(CASTLE_POS_CSV_STORE)||null; } catch(_){}
     const keptRows=kept?(fromSeed?parseCastlePositionCsv(kept):rows):[];
-    if (repairPollutedCastleOwners(keptRows) && kept) saveCastlePositionCsvToLocal(rewriteCsvOwners(kept, keptRows));
+    if (repairPollutedCastleOwners(keptRows) && kept) saveCastlePositionCsvToLocal(rewriteCsvOwners(kept, keptRows), true);
     integrateSiroIchiCsvRows(rows);
     return applyCastlePositionCsvRows(rows, false, fromSeed);
   } catch (_) { return 0; }
@@ -8402,7 +8407,7 @@ const MAP_CASTLE_ASSET_BY_TYPE = {
 // 館(mapCastleYakata)は2026-08-03に黒縁修正で建物いっぱいにトリミングし直したため、
 // 相対的に大きく見えるようになった分をさらに縮小する（深澤要望 2026-08-03: 一回り小さくしたい）。
 // 平山城の絵は、裾を地面へ溶かす分だけ周りを広げてある（478→640画素）ので、0.8×640/478。城の大きさは変わらない。
-const CASTLE_ASSET_SIZE_MULT = { mapCastleHirajiro:0.8, mapCastleHirayamajiro:1.07, mapCastleYakata:0.62, mapSiteCastle:0.8, mapPalaceNijo:0.68, mapCastleKasugayama:2.4, mapCastleYama1:1.55, mapCastleYama2:1.55, mapCastleYama3:1.55, mapCastleEdo:1.3 }; // 山城は裾の森まで描いてあるので大きめ
+const CASTLE_ASSET_SIZE_MULT = { mapCastleHirajiro:0.8, mapCastleHirayamajiro:1.07, mapCastleYakata:0.62, mapSiteCastle:0.8, mapPalaceNijo:0.68, mapCastleKasugayama:1.6, mapCastleYama1:1.55, mapCastleYama2:1.55, mapCastleYama3:1.55, mapCastleEdo:1.3 }; // 山城は裾の森まで描いてあるので大きめ
 function mapCastleAssetKey(castleType, castleName){
   if ((castleName||'').includes('小田原城')) return 'mapCastleOdawara';
   if (/^二条(御所|城)$/.test(castleName||'')) return 'mapPalaceNijo'; // 将軍の御殿
@@ -14862,7 +14867,7 @@ class MapScene extends GameKit.Scene {
   _networkLayer(){
     const N=window.SENGOKU_NETWORK, im=ASSETS.img.map;
     if (!N || !mapImageReady()) return null;
-    const w=MAP.world, k=w.w/N.w, y0=w.y+(w.h-(im.naturalHeight||im.height)*w.w/(im.naturalWidth||im.width))/2, key=[w.x,y0,k,!!(window.SengokuMapGL&&window.SengokuMapGL.ready),SengokuBuild.lanesKey(this.state)].join();
+    let spur; const w=MAP.world, k=w.w/N.w, y0=w.y+(w.h-(im.naturalHeight||im.height)*w.w/(im.naturalWidth||im.width))/2, key=[w.x,y0,k,!!(window.SengokuMapGL&&window.SengokuMapGL.ready),SengokuBuild.lanesKey(this.state),(spur=SengokuHamlets.spurs(this)).key].join();
     if (this._netLayer && this._netLayer.key===key) return this._netLayer;
     const conv=(o)=>{
       const path=new Path2D(), short=!(window.SengokuMapGL&&window.SengokuMapGL.ready)&&o.e; // GPUで海を重ねられない端末では、海の手前で線を止める
@@ -14870,7 +14875,7 @@ class MapScene extends GameKit.Scene {
       let x0=1e9,y1=-1e9,x1=-1e9,yy=1e9; pts.forEach(p=>{ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); yy=Math.min(yy,p[1]); y1=Math.max(y1,p[1]); });
       return {o, path, pts, box:[x0,yy,x1,y1]};
     };
-    return this._netLayer={key, rivers:N.rivers.map(conv), roads:N.roads.map(conv), sea:(N.sea||[]).concat(SengokuBuild.lanes(this.state)).map(conv)};
+    return this._netLayer={key, rivers:N.rivers.map(conv), roads:N.roads.filter(r=>!r.spur||!spur.off.has(r.spur)).concat(spur.more).map(conv) /* 城から街道への道も */, sea:(N.sea||[]).concat(SengokuBuild.lanes(this.state)).map(conv)};
   }
   // 見えている線だけを、画面座標の1本の Path2D にまとめる（描く層ごとに stroke を1回で済ませる）
   _networkPath(list){
@@ -14977,7 +14982,7 @@ class MapScene extends GameKit.Scene {
     }
     const f=this._networkPath(L.roads.filter(r=>r.o.k===9));
     if (f){ ctx.strokeStyle='rgba(240,232,206,0.85)'; ctx.lineWidth=clamp(z*0.3,1.2,4); ctx.setLineDash([clamp(z,3,10),clamp(z,3,10)]); ctx.stroke(f); ctx.setLineDash([]); }
-    if (z>=3.2) this._networkNames(ctx, L.roads.filter(r=>r.o.k===1||(r.o.k===2&&z>=5)), '#f2dcae', 250);
+    if (z>=3.2) this._networkNames(ctx, L.roads.filter(r=>r.o.ja&&(r.o.k===1||(r.o.k===2&&z>=5))), '#f2dcae', 250);
     ctx.restore();
   }
   _drawRoads(ctx){
