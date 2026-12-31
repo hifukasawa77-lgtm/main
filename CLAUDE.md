@@ -222,6 +222,7 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
   変えたら `node scripts/bake-sengoku-map.mjs` → `bake-sengoku-relief.mjs` → `bake-sengoku-hamlets.mjs` の順に焼き、`terrain-*.webp?v=` を上げる。海ぎわで山らしさを急に変えると、圧縮のにじみで**例外も出ずに海岸線が動く**（館山に細い水の帯ができた）。
 - **湖の形と名は `assets/js/sengoku-lakes.js`**（諏訪湖・浜名湖・富士五湖など、もとの絵に無い湖は `bake-sengoku-map.mjs` が同じ形で水面を焼く）。形を変えたら map → relief → hamlets の順に焼き直す（忘れると、名だけが山の上に浮く）。**村の数は置ける数の7割**（`sengoku-hamlets.js` の `KEEP`。2026-12-29 深澤指示）。
 - **戦国でブラウザの `confirm` / `alert` / `prompt` を使わない**。Android では出た瞬間に全画面が解けて縦画面へ戻る。`SengokuAsk`（`assets/js/sengoku-ask.js`）の confirm / alert / input / copy を使う（結果は関数で受ける）。検査は `node scripts/verify-sengoku-ask.mjs`。
+- **スマホの軽さ**: タッチ端末は `RENDER`（sengoku.html）が画布を 1920→1600→1280 と減らす（座標は W×H のまま。`canvas.width` を座標として使わない）。海陸の判定 `mapImageLandWorld` は画素を一度だけまとめて読む（1点ずつ `getImageData` しない）。顔・合戦・出来事の絵はスマホでは先読みせず `ASSETS.img` を触ったときに取る。検査は `node scripts/verify-sengoku-mobile.mjs`。
 - **日本地図の広さは `MAP_SPREAD`（sengoku.html。2026-12-31 に1.2倍）**。拡大率(%)とカメラ zoom の換算に掛けるだけで、座標・CSV・端末の保存は変わらない。城・施設の絵は画面上の大きさが変わらず、村や町は地図といっしょに広がる。zoom の生の数値で閾値を書かない（`zoomFromPct()` を使う）。
 - **京の名所（金閣寺・大文字・清水寺・伏見稲荷）は `assets/js/sengoku-meisho.js`**。碁盤の目の町の**外**に、実際の方角どおりに置く（町の中には描かない）。位置は京からの差なので、二条御所を動かすとついてくる。絵は `bake-sengoku-scenes.mjs lm-kinkaku` など、大の字の火は8月だけ。検査は `verify-sengoku-landmarks.mjs` の6番。
 - **京は碁盤の目の町、二条御所は御殿の絵**。町は縦6・横6で、`node scripts/bake-sengoku-scenes.mjs kyo`、御殿は `python3 scripts/bake-sengoku-kyoto.py palace`（要 bpy）で焼き直す。

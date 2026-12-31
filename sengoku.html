@@ -2926,12 +2926,12 @@ function setCanvasViewportMode(mode){
 function canvasLocalFromPointerEvent(e){
   const r=canvas.getBoundingClientRect();
   const p=e.touches ? e.touches[0] : e;
-  return {x:((p.clientX-r.left)/r.width)*canvas.width, y:((p.clientY-r.top)/r.height)*canvas.height};
+  return {x:((p.clientX-r.left)/r.width)*W, y:((p.clientY-r.top)/r.height)*H};
 }
 function clientPoint(e){ const p=e.touches ? e.touches[0] : e; return {x:p.clientX, y:p.clientY}; }
 function clientToCanvasXY(clientX, clientY){
   const r=canvas.getBoundingClientRect();
-  return {x:((clientX-r.left)/r.width)*canvas.width, y:((clientY-r.top)/r.height)*canvas.height};
+  return {x:((clientX-r.left)/r.width)*W, y:((clientY-r.top)/r.height)*H};
 }
 function canStartMapPan(e){
   if (!MAP_PAN.enabled) return false;
@@ -2959,6 +2959,15 @@ canvas.addEventListener('touchstart', startMapPan, {passive:false});
 window.addEventListener('touchmove', moveMapPan, {passive:false});
 window.addEventListener('touchend', endMapPan);
 const game = new GameKit.Engine(canvas, { width: W, height: H });
+/* スマホの画面は 2560x1440 も要らない。座標（W×H）はそのままに、実際に塗る画素だけを減らす。
+   それでもコマ落ちが続く端末では、もう一段ずつ下げる（上げ直しはしない）。PC は 2560x1440 のまま。 */
+const RENDER_STEPS=[1920,1600,1280];
+const RENDER={ step:-1, gaps:[], last:0, hold:0,
+  set(i){ const w=RENDER_STEPS[i], h=Math.round(w*H/W); this.step=i; this.gaps.length=0; canvas.dataset.logicalWidth=W; canvas.dataset.logicalHeight=H; canvas.width=w; canvas.height=h; game.ctx.setTransform(w/W,0,0,h/H,0,0); },
+  /* 地図を開いてしばらくしてからの60コマの中央の間隔で決める（読み込みの一瞬の引っかかりでは下げない） */
+  tick(now){ if (this.step<0 || this.step>=RENDER_STEPS.length-1) return; const d=now-this.last; this.last=now; if (d>400 || document.hidden){ this.hold=now+3000; this.gaps.length=0; return; } if (now<this.hold) return;
+    this.gaps.push(d); if (this.gaps.length<60) return; const m=this.gaps.sort((a,b)=>a-b)[30]; this.gaps.length=0; if (m>30){ this.set(this.step+1); this.hold=now+3000; } } };
+if (IS_TOUCH) RENDER.set(0);
 const save = new GameKit.Save('sengoku');
 const SAVE_VERSION = 2;
 const SAVE_SLOT_COUNT = 3;
@@ -6026,7 +6035,7 @@ function landMaskBits(){
   LAND_MASK._bits=u; return u;
 }
 // ワールド座標（=ズーム前のクリップ画面座標）が陸地かどうか
-const MAP_LAND_SAMPLE = { img:null, canvas:null, ctx:null, tainted:false };
+const MAP_LAND_SAMPLE = { img:null, data:null, memo:null, tainted:false };
 function mapImageLandWorld(wx, wy){
   const img = ASSETS.img.map;
   const iw = img && (img.naturalWidth || img.width), ih = img && (img.naturalHeight || img.height);
@@ -6036,7 +6045,8 @@ function mapImageLandWorld(wx, wy){
       const cnv = document.createElement('canvas'); cnv.width = iw; cnv.height = ih;
       const ctx = cnv.getContext('2d', {willReadFrequently:true});
       ctx.drawImage(img, 0, 0);
-      MAP_LAND_SAMPLE.img = img; MAP_LAND_SAMPLE.canvas = cnv; MAP_LAND_SAMPLE.ctx = ctx;
+      // 画素は一度にまとめて読む。1点ずつ getImageData すると城の名札の配置だけで数万回呼ばれ、0.5秒ごとに画面が止まる
+      MAP_LAND_SAMPLE.img = img; MAP_LAND_SAMPLE.data = ctx.getImageData(0, 0, iw, ih).data; MAP_LAND_SAMPLE.memo = new Uint8Array(iw*ih);
     }
     const c=MAP.world || MAP.clip;
     if (wx<c.x || wx>c.x+c.w || wy<c.y || wy>c.y+c.h) return false;
@@ -6047,19 +6057,20 @@ function mapImageLandWorld(wx, wy){
     const sx = (iw-sw)/2, sy = (ih-sh)/2;
     const ix = Math.floor(clamp(sx + (wx-c.x)/c.w*sw, 0, iw-1));
     const iy = Math.floor(clamp(sy + (wy-c.y)/c.h*sh, 0, ih-1));
+    const D=MAP_LAND_SAMPLE.data, memo=MAP_LAND_SAMPLE.memo, at=iy*iw+ix; if (memo[at]) return memo[at]===1;
     let r=0,g=0,b=0,n=0;
     for (let dy=-2; dy<=2; dy+=2){
       for (let dx=-2; dx<=2; dx+=2){
         const px=clamp(ix+dx,0,iw-1), py=clamp(iy+dy,0,ih-1);
-        const d=MAP_LAND_SAMPLE.ctx.getImageData(px, py, 1, 1).data;
-        r+=d[0]; g+=d[1]; b+=d[2]; n++;
+        const o=(py*iw+px)*4;
+        r+=D[o]; g+=D[o+1]; b+=D[o+2]; n++;
       }
     }
     r/=n; g/=n; b/=n;
     const blueWater = b>58 && b>g*1.08 && b>r*1.32;
     const cyanWater = b>76 && g>62 && r<82 && b>r*1.45;
     const deepWater = b>44 && g>32 && r<46 && b>g*1.02;
-    return !(blueWater || cyanWater || deepWater);
+    const land=!(blueWater || cyanWater || deepWater); memo[at]=land?1:2; return land;
   } catch (_) {
     MAP_LAND_SAMPLE.tainted = true;
     return null;
@@ -6158,6 +6169,9 @@ function loadImagesIntoAssets(map){
 // 実際の表示順はプレイヤーの進行で変わるため、この並びは「何も要求が無いときの既定順」でしかない。
 function preloadDeferredAssets(map, soon, later){
   loadImagesIntoAssets(map);
+  // スマホでは約90MBの絵を全部は先読みしない。どの画面でも使うものだけ先に取り、
+  // 顔・出来事・合戦・攻城の絵は、その画面を開いたとき（ASSETS.img を触ったとき）に最優先で取る。
+  if (IS_TOUCH){ const all={...soon,...later}; loadImagesIntoAssets(Object.fromEntries(Object.entries(all).filter(([k])=>/^(kamon|extraKamon|command|unit)/.test(k)))); return; }
   loadImagesIntoAssets(soon);
   loadImagesIntoAssets(later);
 }
@@ -14687,6 +14701,7 @@ class MapScene extends GameKit.Scene {
 
   /* ---- 描画 ---- */
   draw(ctx, game){
+    RENDER.tick(performance.now());
     // モーダル（外交パネル／オーバーレイ）表示中は左上の固定HTMLボタンを隠す（CSSで制御）。
     // 誤タップによる全画面解除＝「画面が固まる」現象と、題字・タブへの被りを防ぐ。
     if (typeof document!=='undefined') document.body.classList.toggle('canvas-modal-open', !!(this.showClans || this.overlay));
