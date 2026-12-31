@@ -95,7 +95,7 @@ const results = await page.evaluate(() => {
   };
 
   const targets = [];
-  for (const t of ['hirajiro', 'yamajiro', 'hirayamajiro', 'umajiro']) {
+  for (const t of ['hirajiro', 'yamajiro', 'hirayamajiro', 'umajiro', 'toride']) {
     targets.push({ id: t, source: 'CASTLE_HEX_LAYOUTS', spec: castleSpecFor(t, 'siege' + t[0].toUpperCase() + t.slice(1)).spec });
   }
   for (const [key, keep] of Object.entries(SPECIAL_CASTLE_KEEP_HEX)) {
@@ -151,7 +151,7 @@ async function runBattles(pg) {
     const st = buildGameState(1560, 'date', 'normal'), ms = new MapScene(st);
     const quiet = { audio: new Proxy({}, { get: () => () => {} }), changeScene() {}, input: { pointer: {} } };
     const keepKey = battlefieldKeyForContext, keepImg = siegeImageKeyFor, out = [];
-    const TYPES = { siegeHirajiro: 'hirajiro', siegeYamajiro: 'yamajiro', siegeHirayamajiro: 'hirayamajiro', siegeUmajiro: 'umajiro' };
+    const TYPES = { siegeHirajiro: 'hirajiro', siegeYamajiro: 'yamajiro', siegeHirayamajiro: 'hirayamajiro', siegeUmajiro: 'umajiro', siegeToride: 'toride' };
     const jobs = Object.keys(FIELD_HEX_LAYOUTS).map(k => ['field', k]).concat(Object.keys(CASTLE_TERRAIN_MASK).map(k => ['siege', k]));
     for (const [kind, key] of jobs) {
       const bad = new Set();

@@ -58,7 +58,7 @@ for (const m of src.matchAll(/(siege[A-Za-z]+):\s*'(assets\/[^']+)'/g)) fileByKe
 // 城タイプ別4種は CASTLE_HEX_LAYOUTS、特別城35種は トレース済み→無ければ生成リング を初期値にする
 const castles = [];
 for (const [type, key] of [['hirajiro', 'siegeHirajiro'], ['yamajiro', 'siegeYamajiro'],
-  ['hirayamajiro', 'siegeHirayamajiro'], ['umajiro', 'siegeUmajiro']]) {
+  ['hirayamajiro', 'siegeHirayamajiro'], ['umajiro', 'siegeUmajiro'], ['toride', 'siegeToride']]) {
   if (fileByKey[key]) castles.push({ id: key, label: `城タイプ: ${type}`, file: fileByKey[key], layout: CASTLE_HEX_LAYOUTS[type], done: true });
 }
 for (const [key, keep] of Object.entries(KEEPS)) {

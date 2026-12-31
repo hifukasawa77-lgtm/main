@@ -29,7 +29,7 @@ const input = JSON.parse(fs.readFileSync(path.resolve(jsonPath), 'utf8'));
 const KINDS = ['keep', 'gate', 'yagura', 'palisade', 'wall', 'stonewall', 'earthwork', 'drymoat', 'moat'];
 const PASSABILITY = { moat: 'blocked', gate: 'breakable', palisade: 'breakable', wall: 'breakable', stonewall: 'breakable', earthwork: 'breakable', yagura: 'breakable', drymoat: 'open', keep: 'open' };
 // 城タイプ別レイアウトの画像キー → CASTLE_HEX_LAYOUTS のキー
-const TYPE_BY_KEY = { siegeHirajiro: 'hirajiro', siegeYamajiro: 'yamajiro', siegeHirayamajiro: 'hirayamajiro', siegeUmajiro: 'umajiro' };
+const TYPE_BY_KEY = { siegeHirajiro: 'hirajiro', siegeYamajiro: 'yamajiro', siegeHirayamajiro: 'hirayamajiro', siegeUmajiro: 'umajiro', siegeToride: 'toride' };
 
 /* ---------- 入力の検証（壊れたデータを sengoku.html へ入れない） ---------- */
 const problems = [];

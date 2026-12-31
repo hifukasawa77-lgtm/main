@@ -10,14 +10,15 @@ const FROM=150, JOKA=13.5, CELL=2.35 /* 町家一枠の幅（画素） */, MURA=
 /* ---- 城の絵 ---- 石垣と天守の城は安土のころから。山の上の城は、峰を削った土の城の絵にする */
 const PEAK=/^(七尾|岩殿|観音寺|月山富田|吉田郡山|小谷|岩村|稲葉山|岐阜)城$/, YAMA=['mapCastleYama1','mapCastleYama2','mapCastleYama3'];
 function castleKey(type,name){
+  if (type==='toride') return 'mapCastleToride'; // 普請でつくった砦
   const n=String(name||''); if (/^江戸城/.test(n)) return 'mapCastleEdo'; if (/^春日山城/.test(n)) return 'mapCastleKasugayama';
   return type==='yamajiro'||PEAK.test(n)?YAMA[hash(n)%3]:null;
 }
 
 /* 絵の頂が中心からどれだけ上か（絵の半分の高さに対する割合）。名札は頂より上に置く */
-const CREST={mapCastleKasugayama:.94,mapCastleYama1:.76,mapCastleYama2:.74,mapCastleYama3:.76,mapCastleEdo:.5};
+const CREST={mapCastleKasugayama:.94,mapCastleYama1:.76,mapCastleYama2:.74,mapCastleYama3:.76,mapCastleEdo:.5,mapCastleToride:.93};
 /* 絵の縦の縮め（sy）と、下へのずらし（down。絵の幅に対する割合）。山頂が海へ出ないように */
-const FLAT={sy:1/1.5,down:0}, LAY={mapCastleKasugayama:{sy:1/1.5,down:.045},mapCastleYama1:FLAT,mapCastleYama2:FLAT,mapCastleYama3:FLAT};
+const FLAT={sy:1/1.5,down:0}, LAY={mapCastleKasugayama:{sy:1/1.5,down:.045},mapCastleYama1:FLAT,mapCastleYama2:FLAT,mapCastleYama3:FLAT,mapCastleToride:FLAT};
 const crest=(type,name,gm)=>{ const k=castleKey(type,name); return k?CASTLE_GRAPHIC_WORLD*gm*CASTLE_ASSET_SIZE_MULT[k]*2.05*(.34375*CREST[k]*(LAY[k]?LAY[k].sy:1)-(LAY[k]?LAY[k].down:0)):0; };
 
 /* ---- 絵 ---- 半分ずつ縮めた控えから近い大きさを選ぶ（いきなり縮めると屋根がざらつく） */
@@ -42,7 +43,7 @@ function lineGap(L,x,y,stop){ let m=99; for (const o of L){ const p=o.p; for (le
 /* よける相手: [x, y, 半径x, 半径y]。城の名札は上へ立つので、上側は広めに取る */
 function blockers(scene,st){
   const B=[], T=window.SengokuTowns, G=window.SengokuBounty;
-  DATA.provinces.forEach(p=>{ const c=scene._castlePx(p.id), big=castleKey(castleTypeForProvince(p.id,st.provinces[p.id]),castleNameForProvince(p)); B.push([c[0],c[1],big?10.5:7,big?7:6,p.id]); });
+  DATA.provinces.forEach(p=>{ const c=scene._castlePx(p.id), big=castleKey(castleTypeForProvince(p.id,st.provinces[p.id]),castleNameForProvince(p)); B.push([c[0],c[1],big&&big!=='mapCastleToride'?10.5:7,big&&big!=='mapCastleToride'?7:6,p.id]); });
   RESOURCE_MARKERS.forEach(m=>{ if (!isMarkerDeleted(m.id)&&!T.covers(m.id)){ const c=px(scene,resourceMarkerPoint(m)); B.push(LANDMARK_ART[m.id]?[c[0],c[1]+1,8,5]:[c[0],c[1],5,5]); } });
   RELIGIOUS_FORCES.forEach(m=>{ if (!isMarkerDeleted(m.id)){ const c=px(scene,religiousForcePoint(m)); B.push(LANDMARK_ART[m.id]?[c[0],c[1]+2,8,5]:[c[0],c[1]+2,5,5]); } });
   T.TOWNS.forEach(t=>{ if (t.kind==='castle'&&t.id!=='kyo') return; const s=T.spotOf(scene,t); B.push(t.id==='kyo'?[s.x,s.y,9,7]:[s.x,s.y,7.5,5.5]); }); Object.values(T.SITES).forEach(g=>B.push([g.x,g.y,4.5,3.5])); if (G) G.GOODS.forEach(g=>B.push([g.x,g.y,7,5]));
@@ -52,7 +53,7 @@ function blockers(scene,st){
 /* 楕円どうしの重なり。1未満なら重なる */
 const gap=(x,y,rx,ry,b)=>hyp((x-b[0])/(rx+b[2]),(y-b[1])/(ry+b[3]));
 /* 城の絵の、目に見える半径（画素）。町家はこの楕円のすぐ外から並ぶ */
-const REACH=k=>k==='mapCastleEdo'?[5.7,4.2]:k==='mapCastleKasugayama'?[6.7,3.95]:k?[8.4,3.7]:[4.3,3.9];
+const REACH=k=>k==='mapCastleToride'?[4.3,3.2]:k==='mapCastleEdo'?[5.7,4.2]:k==='mapCastleKasugayama'?[6.7,3.95]:k?[8.4,3.7]:[4.3,3.9];
 const keyOf=(scene,pid)=>castleKey(castleTypeForProvince(pid,scene.state.provinces[pid]),castleNameForProvince(DATA.provById[pid])), reach=(scene,pid)=>REACH(keyOf(scene,pid));
 /* 川の線までの近さ。1より小さいと家に掛かる */
 const near=(L,x,y,stop=0)=>{ let m=99; for (const o of L){ if (o.k===9) continue; const p=o.p; for (let i=1;i<p.length;i++){ const ax=p[i-1][0]-x, ay=p[i-1][1]-y; if (Math.abs(ax)>9||Math.abs(ay)>9) continue; const dx=p[i][0]-p[i-1][0], dy=p[i][1]-p[i-1][1], u=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1))), d=hyp(ax+dx*u,ay+dy*u); if (d<m){ m=d; if (m<stop) return m; } } } return m; };
@@ -183,7 +184,7 @@ const flat=(t,c)=>[Math.round(c[0]*10)/10,Math.round(c[1]*10)/10,t.mode,...t.mod
 const open=(v,c)=>{ if (v[2]==='near') return sheet({x:v[3],y:v[4],k:v[6]},v[5]); if (v[2]==='big') return bigTown(c); const H=[]; for (let i=3;i+2<v.length;i+=3) H.push([c[0]+v[i]/20,c[1]+v[i+1]/20,v[i+2]]); return pack(H,v[2]); };
 /* 城下町。城が表のときと違う所にあれば（築いた城など）、その場で選び直す */
 function townOf(scene,pid){
-  if (hasTown(pid)) return null; const c=scene._castlePx(pid), t=D.joka[pid], k=pid+':'+c.map(v=>v.toFixed(1)); if (live[k]) return live[k]; if (t&&hyp(t[0]-c[0],t[1]-c[1])<1.5) return live[k]=open(t,c);
+  if (hasTown(pid)||castleTypeForProvince(pid,scene.state.provinces[pid])==='toride') return null; /* 砦に城下町は無い */ const c=scene._castlePx(pid), t=D.joka[pid], k=pid+':'+c.map(v=>v.toFixed(1)); if (live[k]) return live[k]; if (t&&hyp(t[0]-c[0],t[1]-c[1])<1.5) return live[k]=open(t,c);
   if (!field()||!window.SENGOKU_NETWORK) return {x:c[0],y:c[1]+7,rx:3,ry:2,mode:'none',h:[]}; const homes=[], B=blockers(scene,scene.state); for (const q in D.joka) if (q!==pid&&scene.state.provinces[q]&&hyp(D.joka[q][0]-c[0],D.joka[q][1]-c[1])<60) { const t=open(D.joka[q],D.joka[q]); homes.push(...t.h); if (!t.h.length) B.push([t.x,t.y,t.mode==='big'?12:5.8,t.mode==='big'?9:4]); } return live[k]=chooseTown(scene,pid,B,homes);
 }
 function pathOf(scene,m){
@@ -207,7 +208,7 @@ function drawTown(ctx,scene,t,made){
 function drawMap(ctx,scene){
   if (!shown(scene.cam.zoom)) return 0; let n=0; ctx.save(); ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high'; const st=scene.state, sub=scene.cam.zoom>=MAP_SUBCASTLE_ZOOM_THRESHOLD;
   // 遊んでいるうちに建った城や町に掛かる村・城下は引っこめる
-  const made=window.SengokuTowns.TOWNS.filter(t=>/^made_/.test(t.id)).map(t=>[t.x,t.y,7,5]), M=made.slice(); for (const pid in st.provinces) if (DATA.provById[pid]&&!D.joka[pid]&&!hasTown(pid)){ const c=scene._castlePx(pid), t=townOf(scene,pid); M.push([c[0],c[1],8,6]); if (t){ t.h.forEach(h=>M.push([h[0],h[1],1.2,.9])); if (t.mode==='near') M.push([t.x,t.y,5.8,4]); } }
+  const made=window.SengokuTowns.TOWNS.filter(t=>/^made_/.test(t.id)).map(t=>[t.x,t.y,7,5]); for (const pid in st.provinces) if (DATA.provById[pid]&&castleTypeForProvince(pid,st.provinces[pid])==='toride') made.push([...scene._castlePx(pid),5.2,3.6]); const M=made.slice(); for (const pid in st.provinces) if (DATA.provById[pid]&&!D.joka[pid]&&!hasTown(pid)){ const c=scene._castlePx(pid), t=townOf(scene,pid); M.push([c[0],c[1],8,6]); if (t){ t.h.forEach(h=>M.push([h[0],h[1],1.2,.9])); if (t.mode==='near') M.push([t.x,t.y,5.8,4]); } }
   for (const v of D.mura) if (!M.some(b=>gap(v[0],v[1],4,2.8,b)<1)) n+=put(ctx,scene,'mura'+v[2],v[0],v[1],MURA);
   if (window.SengokuTowns.near(scene.cam.zoom)) for (const pid in st.provinces){ if (!DATA.provById[pid]||(!sub&&getCastleClass(pid)==='shijo')||SengokuBuild.razing(st,pid)) continue; const t=townOf(scene,pid); if (t) n+=drawTown(ctx,scene,t,made); }
   ctx.restore(); return n;

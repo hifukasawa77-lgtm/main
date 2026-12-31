@@ -73,7 +73,7 @@ function parseCsv(text) {
   });
 }
 
-const CASTLE_TYPE_FROM_JP = { '平城': 'hirajiro', '山城': 'yamajiro', '平山城': 'hirayamajiro', '館': 'yakata', '海城': 'umajiro', '特別': 'special' };
+const CASTLE_TYPE_FROM_JP = { '平城': 'hirajiro', '山城': 'yamajiro', '平山城': 'hirayamajiro', '館': 'yakata', '海城': 'umajiro', '特別': 'special', '砦': 'toride' };
 const CASTLE_CLASS_FROM_JP = { '本城': 'honjo', '支城': 'shijo' };
 
 // 深澤が承認済みの、CSVとゲーム内データの意図的な差異。
