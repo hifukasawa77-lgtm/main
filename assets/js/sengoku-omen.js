@@ -33,7 +33,7 @@ const land=(a,b)=>{ if (!shoreMap) return 1; const X=clamp(a/2,0,834.9), Y=clamp
 /* 南に外海が開けた海辺（台風が上がる国） */
 const south=pid=>{ if (!shore(pid)) return false; const [a,b]=at(pid); let n=0; for (const [x,y] of [[0,34],[14,40],[26,34],[-14,40],[8,58],[24,56]]) if (!land(a+x,b+y)) n++; return n>=5&&!land(a+6,b+92)&&!land(a+22,b+118); /* 瀬戸内は除く */ };
 /* 雪国（奥羽と、若狭から越後までの日本海側、信濃・飛騨の山国。太平洋側の磐城は入れない） */
-const YUKI=/^(陸奥|陸中|陸前|岩代|.?羽[前後]|.?越[前中後]|佐渡|能登|加賀|若狭|飛騨|.?信濃|北近江|丹後|但馬|因幡|伯耆)$/, snowy=pid=>{ const v=DATA.provById[pid]; return !!v&&YUKI.test(v.kuni||v.country||v.nameJP); };
+const YUKI=/^(蝦夷|陸奥|陸中|陸前|岩代|.?羽[前後]|.?越[前中後]|佐渡|能登|加賀|若狭|飛騨|.?信濃|北近江|丹後|但馬|因幡|伯耆)$/, snowy=pid=>{ const v=DATA.provById[pid]; return !!v&&YUKI.test(v.kuni||v.country||v.nameJP); };
 const seg=(p,a,b)=>{ const x=b[0]-a[0], y=b[1]-a[1], t=clamp(((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1),0,1); return Math.hypot(p[0]-a[0]-x*t,p[1]-a[1]-y*t); };
 const all=st=>Object.keys(st.provinces).filter(p=>DATA.provById[p]&&st.provinces[p].owner);
 const round=v=>Math.round(v*10)/10;
