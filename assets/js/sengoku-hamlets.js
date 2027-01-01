@@ -158,6 +158,7 @@ function chooseSpur(scene,pid){
   const c=scene._castlePx(pid); if (meets(c,reach(scene,pid))) return []; let p=choosePath(c); if (p) return [{k:2,p}]; p=choosePath(c,1); if (!p) return [];
   // 陸と海の境で線を分ける。境の点は、陸の側の点を両方が持つ
   const sea=(q,i)=>i>0&&i<p.length-1&&land(q[0],q[1])[0]<.3, o=[{k:2,p:[p[0]]}]; for (let i=1;i<p.length;i++){ const L=o[o.length-1], k=sea(p[i],i)?9:2; if (k===L.k) L.p.push(p[i]); else if (k===9) o.push({k,p:[L.p[L.p.length-1],p[i]]}); else { L.p.push(p[i]); o.push({k,p:[p[i]]}); } }
+  o.forEach(v=>{ const b=bends(v.p); if (v.k===2&&b[2]>8&&(b[0]<16||b[1]<.05)) v.p=winding(v.p).map(q=>q.map(u=>Math.round(u*10)/10)); }); // 渡しで切り分けた陸の道だけを見ると、まっすぐなことがある
   return o.filter(v=>v.p.length>1);
 }
 /* 表の道は、起動時に街道の仲間に入れる（描く・町が並ぶ・軍勢が通る）。築いた城や動かした城の道は、その場で決めて描く */

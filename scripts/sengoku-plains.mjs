@@ -1,7 +1,7 @@
 /* 実際の平野の形を、戦国の絵地図（1672×941）の画素で返す。
    元は、公開の標高データから焼いた太平風雲記の地図（assets/taihei/map/l1-*.webp。平らで低い土地は黄土色）。
    太平の投影の式（scripts/build-taihei-map.py の to_px）と、戦国の物差し（sengoku-geo.mjs の geoToPx）を突き合わせて写すので、新しい取得物は要らない。 */
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { geoToPx } from './sengoku-geo.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { geoToPx, castleGeo, SHIFT } from './sengoku-geo.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const W = 1672, H = 941, TW = 4096, TH = 2304;
 const ROT = 24 * Math.PI / 180, KX = Math.cos(36.35 * Math.PI / 180), SPAN = 15.3;
@@ -56,11 +56,32 @@ export const SMALL = {
   常陸太田: [[140.48, 36.48], [140.48, 36.55], [140.52, 36.58], [140.56, 36.55], [140.57, 36.48]] };
 /* 低い丘が続くだけで、平野とは呼ばない所（中心と半径。度） */
 export const HILLS = [['能登の丘', 137.05, 37.33, .34, .17], ['志摩の丘', 136.83, 34.28, .2, .13], ['国東', 131.6, 33.62, .2, .16], ['長崎', 129.8, 32.95, .3, .35], ['対馬・壱岐', 129.5, 34.1, .5, .6]];
-/* 実際の標高から測った、平らな土地の割合（0〜255）。scripts/bake-sengoku-flat.py が焼く */
-export async function realFlat(page) {
-  const s = await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data; let s = ''; for (let k = 0; k < d.length; k += 4) s += String.fromCharCode(d[k]); return btoa(s); }, 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'scripts/sengoku-flat.webp')).toString('base64'));
+/* もとの絵では平野になっているが、実際には山のある所を戻す（弥彦山・恐山・和泉山脈・福智山地など。2027-01-01 深澤指示）。
+   標高から測ったけわしさ（sengoku-rough.webp）が元で、全国に効く。MOUNTS（東経,北緯 の多角形）の中だけは、低い丘まで戻す */
+export const MOUNTS = {
+  弥彦山地と西山丘陵: [[138.60, 37.36], [138.60, 37.50], [138.74, 37.68], [138.76, 37.83], [138.87, 37.83], [138.90, 37.74], [138.86, 37.60], [138.83, 37.47], [138.76, 37.36]],
+  東山丘陵: [[138.89, 37.40], [138.93, 37.53], [139.00, 37.62], [139.08, 37.72], [139.20, 37.72], [139.24, 37.55], [139.10, 37.40]] };
+/* 山を戻さない所。谷が狭く、見せるために実際より広く描いている信濃・甲斐の盆地と、頸城平野 */
+export const KEEP_FLAT = {
+  信濃と甲斐: [[137.70, 35.40], [137.70, 36.60], [138.05, 36.88], [138.45, 36.88], [138.62, 36.30], [138.80, 35.72], [138.70, 35.50], [138.20, 35.48]],
+  頸城: [[138.13, 36.90], [138.13, 37.22], [138.40, 37.33], [138.47, 37.20], [138.46, 36.95]] };
+const cross = (P, x, y) => { let on = false, d = 1e9; for (let a = 0, b = P.length - 1; a < P.length; b = a++) { const [ax, ay] = P[a], [bx, by] = P[b]; if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) on = !on; const u = bx - ax, v = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * u + (y - ay) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x - ax - u * t, y - ay - v * t)); } return on ? d : -d; };
+const ramp = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/* 山を戻す強さ（0〜255） */
+export async function mountsBack(page) {
+  const R = await gray(page, 'scripts/sengoku-rough.webp'), F = await realFlat(page), M = new Uint8Array(W * H), px = o => Object.values(o).map(p => p.map(([a, b]) => geoToPx(a, b))), up = px(MOUNTS), keep = [...px(KEEP_FLAT), ...px(BASINS), ...px(SMALL)];
+  const flat = fs.readFileSync(path.join(ROOT, 'siro_ichi.csv'), 'utf8').split(/\r?\n/).slice(1).map(l => l.split(',')).filter(c => castleGeo[c[0]] && /^(平城|館)$/.test((c[14] || '').trim())).flatMap(c => [geoToPx(...castleGeo[c[0]]).map((v, i) => v + (SHIFT[c[0]] || [0, 0])[i]), [+c[11] * 1.2947 - 9.8, +c[12] * 1.2947 - 114.3]]); // 平城と館は平地に建つ。そのまわりは平らなまま（実際の位置と、海をよけるなどして地図に描く位置＝CSVの X,Y の両方）
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, r = R[i] * 2; if (r < 60) continue;
+    let w = ramp(r, 130, 250) * (1 - ramp(F[i] / 255, .3, .55)); for (const p of up) { const d = cross(p, x, y); if (d > 0) w = Math.max(w, ramp(r, 60, 170) * Math.min(1, d / 3)); } if (w < .01) continue;
+    for (const p of keep) { const d = cross(p, x, y); if (d > -3) w *= Math.min(1, Math.max(0, -d / 3)); } for (const c of flat) w *= ramp(Math.hypot(x - c[0], y - c[1]), 4, 8); M[i] = Math.round(255 * w); }
+  return M;
+}
+async function gray(page, f) {
+  const s = await page.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data; let s = ''; for (let k = 0; k < d.length; k += 4) s += String.fromCharCode(d[k]); return btoa(s); }, 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, f)).toString('base64'));
   return new Uint8Array(Buffer.from(s, 'base64'));
 }
+/* 実際の標高から測った、平らな土地の割合（0〜255）。scripts/bake-sengoku-flat.py が焼く */
+export const realFlat = page => gray(page, 'scripts/sengoku-flat.webp');
 /* 地図へ足す平野（0〜255）。小さな点は捨て、縁はなだらかに */
 export async function plains(page) {
   const R = await realPlain(page), inv = pxToGeo(), poly = Object.values(BASINS).map(p => p.map(([a, b]) => geoToPx(a, b))), M = new Uint8Array(W * H);

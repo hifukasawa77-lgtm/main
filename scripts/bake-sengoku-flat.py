@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実際の標高から「平らな土地」を測り、戦国の絵地図（1672×941）の画素で scripts/sengoku-flat.webp へ書く（明るさ＝平らな割合。可逆）。
+"""実際の標高から「平らな土地」を測り、戦国の絵地図（1672×941）の画素で scripts/sengoku-flat.webp へ書く（明るさ＝平らな割合。可逆）。山のけわしさも scripts/sengoku-rough.webp へ書く。
    傾きで見るので、松本・甲府・福島のような標高の高い盆地や扇状地も平地として拾える（高さや色で決めると漏れる）。
    python3 scripts/bake-sengoku-flat.py --cache <作業フォルダ>   （要 numpy・scipy・pillow・node。物差し sengoku-geo.mjs を変えたときだけ実行）
    標高: Terrain Tiles（AWS Open Data・elevation-tiles-prod）。太平風雲記の地図（build-taihei-map.py）と同じ出どころ"""
@@ -31,4 +31,7 @@ g = np.array(json.loads(subprocess.run(['node', '--input-type=module', '-e', js]
 yy, xx = np.mgrid[0:H, 0:W] / 4.; lo, la = (ni.map_coordinates(g[..., k], [yy, xx], order=1) for k in (0, 1))
 q = [Y(la) - y0 * 256 - .5, X(lo) - x0 * 256 - .5]; V = np.clip(ni.map_coordinates(F, q, order=1), 0, 1); L = ni.map_coordinates(ni.gaussian_filter(land, s), q, order=1); V[L < .12] = 0
 Image.fromarray((V * 255).astype(np.uint8)).convert('RGB').save(f'{ROOT}/scripts/sengoku-flat.webp', lossless=True, quality=100, method=6)
+# 山のけわしさ（およそ2km四方の高低差。明るさ1＝2m）。絵地図で平野になってしまった山を戻すのに使う（sengoku-plains.mjs の MOUNTS）
+P = np.maximum(E, 0); R = ni.gaussian_filter(ni.maximum_filter(P, 9) - ni.minimum_filter(P, 9), 2)
+Image.fromarray((np.clip(ni.map_coordinates(R, q, order=1) / 2, 0, 255)).astype(np.uint8)).convert('RGB').save(f'{ROOT}/scripts/sengoku-rough.webp', lossless=True, quality=100, method=6)
 np.save(f'{C}/geo.npy', np.stack([lo, la])); print('平らな画素', int((V > .5).sum()))

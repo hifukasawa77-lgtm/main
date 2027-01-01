@@ -50,7 +50,7 @@ const FAULTS = [
   ['川が海へ突き出す', HT, 'window.SengokuMapGL.drawSea(ctx);', ';', 2],
   ['湊が山奥にある', HT, /sakata_port:\[\d+,\d+\], hakata/, 'sakata_port:[1632,458], hakata', 9],
   ['拠点が海の上にある', HT, /chihaya_kouzan:\[915,914\],/, 'chihaya_kouzan:[1019,979],', 9],
-  ['建物が川の中にある', HT, /yahiko_jinja:\[1434,568\]/, 'yahiko_jinja:[1420,560]', 9],
+  ['建物が川の中にある', HT, /yahiko_jinja:\[1444,562\]/, 'yahiko_jinja:[1420,560]', 9],
   ['街道が海をまたぐ', NET, '"roads":[', '"roads":[{"ja":"偽街道","en":"x","k":1,"p":[[1437,60],[1500,42]]},', 9],
   ['古い座標が端末に残り続ける', HT, 'dropStaleMarkerPositions();\nfunction', 'function', 9],
   ['1曲だけ無音', AU, '_play(s,t,e){', '_play(s,t,e){ if (this._playing===\'event\') return;', 3],
