@@ -30,7 +30,7 @@ const CHRONICLE = [
   [1547,8,'ryuzoji','w','少弐家を追う','custom_castle_seifukuji'], // 勢福寺城
   [1547,8,'mori','r','元春、吉川家を継ぐ','custom_castle_ogurayama_aki'], // 小倉山城
   [1549,3,'imagawa','w','松平家を従える','mikawa siro_ichi_9577_7be0_57ce'], // 岡崎城・長篠城
-  [1549,6,'miyoshi','r','江口の戦い','awa_shikoku sanuki siro_ichi_6d32_672c_57ce settsu siro_ichi_6709_5ca1_57ce'], // 勝瑞城・十河城・洲本城・芥川山城・有岡城
+  [1549,6,'miyoshi','r','江口の戦い','awa_shikoku sanuki siro_ichi_6d32_672c_57ce settsu siro_ichi_6709_5ca1_57ce siro_ichi_767d_5730_57ce siro_ichi_6d77_90e8_57ce siro_ichi_5929_9727_57ce siro_ichi_864e_4e38_57ce'], // 勝瑞城・十河城・洲本城・芥川山城・有岡城・白地城・海部城・天霧城・虎丸城
   [1549,7,'miyoshi','w','三好長慶、畿内を制す','izumi'], // 岸和田城
   [1549,9,'miyoshi','w','三好長慶、畿内を制す','kawachi'], // 飯盛山城
   [1549,9,'mori','r','隆景、小早川家を継ぐ','custom_castle_takayama_aki'], // 安芸高山城
@@ -66,11 +66,12 @@ const CHRONICLE = [
   [1567,9,'oda','w','美濃平定','siro_ichi_90e1_4e0a_516b_5e61_57ce'], // 郡上八幡城
   [1568,9,'oda','w','信長上洛','omi siro_ichi_6c34_53e3_57ce settsu siro_ichi_6709_5ca1_57ce siro_ichi_52dd_9f8d_5bfa_57ce'], // 観音寺城・水口城・芥川山城・有岡城・勝龍寺城
   [1568,10,'oda','w','畿内平定','takaya_kawachi kawachi izumi'], // 高屋城・飯盛山城・岸和田城
-  [1568,11,'chosokabe','w','土佐中部の平定','urado_tosa'], // 浦戸城
+  [1568,11,'chosokabe','w','土佐中部の平定','urado_tosa siro_ichi_672c_5c71_57ce'], // 浦戸城・本山城
   [1568,12,'takeda','w','駿河侵攻','suruga'], // 駿府館
   [1568,12,'tokugawa','w','遠江侵攻','totomi siro_ichi_4e8c_4fe3_57ce'], // 曳馬城・二俣城
   [1569,1,'tokugawa','w','遠江侵攻','siro_ichi_9ad8_5929_795e_57ce'], // 高天神城
   [1569,8,'oda','w','但馬攻め','siro_ichi_7af9_7530_57ce'], // 竹田城
+  [1569,8,'chosokabe','w','安芸国虎を破る','siro_ichi_5b89_82b8_57ce'], // 安芸城
   [1569,10,'oda','w','大河内城の戦い','ise shima'], // 霧山城・鳥羽城
   [1569,11,'satake','w','手這坂の戦い','tsuchiura_hitachi'], // 土浦城
   [1569,12,'takeda','w','蒲原城の戦い','siro_ichi_84b2_539f_57ce'], // 蒲原城
@@ -91,9 +92,11 @@ const CHRONICLE = [
   [1575,6,'mori','w','備中兵乱','bitchu siro_ichi_5099_4e2d_9ad8_677e_57ce'], // 備中松山城・備中高松城
   [1575,7,'chosokabe','w','四万十川の戦い','nishi_tosa'], // 中村御所
   [1575,9,'ukita','w','天神山城の戦い','custom_castle_tenjinyama siro_ichi_6d25_5c71_57ce'], // 天神山城・津山城
+  [1575,9,'chosokabe','w','阿波海部へ進む','siro_ichi_6d77_90e8_57ce'], // 海部城
   [1575,12,'tokugawa','w','二俣城奪回','siro_ichi_4e8c_4fe3_57ce'], // 二俣城
   [1576,2,'ashikaga','r','鞆幕府','bingo'], // 神辺城
   [1576,9,'mori','w','美作攻め','mimasaka'], // 高田城
+  [1577,3,'chosokabe','w','大西覚養を降す','siro_ichi_767d_5730_57ce'], // 白地城
   [1577,9,'uesugi','w','七尾城の戦い','noto siro_ichi_7a74_6c34_57ce siro_ichi_672b_68ee_57ce'], // 七尾城・穴水城・末森城
   [1577,10,'oda','w','中国攻め・丹波攻め','harima siro_ichi_4e39_6ce2_4e80_5c71_57ce'], // 姫路城・丹波亀山城
   [1577,11,'oda','w','中国攻め','siro_ichi_5ba4_6d25_57ce'], // 室津城
@@ -101,6 +104,7 @@ const CHRONICLE = [
   [1577,12,'shimazu','w','伊東家を追う','hyuga'], // 佐土原城
   [1578,7,'tsugaru','w','浪岡城攻略','siro_ichi_6d6a_5ca1_57ce'], // 浪岡城
   [1578,10,'oda','w','月岡野の戦い','etchu'], // 富山城
+  [1579,4,'chosokabe','w','香川家を従える','siro_ichi_5929_9727_57ce'], // 天霧城
   [1579,6,'oda','w','八上城の戦い','tanba'], // 八上城
   [1579,7,'oda','w','丹後平定','tango'], // 弓木城
   [1579,8,'oda','w','黒井城の戦い','kuroi_tanba'], // 黒井城
@@ -143,9 +147,10 @@ const CHRONICLE = [
   [1583,5,'hashiba','w','岐阜城開城','mino siro_ichi_5927_57a3_57ce siro_ichi_90e1_4e0a_516b_5e61_57ce'], // 稲葉山城・大垣城・郡上八幡城
   [1583,7,'nobuo','w','滝川一益の降伏','siro_ichi_9577_5cf6_57ce'], // 長島城
   [1584,6,'chosokabe','w','十河城の戦い','sanuki'], // 十河城
+  [1584,6,'chosokabe','w','十河城の戦いののち、東讃岐を取る','siro_ichi_864e_4e38_57ce'], // 虎丸城
   [1585,3,'hashiba','w','紀州征伐','saika_kii kii'], // 雑賀城・鷺森御坊
-  [1585,8,'hashiba','w','四国平定','awa_shikoku sanuki siro_ichi_5ddd_4e4b_6c5f_57ce'], // 勝瑞城・十河城・川之江城
-  [1585,8,'mori','w','四国平定','iyo uwajima_iyo'], // 湯築城・宇和島城
+  [1585,8,'hashiba','w','四国平定','awa_shikoku sanuki siro_ichi_5ddd_4e4b_6c5f_57ce siro_ichi_767d_5730_57ce siro_ichi_6d77_90e8_57ce siro_ichi_5929_9727_57ce siro_ichi_864e_4e38_57ce'], // 勝瑞城・十河城・川之江城・白地城・海部城・天霧城・虎丸城
+  [1585,8,'mori','w','四国平定','iyo uwajima_iyo siro_ichi_5927_6d32_57ce siro_ichi_56fd_5206_5c71_57ce'], // 湯築城・宇和島城・大洲城・国分山城
   [1585,8,'hashiba','w','富山の役','etchu uozu_etchu'], // 富山城・魚津城
   [1585,8,'hashiba','w','飛騨攻め','hida kaerikumo_hida'], // 松倉城・帰雲城
   [1585,9,'shimazu','w','阿蘇合戦','aso_higo'], // 岩尾城
