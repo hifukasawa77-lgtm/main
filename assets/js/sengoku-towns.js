@@ -53,7 +53,7 @@ const TOWNS=[
   ['osaka','port','大坂湊','Osaka',2,737.8,600.8,'custom_castle_ishiyama_gobo','淀川の河口の湊。古くは渡辺津と呼ばれ、都へ上る川船と瀬戸内の船が出会う'],
   ['shimonoseki','port','下関湊','Shimonoseki',2,254.7,585.1,'nagato','古くは赤間関。潮の速い海峡の湊で、日本海と瀬戸内を行き来する船がみな通る'],
   ['nagasaki','port','長崎湊','Nagasaki',2,85.7,707.7,'omura_hizen','深い入り江の湊。元亀の頃に大村純忠が開き、南蛮船の来る町として栄えていく'],
-  ['aburatsu','port','油津湊','Aburatsu',1,210,868,'hyuga','日向の南の湊。飫肥の杉を積み出し、琉球や明へ向かう船も寄る']
+  ['aburatsu','port','油津湊','Aburatsu',1,208,870.6,'hyuga','日向の南の湊。飫肥の杉を積み出し、琉球や明へ向かう船も寄る']
 ].map(a=>({id:a[0],kind:a[1],jp:a[2],en:a[3],rank:a[4],x:a[5],y:a[6],pid:a[7],tip:a[8],covers:a[9]||null}));
 // 史実の関所: 城, 名, 英名, x, y
 const SITES={}; [

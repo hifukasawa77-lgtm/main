@@ -64,6 +64,7 @@ const CHRONICLE = [
   [1566,12,'mori','w','美作進出','siro_ichi_6d25_5c71_57ce'], // 津山城
   [1567,8,'oda','w','稲葉山城の戦い','mino siro_ichi_5927_57a3_57ce'], // 稲葉山城・大垣城
   [1567,9,'oda','w','美濃平定','siro_ichi_90e1_4e0a_516b_5e61_57ce'], // 郡上八幡城
+  [1568,6,'ito','w','飫肥城を取る','siro_ichi_98eb_80a5_57ce'], // 飫肥城
   [1568,9,'oda','w','信長上洛','omi siro_ichi_6c34_53e3_57ce settsu siro_ichi_6709_5ca1_57ce siro_ichi_52dd_9f8d_5bfa_57ce'], // 観音寺城・水口城・芥川山城・有岡城・勝龍寺城
   [1568,10,'oda','w','畿内平定','takaya_kawachi kawachi izumi'], // 高屋城・飯盛山城・岸和田城
   [1568,11,'chosokabe','w','土佐中部の平定','urado_tosa siro_ichi_672c_5c71_57ce'], // 浦戸城・本山城
@@ -85,6 +86,7 @@ const CHRONICLE = [
   [1573,9,'oda','w','小谷城の戦い','kita_omi siro_ichi_673d_6728_8c37_57ce'], // 小谷城・朽木谷城
   [1573,11,'ukita','r','宇喜多直家、岡山へ','bizen'], // 岡山城
   [1573,12,'oda','w','大和平定','yamato custom_castle_tsutsui'], // 多聞山城・筒井城
+  [1573,12,'ryuzoji','r','波多家を従える','siro_ichi_5cb8_5cb3_57ce'], // 岸岳城
   [1574,2,'shimazu','r','肝付家を従える','custom_castle_takayama'], // 高山城
   [1574,6,'takeda','w','第一次高天神城の戦い','siro_ichi_9ad8_5929_795e_57ce'], // 高天神城
   [1574,9,'oda','w','長島一向一揆','siro_ichi_9577_5cf6_57ce'], // 長島城
@@ -101,7 +103,7 @@ const CHRONICLE = [
   [1577,10,'oda','w','中国攻め・丹波攻め','harima siro_ichi_4e39_6ce2_4e80_5c71_57ce'], // 姫路城・丹波亀山城
   [1577,11,'oda','w','中国攻め','siro_ichi_5ba4_6d25_57ce'], // 室津城
   [1577,12,'oda','w','上月城の戦い','siro_ichi_4e0a_6708_57ce'], // 上月城
-  [1577,12,'shimazu','w','伊東家を追う','hyuga'], // 佐土原城
+  [1577,12,'shimazu','w','伊東家を追う','hyuga siro_ichi_677e_5c3e_57ce siro_ichi_98eb_80a5_57ce'], // 佐土原城・松尾城・飫肥城
   [1578,7,'tsugaru','w','浪岡城攻略','siro_ichi_6d6a_5ca1_57ce'], // 浪岡城
   [1578,10,'oda','w','月岡野の戦い','etchu'], // 富山城
   [1579,4,'chosokabe','w','香川家を従える','siro_ichi_5929_9727_57ce'], // 天霧城
@@ -117,7 +119,7 @@ const CHRONICLE = [
   [1581,3,'tokugawa','w','第二次高天神城の戦い','siro_ichi_9ad8_5929_795e_57ce'], // 高天神城
   [1581,5,'ryuzoji','w','蒲池家を討つ','chikugo'], // 柳川城
   [1581,9,'oda','w','天正伊賀の乱','iga'], // 伊賀上野城
-  [1581,9,'shimazu','r','相良家を従える','hitoyoshi_higo'], // 人吉城
+  [1581,9,'shimazu','r','相良家を従える','hitoyoshi_higo siro_ichi_53e4_9e93_57ce'], // 人吉城・古麓城
   [1581,11,'oda','w','淡路平定','siro_ichi_6d32_672c_57ce'], // 洲本城
   [1582,3,'oda','w','甲州征伐','siro_ichi_98ef_7530_57ce siro_ichi_4e0a_539f_57ce siro_ichi_6728_66fd_798f_5cf6_57ce minami_shinano kai siro_ichi_5ca9_6bbf_57ce shinano siro_ichi_845b_5c3e_57ce komoro_shinano kozuke'], // 飯田城・上原城・木曽福島城・深志城・躑躅ヶ崎館・岩殿城・海津城・葛尾城・小諸城・箕輪城
   [1582,3,'tokugawa','w','甲州征伐','suruga siro_ichi_84b2_539f_57ce'], // 駿府館・蒲原城
@@ -158,7 +160,7 @@ const CHRONICLE = [
   [1586,7,'shimazu','w','岩屋城の戦い','koshozan_chikuzen'], // 古処山城
   [1586,12,'shimazu','w','豊薩合戦','bungo'], // 府内館
   [1587,4,'otomo','w','九州平定','bungo'], // 府内館
-  [1587,5,'hashiba','w','九州平定','koshozan_chikuzen higo custom_castle_kumafu aso_higo chikugo chikuzen buzen siro_ichi_57ce_4e95_8c37_57ce'], // 古処山城・隈本城・隈府城・岩尾城・柳川城・立花山城・小倉城・城井谷城
+  [1587,5,'hashiba','w','九州平定','koshozan_chikuzen higo custom_castle_kumafu aso_higo chikugo chikuzen buzen siro_ichi_57ce_4e95_8c37_57ce siro_ichi_677e_5c3e_57ce siro_ichi_98eb_80a5_57ce siro_ichi_53e4_9e93_57ce'], // 古処山城・隈本城・隈府城・岩尾城・柳川城・立花山城・小倉城・城井谷城・松尾城・飫肥城・古麓城
   [1588,5,'tsugaru','w','中里城攻略','siro_ichi_4e2d_91cc_57ce'], // 中里城
   [1589,6,'date','w','摺上原の戦い','iwashiro'], // 黒川城
   [1589,10,'date','w','須賀川城の戦い','sukagawa_iwaki custom_castle_shirakawa'], // 須賀川城・白河城
