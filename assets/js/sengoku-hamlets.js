@@ -148,7 +148,7 @@ function winding(K){
 }
 /* 砦から、いちばん楽に街道へ出られる道をたどる（海は通れず、山と川はきらう） */
 function choosePath(s,sail){
-  const N=window.SENGOKU_NETWORK, R=70, w=R*2+1, x0=Math.round(s[0])-R, y0=Math.round(s[1])-R, cost=new Float64Array(w*w).fill(1e9), from=new Int32Array(w*w).fill(-1), goal=new Uint8Array(w*w), wet=new Uint8Array(w*w), bend=new Float32Array(w*w).fill(-1), H=new Float32Array(w*w);
+  const N=window.SENGOKU_NETWORK, R=sail?130:70 /* 対馬から九州まで */, w=R*2+1, x0=Math.round(s[0])-R, y0=Math.round(s[1])-R, cost=new Float64Array(w*w).fill(1e9), from=new Int32Array(w*w).fill(-1), goal=new Uint8Array(w*w), wet=new Uint8Array(w*w), bend=new Float32Array(w*w).fill(-1), H=new Float32Array(w*w);
   const ease=(j,x,y)=>{ if (bend[j]<0){ H[j]=high(x,y); const n=sway(x,y,7)*.65+sway(x+50,y+90,15)*.35; bend[j]=.55+Math.max(0,Math.min(1,(n-.28)*2.3))*2.6; } return bend[j]; }; ease(R*w+R,Math.round(s[0]),Math.round(s[1]));
   const mark=(L,A)=>L.forEach(o=>{ if (o.k===9) return; for (let i=1;i<o.p.length;i++){ const a=o.p[i-1],b=o.p[i],n=Math.ceil(hyp(b[0]-a[0],b[1]-a[1])*2)||1; for (let j=0;j<=n;j++){ const x=Math.round(a[0]+(b[0]-a[0])*j/n)-x0,y=Math.round(a[1]+(b[1]-a[1])*j/n)-y0; if (x>=0&&y>=0&&x<w&&y<w) A[y*w+x]=1; } } }); mark(N.roads,goal); mark(N.rivers,wet);
   const Q=[[0,R*w+R]]; cost[R*w+R]=0; let end=-1;

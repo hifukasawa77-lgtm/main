@@ -216,8 +216,8 @@ node scripts/verify-sengoku-presentation.mjs # 地図の細部・川と街道・
 - 城データの正本は `siro_ichi.csv`。取り込みは追加・更新のみで**削除はしない**ため、行を消しても城はゲーム内に残り座標だけ内蔵値へ戻る。差し替え時は `verify-castle-csv.mjs` の「CSV外の城が残存」警告を必ず確認する
 - **城の位置は実際の経緯度から求める**（2026-12-28 深澤指示）。手で画素を直さず、`scripts/sengoku-geo.mjs` の `CASTLE_GEO` を直して次の順に回す:
   **城下町の大きさは城レベルで決まる**（2027-01-01 深澤指示。`sengoku-hamlets.js` の `SIZE`＝レベル別の軒数）。遊んでいる間に城を強くすると町も育つ。表には4段先の家まで建つ順に入っていて、いまの軒数だけを描く。
-  **渡島半島の大名は蠣崎氏**（2027-01-01 深澤指示。`applyKakizakiAdditions`）。城ごと加わった大名は、`normalizeDiplomacyState`／`normalizeGameState` が古い記録にも登場させる。
-  **城を足すとき**（2027-01-01 に渡島・津軽・下北・三浦・上総・能登へ12城、01-02 に四国へ8城・九州へ10城）: `siro_ichi.csv` と内蔵CSVへ行、`sengoku-geo.mjs` の `CASTLE_GEO` へ経緯度、家が替わる城は `sengoku-history.js` の年表へ足し、`place-sengoku-castles.mjs --only=城名,城名`（ほかの城は動かさない）で置いて、下の順に焼き直す。
+  **渡島半島の大名は蠣崎氏**（2027-01-01 深澤指示。`applyKakizakiAdditions`）。**対馬は宗氏・金石城**（2027-01-02 深澤指示。`applySoAdditions`）。海を渡る先は `repairSparseCastleAdjacency` の表で絞る。城ごと加わった大名は、`normalizeDiplomacyState`／`normalizeGameState` が古い記録にも登場させる。
+  **城を足すとき**（2027-01-01 に渡島・津軽・下北・三浦・上総・能登へ12城、01-02 に四国へ8城・九州へ10城・関東へ9城・対馬へ1城）: `siro_ichi.csv` と内蔵CSVへ行、`sengoku-geo.mjs` の `CASTLE_GEO` へ経緯度、家が替わる城は `sengoku-history.js` の年表へ足し、`place-sengoku-castles.mjs --only=城名,城名`（ほかの城は動かさない）で置いて、下の順に焼き直す。
   `node scripts/place-sengoku-castles.mjs`（`--dry` で試算。重なる町・関所・産地・施設もよける）→ `node scripts/bake-sengoku-network.mjs` → もう一度 place → `node scripts/bake-sengoku-relief.mjs` → `node scripts/export-force-list.mjs`。
   施設を動かしたら前の座標を `MOVED_MARKER_OLD_POS_2` へ足し、焼き直した画像は `?v=` を上げる（sw.js が古い絵を返す）。施設データの lon/lat は古い値が混じるので位置の基準に使わない。
   隣接は距離で決まるため、位置を直すと道が切れる。元からあった道は `KEPT_CASTLE_LINKS` で残している。源平の拠点は直す前の城の座標を基準にしているので `scripts/genpei-castle-anchors.csv` を読む（`siro_ichi.csv` へ戻さない）。

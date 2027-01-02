@@ -15,7 +15,7 @@
  *   5. 利用者が城主を変えたシナリオだけ変わり、他のシナリオへ波及しない
  *   6. 30か月進めても 1 の条件が保たれ、当主が他家の家臣になっていない・当主が故人のままの家が無い
  *   7. 歴史イベントの家督相続が、次に始める新しいゲームの当主を書き換えない
- *   9. 渡島の松前大館は全シナリオで蠣崎氏。蠣崎氏を知らない古い記録にも、城・当主・家臣つきで登場する
+ *   9. 渡島の松前大館は蠣崎氏、対馬の金石城は宗氏（全シナリオ）。両家を知らない古い記録にも、城・当主・家臣つきで登場する
  *   8. 例外0件（pageerror＋engine.errors）
  *
  * 使い方: node scripts/verify-sengoku-affiliation.mjs [--inject]
@@ -105,12 +105,12 @@ async function run(patch, quiet) {
     say(3, !bad3.length, '米沢城は全シナリオで伊達家・在城者も全員伊達家', JSON.stringify(bad3.map(r => [r.sid, r.yOwner, r.yBad])));
 
     // 9. 蠣崎氏（城ごと後から加わった大名）
-    const kk = await p.evaluate(ids => ids.flatMap(sid => { const cap = Object.keys(CASTLE_NAMES).find(k => CASTLE_NAMES[k] === '松前大館'), fam = g => DATA.genById[g].family === 'kakizaki', out = [];
-      const ok = (st, tag) => { const q = st.provinces[cap], d = st.daimyo.kakizaki; if (!(q && q.owner === 'kakizaki' && d && d.alive && d.rice > 0 && q.soldiers > 0 && q.generals.length && q.generals.every(fam) && q.generals.includes(daimyoDef(st, 'kakizaki').lord)) || __aff(st).length) out.push(sid + tag + ' ' + (q && q.owner) + ' ' + __aff(st).slice(0, 2)); };
-      const st = buildGameState(sid, 'shimazu', 'normal'); ok(st, ''); const old = JSON.parse(JSON.stringify(st)); delete old.provinces[cap]; delete old.daimyo.kakizaki;
-      for (const g in old.generals) if (fam(g)) delete old.generals[g]; for (const k in old.diplomacy || {}) if (k.includes('kakizaki')) delete old.diplomacy[k];
-      ok(new MapScene(old).state, '古い記録'); return out; }), SCENARIOS);
-    say(9, !kk.length, '松前大館は蠣崎氏。古い記録にも当主・家臣つきで登場する', kk.join(' / '));
+    const kk = await p.evaluate(ids => ids.flatMap(sid => [['松前大館', 'kakizaki'], ['金石城', 'so_tsushima']].flatMap(([castle, house]) => { const cap = Object.keys(CASTLE_NAMES).find(k => CASTLE_NAMES[k] === castle), fam = g => DATA.genById[g].family === house, out = [];
+      const ok = (st, tag) => { const q = st.provinces[cap], d = st.daimyo[house]; if (!(q && q.owner === house && d && d.alive && d.rice > 0 && q.soldiers > 0 && q.generals.length && q.generals.every(fam) && q.generals.includes(daimyoDef(st, house).lord)) || __aff(st).length) out.push(sid + castle + tag + ' ' + (q && q.owner) + ' ' + __aff(st).slice(0, 2)); };
+      const st = buildGameState(sid, 'shimazu', 'normal'); ok(st, ''); const old = JSON.parse(JSON.stringify(st)); delete old.provinces[cap]; delete old.daimyo[house];
+      for (const g in old.generals) if (fam(g)) delete old.generals[g]; for (const k in old.diplomacy || {}) if (k.includes(house)) delete old.diplomacy[k];
+      ok(new MapScene(old).state, '古い記録'); return out; })), SCENARIOS);
+    say(9, !kk.length, '松前大館は蠣崎氏、対馬の金石城は宗氏。古い記録にも当主・家臣つきで登場する', kk.join(' / '));
 
     // 5. シナリオ別の城主変更
     const edit = await p.evaluate(() => { const own = sid => { const st = buildGameState(sid, 'shimazu', 'normal'), y = Object.keys(st.provinces).find(k => CASTLE_NAMES[k] === '米沢城'); return [st.provinces[y].owner, __aff(st).length, y]; };
